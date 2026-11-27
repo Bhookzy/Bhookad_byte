@@ -52,7 +52,19 @@ async function boot() {
 }
 
 module.exports = async (req, res) => {
-  await boot();
-  if (!app) app = createApp();
-  return app(req, res);
+  try {
+    await boot();
+    if (!app) app = createApp();
+    return app(req, res);
+  } catch (err) {
+    console.error('[vercel]', err);
+    if (!res.headersSent) {
+      res.status(503).json({
+        error: 'Service temporarily unavailable',
+        hint: !config.databaseUrl
+          ? 'DATABASE_URL environment variable is not set. Add it in Vercel → Settings → Environment Variables.'
+          : `Database connection failed: ${err.message}`,
+      });
+    }
+  }
 };
