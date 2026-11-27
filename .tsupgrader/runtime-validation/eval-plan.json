@@ -1,0 +1,96 @@
+{
+  "generatedAt": "2026-11-26T16:30:00Z",
+  "generatedOnPlatform": "win32",
+  "projectType": "server",
+  "setup": [
+    {
+      "command": "npm",
+      "args": [
+        "ci"
+      ],
+      "timeoutSeconds": 600
+    }
+  ],
+  "assertions": [
+    {
+      "name": "tests-pass",
+      "kind": "process",
+      "command": "node",
+      "args": [
+        "--test",
+        "--test-concurrency=1",
+        "tests/01-public-orders.test.js",
+        "tests/02-admin.test.js"
+      ],
+      "verificationMethod": "test-results",
+      "expected": "0",
+      "timeoutSeconds": 300
+    },
+    {
+      "name": "health-endpoint-200",
+      "kind": "http-probe",
+      "startCommand": "npm",
+      "startArgs": [
+        "run",
+        "start"
+      ],
+      "env": {
+        "NODE_ENV": "test",
+        "PORT": "3317",
+        "DATABASE_URL": "postgres://postgres@127.0.0.1:5433/bhookzy_test",
+        "DATABASE_SSL": "disable",
+        "AUTO_MIGRATE": "true",
+        "AUTO_SEED": "true",
+        "LOG_LEVEL": "error"
+      },
+      "url": "http://127.0.0.1:3317/api/health",
+      "verificationMethod": "http-status",
+      "expected": "200",
+      "timeoutSeconds": 120
+    },
+    {
+      "name": "public-menu-200",
+      "kind": "http-probe",
+      "startCommand": "npm",
+      "startArgs": [
+        "run",
+        "start"
+      ],
+      "env": {
+        "NODE_ENV": "test",
+        "PORT": "3317",
+        "DATABASE_URL": "postgres://postgres@127.0.0.1:5433/bhookzy_test",
+        "DATABASE_SSL": "disable",
+        "AUTO_MIGRATE": "true",
+        "AUTO_SEED": "true",
+        "LOG_LEVEL": "error"
+      },
+      "url": "http://127.0.0.1:3317/api/menu",
+      "verificationMethod": "http-status",
+      "expected": "200",
+      "timeoutSeconds": 120
+    },
+    {
+      "name": "storefront-200",
+      "kind": "http-probe",
+      "startCommand": "npm",
+      "startArgs": [
+        "run",
+        "start"
+      ],
+      "env": {
+        "NODE_ENV": "test",
+        "PORT": "3317",
+        "DATABASE_URL": "postgres://postgres@127.0.0.1:5433/bhookzy_test",
+        "DATABASE_SSL": "disable",
+        "AUTO_MIGRATE": "true",
+        "AUTO_SEED": "true",
+        "LOG_LEVEL": "error"
+      },
+      "url": "http://127.0.0.1:3317/",
+      "verificationMethod": "http-status",
+      "expected": "200",
+      "timeoutSeconds": 120
+    }
+  ]
+}

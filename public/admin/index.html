@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#141518">
+<title>Bhookzy Admin</title>
+<link rel="icon" href="/logo.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/admin.css?v={{V}}">
+</head>
+<body class="bg-[#F6F3EE] text-bhookzy-charcoal antialiased font-sans">
+
+<!-- ================= Sign-in ================= -->
+<main id="loginView" class="hidden min-h-screen flex items-center justify-center p-4">
+  <div class="w-full max-w-sm bg-white rounded-3xl border border-bhookzy-border shadow-lux-card p-6 space-y-5">
+    <div class="text-center space-y-1">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-bhookzy-charcoal flex items-center justify-center text-2xl text-amber-300 font-black">B</div>
+      <h1 class="font-display text-xl font-extrabold">Bhookzy Admin</h1>
+      <p class="text-xs text-gray-500">Sign in to manage orders, menu and sales</p>
+    </div>
+    <form id="loginForm" data-submit="login" class="space-y-3" autocomplete="on">
+      <label class="block"><span class="text-xs font-bold text-gray-700">Email</span>
+        <input name="email" type="email" required autocomplete="username" class="mt-1 w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange"></label>
+      <label class="block"><span class="text-xs font-bold text-gray-700">Password</span>
+        <input name="password" type="password" required autocomplete="current-password" class="mt-1 w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange"></label>
+      <p id="loginError" role="alert" class="hidden text-xs font-bold text-rose-600"></p>
+      <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-sm shadow-md">Sign in</button>
+    </form>
+    <p class="text-[11px] text-gray-400 text-center">Forgot your password? Ask the owner to reset it under Team, or run <code>npm run create-admin</code> on the server.</p>
+  </div>
+</main>
+
+<!-- ================= App shell ================= -->
+<div id="appView" class="hidden min-h-screen lg:flex">
+  <div id="navBackdrop" data-act="nav-close" class="hidden fixed inset-0 bg-black/50 z-30 lg:hidden"></div>
+  <aside id="sidebar" class="fixed lg:sticky top-0 left-0 h-screen w-64 bg-bhookzy-charcoal text-gray-200 z-40 -translate-x-full lg:translate-x-0 transition-transform duration-200 flex flex-col shrink-0">
+    <div class="px-4 py-4 flex items-center gap-3 border-b border-white/10">
+      <span class="w-9 h-9 rounded-xl bg-amber-400 text-bhookzy-charcoal flex items-center justify-center font-black">B</span>
+      <div class="leading-tight"><div class="font-display font-extrabold text-white">Bhookzy</div><div class="text-[10px] text-gray-400 font-semibold uppercase tracking-wider">Admin</div></div>
+    </div>
+    <nav id="navList" class="flex-1 overflow-y-auto p-2 space-y-0.5" aria-label="Main"></nav>
+    <div class="p-3 border-t border-white/10 space-y-2">
+      <div class="text-xs"><div id="userName" class="font-bold text-white truncate"></div><div id="userRole" class="text-gray-400"></div></div>
+      <div class="flex gap-2">
+        <a href="/" target="_blank" rel="noopener" class="flex-1 text-center py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold">View site ↗</a>
+        <button type="button" data-act="logout" class="flex-1 py-1.5 rounded-lg bg-white/10 hover:bg-rose-600 text-[11px] font-bold">Sign out</button>
+      </div>
+      <button type="button" data-act="change-password" class="w-full py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-[11px] font-semibold text-gray-300">Change password</button>
+    </div>
+  </aside>
+
+  <div class="flex-1 min-w-0 flex flex-col">
+    <header class="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-bhookzy-border px-3 sm:px-5 py-2.5 flex items-center gap-3">
+      <button type="button" data-act="nav-open" class="lg:hidden w-9 h-9 rounded-xl bg-[#FAF8F5] border border-bhookzy-border flex items-center justify-center" aria-label="Open menu">☰</button>
+      <h1 id="pageTitle" class="font-display text-base sm:text-lg font-extrabold flex-1 truncate">Dashboard</h1>
+      <button type="button" id="soundBtn" data-act="toggle-sound" class="px-2.5 py-1.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-bold" aria-pressed="false" title="Play a sound when a new order arrives">🔕 Sound off</button>
+      <a href="#/orders?status=new" id="newOrdersChip" class="hidden px-3 py-1.5 rounded-xl bg-bhookzy-crimson text-white text-xs font-extrabold animate-pulse"></a>
+    </header>
+    <main id="pageRoot" class="flex-1 p-3 sm:p-5 max-w-[1400px] w-full mx-auto" tabindex="-1"></main>
+  </div>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toastRoot" class="fixed top-16 left-1/2 -translate-x-1/2 z-[80] space-y-2 w-[92%] max-w-sm pointer-events-none" aria-live="polite"></div>
+
+<script src="/admin/vendor/chart.umd.js?v={{V}}" defer></script>
+<script src="/admin/core.js?v={{V}}" defer></script>
+<script src="/admin/dashboard.js?v={{V}}" defer></script>
+<script src="/admin/orders.js?v={{V}}" defer></script>
+<script src="/admin/menu.js?v={{V}}" defer></script>
+<script src="/admin/business.js?v={{V}}" defer></script>
+<script src="/admin/boot.js?v={{V}}" defer></script>
+</body>
+</html>

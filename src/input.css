@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------- Bhookzy base ---------- */
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #FAF8F5; }
+::-webkit-scrollbar-thumb { background: #D7CFC3; border-radius: 99px; }
+
+.luxury-website-bg {
+  background-color: #FAF8F5;
+  background-image: radial-gradient(at 0% 0%, rgba(255, 77, 0, 0.04) 0px, transparent 38%), radial-gradient(at 100% 0%, rgba(217, 119, 6, 0.04) 0px, transparent 35%);
+}
+@keyframes pulseDot { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,.75); } 70% { box-shadow: 0 0 0 7px rgba(16,185,129,0); } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
+.live-pulse { animation: pulseDot 1.8s infinite; }
+@keyframes popScale { from { transform: scale(.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.animate-pop { animation: popScale .18s ease-out; }
+@keyframes toastIn { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.toast-in { animation: toastIn .2s ease-out; }
+@keyframes shimmer { 100% { transform: translateX(100%); } }
+.skeleton { position: relative; overflow: hidden; background: #EFEAE2; border-radius: .75rem; }
+.skeleton::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.65), transparent); animation: shimmer 1.3s infinite; }
+
+/* keyboard users get a clear ring; mouse users don't */
+:focus-visible { outline: 2px solid #FF4D00; outline-offset: 2px; border-radius: 6px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; }
+.field-error { border-color: #E23744 !important; background: #FFF5F5 !important; }
+.sr-only-bk { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+img { content-visibility: auto; }
+.dish-card { content-visibility: auto; contain-intrinsic-size: 0 150px; }
+@media print { header, nav, aside, #mobileBottomBar, #toastBanner { display: none !important; } }

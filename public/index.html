@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#E23744">
+    <title>Bhookzy.com | 100% Pure Veg Food Delivery in Ranchi — Chaap, Momos, Burgers, Biryani</title>
+    <meta name="description" content="Order hot 100% pure vegetarian tandoori chaap, kurkure momos, burgers, rolls &amp; biryani in Kanke Road &amp; Morabadi, Ranchi. FREE delivery above ₹149. Order on WhatsApp — COD or UPI.">
+    <link rel="canonical" href="{{CANONICAL}}">
+    <meta name="robots" content="index,follow,max-image-preview:large">
+    <meta property="og:site_name" content="Bhookzy">
+    <meta property="og:title" content="Bhookzy.com | 100% Pure Veg Food Delivery — Ranchi">
+    <meta property="og:description" content="Har Bite Mein Swaad, Har Order Mein Bharosa. 100% pure veg kitchens, free delivery above ₹149, order on WhatsApp.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="{{CANONICAL}}">
+    <meta property="og:image" content="{{OG_IMAGE}}">
+    <meta property="og:locale" content="en_IN">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Bhookzy.com | 100% Pure Veg Food Delivery — Ranchi">
+    <meta name="twitter:image" content="{{OG_IMAGE}}">
+    <link rel="icon" href="/logo.jpg">
+    <link rel="apple-touch-icon" href="/logo.jpg">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://images.unsplash.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/app.css?v={{V}}">
+    <script type="application/ld+json">{{JSON_LD}}</script>
+</head>
+<body data-bk-boot class="luxury-website-bg text-bhookzy-charcoal antialiased min-h-screen w-full max-w-full overflow-x-hidden lg:h-screen lg:overflow-hidden flex flex-col selection:bg-bhookzy-orange selection:text-white">
+
+    <a href="#menuSectionAnchor" class="sr-only-bk focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:bg-white focus:px-3 focus:py-2 focus:rounded-lg">Skip to menu</a>
+    <!-- Offline / store-closed banners -->
+    <div id="networkOfflineBanner" role="status" class="hidden bg-rose-600 text-white text-center py-1.5 px-4 text-xs font-extrabold tracking-wide z-50">
+        ⚠️ No internet connection — you can browse and build your bag. Reconnect to place your order.
+    </div>
+    <div id="storeBanner" role="status" class="hidden bg-amber-100 text-amber-950 text-center py-1.5 px-4 text-xs font-extrabold tracking-wide z-50 border-b border-amber-300"></div>
+
+    <!-- 1. UPDATED APP-STYLE HEADER (Menu + Brand & Tagline + Bell + Cart) -->
+    <header class="sticky top-0 z-40 w-full max-w-full bg-white/95 backdrop-blur-md border-b border-bhookzy-border shrink-0">
+        <div class="max-w-[1600px] w-full mx-auto px-3 sm:px-5 pt-2 pb-2.5 space-y-2">
+
+            <!-- Row 1: Hamburger Menu | Bhookzy Logo + Tagline | Notification Bell & Cart -->
+            <div class="flex items-center justify-between gap-2 min-w-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <button type="button" onclick="toggleQuickJumpMenu()" title="Complete Menu Directory" aria-label="Open menu directory" class="w-9 h-9 rounded-xl bg-[#FAF8F5] hover:bg-orange-50 border border-bhookzy-border flex items-center justify-center text-bhookzy-charcoal shrink-0 active:scale-95 transition-all">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M4 7h16M4 12h16M4 17h12"/></svg>
+                    </button>
+
+                    <a href="/" onclick="return goHome(event)" aria-label="Bhookzy home" class="flex items-center gap-2 text-left min-w-0 group focus:outline-none">
+                        <div class="w-10 h-10 rounded-full bg-gradient-to-br from-amber-400 via-bhookzy-orange to-bhookzy-crimson p-[2px] shadow-xs shrink-0 overflow-hidden group-hover:scale-105 transition-transform">
+                            <div class="w-full h-full bg-bhookzy-charcoal rounded-full flex items-center justify-center overflow-hidden">
+                                <img id="brandLogo" src="/logo.jpg" alt="Bhookzy logo" width="40" height="40" decoding="async" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" class="w-full h-full object-cover">
+                                <span style="display:none" class="text-sm font-black text-amber-300">B</span>
+                            </div>
+                        </div>
+                        <div class="leading-tight min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span id="brandName" class="font-display text-lg sm:text-xl font-extrabold tracking-tight text-bhookzy-crimson whitespace-nowrap">Bhookzy</span>
+                                <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-bhookzy-vegBg border border-emerald-200 text-bhookzy-veg text-[10px] font-extrabold">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-bhookzy-veg"></span> 100% PURE VEG
+                                </span>
+                            </div>
+                            <span id="brandTagline" class="block text-[9.5px] sm:text-[10.5px] font-bold text-gray-600 truncate">
+                                Har Bite Mein Swaad, Har Order Mein Bharosa.
+                            </span>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Desktop Center Smart Search -->
+                <form onsubmit="handleSearchSubmit(event)" class="hidden md:flex flex-1 max-w-xl mx-3">
+                    <div class="relative w-full flex items-center bg-white rounded-2xl border border-gray-200 hover:border-orange-300 focus-within:border-bhookzy-orange shadow-google-search pl-3.5 pr-1.5 py-1 transition-all">
+                        <svg class="w-4 h-4 text-bhookzy-crimson mr-2 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                        <input
+                            type="search" enterkeyhint="search" aria-label="Search dishes"
+                            id="desktopSearchInput"
+                            oninput="syncSearchInputs(this.value)"
+                            placeholder='Search for food, restaurant, or dish ("malai chaap", "momos", "biryani")...'
+                            class="w-full bg-transparent text-xs lg:text-[13px] font-medium text-bhookzy-charcoal placeholder-gray-400 focus:outline-none"
+                        >
+                        <button type="button" onclick="clearSearchInputs()" id="desktopClearBtn" class="hidden w-6 h-6 rounded-full hover:bg-gray-100 text-gray-400 hover:text-bhookzy-charcoal flex items-center justify-center text-xs font-bold mx-1 shrink-0">✕</button>
+                        <button type="submit" class="px-4 py-1.5 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-xs shrink-0">Search</button>
+                    </div>
+                </form>
+
+                <!-- Right: Bell (Offers/Alerts) + Cart Icon + Login Pill -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button
+                        type="button"
+                        onclick="openOffersModal()"
+                        title="Live Offers & Notifications" aria-label="Offers and coupons"
+                        class="relative w-9 h-9 rounded-full bg-[#FAF8F5] hover:bg-amber-50 border border-bhookzy-border flex items-center justify-center text-bhookzy-charcoal transition-all active:scale-95"
+                    >
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                        <span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-bhookzy-crimson"></span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onclick="handleHeaderCartClick()" aria-label="Open bag"
+                        class="relative inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white font-extrabold text-xs shadow-sm hover:brightness-105 transition-all active:scale-95"
+                    >
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+                        <span class="hidden sm:inline">Cart</span>
+                        <span id="navCartCount" class="px-1.5 py-0.2 rounded-full bg-white text-bhookzy-crimson text-[10px] font-extrabold">0</span>
+                        <span id="navCartTotal" class="hidden md:inline border-l border-white/30 pl-1.5">₹0</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        id="headerLoginBtn"
+                        onclick="openCustomerAccountModal()"
+                        title="My Orders & Tracking"
+                        class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-extrabold text-xs transition-all active:scale-95"
+                    >
+                        <span id="headerAvatarCircle" class="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-black shrink-0">👤</span>
+                        <span id="headerLoginLabel">My Orders</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Row 2: Deliver to Location Selector + Auto-Detect Pin -->
+            <div class="flex items-center justify-between gap-2 min-w-0">
+                <div class="relative flex-1 min-w-0">
+                    <button
+                        id="locationBtn"
+                        type="button"
+                        onclick="toggleLocationDropdown()"
+                        class="w-full sm:w-auto flex items-center gap-1.5 text-left min-w-0 py-0.5 rounded-xl hover:bg-orange-50/70 transition-colors" aria-haspopup="listbox" aria-expanded="false"
+                    >
+                        <svg class="w-4 h-4 text-bhookzy-crimson shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+                        <div class="min-w-0 leading-tight">
+                            <span class="block text-[9.5px] font-bold text-gray-500">Deliver to</span>
+                            <div class="flex items-center gap-1">
+                                <span id="selectedAreaText" class="text-xs font-extrabold text-bhookzy-charcoal truncate">Kanke Road, Morabadi, Ranchi</span>
+                                <svg class="w-3.5 h-3.5 text-gray-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                        </div>
+                    </button>
+
+                    <div id="locationDropdown" class="hidden absolute left-0 mt-1.5 w-72 bg-white rounded-2xl shadow-2xl border border-bhookzy-border py-2 z-50">
+                        <div class="px-3.5 pb-1.5 border-b border-bhookzy-border/70">
+                            <p id="zoneInfoTitle" class="text-[10px] font-extrabold uppercase tracking-wider text-bhookzy-crimson">Ranchi Express Delivery Zone</p>
+                            <p id="zoneInfoLine" class="text-[10px] font-semibold text-bhookzy-veg"></p>
+                        </div>
+                        <div id="locationOptionsList" class="py-1"></div>
+                        <div class="px-3 pt-2 mt-1 border-t border-bhookzy-border/70 space-y-1.5">
+                            <p class="text-[10px] font-extrabold text-gray-600">Apna area nahi mila? Custom address dalein:</p>
+                            <div class="flex gap-1.5">
+                                <input type="text" id="customZoneInput" placeholder="Apna area / gali likhein..." class="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-[11px] font-semibold focus:outline-none focus:border-bhookzy-orange">
+                                <button type="button" onclick="saveCustomRanchiZone()" class="px-2.5 py-1 rounded-lg bg-bhookzy-charcoal text-amber-300 text-[10.5px] font-extrabold shrink-0">Save</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="button" onclick="detectCurrentLocation()" title="Detect My Location" aria-label="Detect my location" class="w-8 h-8 rounded-full bg-[#FAF8F5] hover:bg-orange-50 border border-bhookzy-border flex items-center justify-center text-bhookzy-charcoal shrink-0 active:scale-95 transition-all">
+                    <svg class="w-4 h-4 text-bhookzy-crimson" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8" stroke-opacity="0.35"/></svg>
+                </button>
+            </div>
+
+            <!-- Row 3: Mobile Smart Search Bar -->
+            <form onsubmit="handleSearchSubmit(event)" class="md:hidden flex items-center bg-[#FAF8F5] rounded-2xl border border-gray-200 focus-within:border-bhookzy-orange focus-within:bg-white shadow-google-search pl-3 pr-1.5 py-1.5">
+                <svg class="w-4 h-4 text-bhookzy-crimson mr-2 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input
+                    type="search" enterkeyhint="search" aria-label="Search dishes"
+                    id="mobileSearchInput"
+                    oninput="syncSearchInputs(this.value)"
+                    placeholder="Search for food, restaurant, or dish..."
+                    class="w-full min-w-0 bg-transparent text-xs font-medium text-bhookzy-charcoal placeholder-gray-400 focus:outline-none"
+                >
+                <button type="button" onclick="clearSearchInputs()" id="mobileClearBtn" class="hidden text-gray-400 hover:text-bhookzy-charcoal px-1.5 text-xs font-bold shrink-0">✕</button>
+                <button type="submit" class="px-3 py-1 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-[11px] shrink-0">Go</button>
+            </form>
+        </div>
+    </header>
+
+    <!-- 2. Split Workspace (~72% App Feed + Full Menu | ~28% Live Bag on Desktop) -->
+    <div class="flex-1 max-w-[1600px] w-full min-w-0 mx-auto px-3 sm:px-5 py-2.5 flex flex-col lg:flex-row gap-4 lg:overflow-hidden">
+
+        <main id="menuScrollPane" class="w-full min-w-0 lg:w-[72%] lg:h-full lg:overflow-y-auto lg:pr-1.5 pb-28 lg:pb-8 space-y-3.5">
+
+            <!-- SECTION A: Hero Promotional Banner ("100% Pure Veg Food Delivery in Ranchi") -->
+            <div id="promoBanner" class="hidden bg-gradient-to-r from-amber-400 to-amber-300 text-bhookzy-charcoal rounded-2xl px-4 py-2 text-xs font-extrabold text-center shadow-2xs"></div>
+
+            <div class="relative w-full min-w-0 rounded-2xl overflow-hidden bg-gradient-to-r from-[#8B151E] via-[#C82333] to-[#FF5A00] text-white p-3.5 sm:p-5 shadow-lux-card border border-amber-300/30">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="space-y-1.5 max-w-[65%] sm:max-w-[62%] z-10">
+                        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-black/25 border border-white/25 text-[9.5px] sm:text-[10.5px] font-extrabold text-amber-200">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-pulse"></span> <span id="heroLive">LIVE 5:00 PM – 10:30 PM</span>
+                        </span>
+                        <h2 id="heroTitle" class="font-display text-base sm:text-2xl font-extrabold leading-tight tracking-tight">
+                            100% Pure Veg Food Delivery in Ranchi
+                        </h2>
+                        <ul id="heroBullets" class="space-y-0.5 text-[10.5px] sm:text-xs font-bold text-amber-50">
+                            <li class="flex items-center gap-1.5"><span>🔥</span> Hot &amp; Fresh Food</li>
+                            <li class="flex items-center gap-1.5"><span>🏪</span> Trusted Pure-Veg Kitchens</li>
+                            <li class="flex items-center gap-1.5"><span>🛵</span> FREE Delivery above ₹149 (3 KM)</li>
+                        </ul>
+                    </div>
+
+                    <div class="w-28 h-28 sm:w-40 sm:h-36 rounded-2xl overflow-hidden border-2 border-amber-300/60 shadow-xl shrink-0 bg-amber-950/30">
+                        <img id="heroImg" src="https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=450&q=80" alt="100% pure veg food from Bhookzy" width="160" height="144" fetchpriority="high" decoding="async" class="w-full h-full object-cover">
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION B: 5 Quick Action Cards (Offers, Own Kitchen, Popular Restaurants, Track Order, Support) -->
+            <div class="grid grid-cols-5 gap-1.5 sm:gap-2.5">
+                <button type="button" onclick="openOffersModal()" class="bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
+                    <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-50 text-bhookzy-crimson flex items-center justify-center text-base sm:text-lg font-black mb-1">%</span>
+                    <span class="text-[9.5px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Offers &amp; Coupons</span>
+                </button>
+
+                <button type="button" onclick="selectRestaurantBySlug('bhookzy-kitchen')" class="bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
+                    <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center text-base sm:text-lg mb-1">👨‍🍳</span>
+                    <span class="text-[9.5px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Bhookzy Kitchen</span>
+                </button>
+
+                <button type="button" onclick="scrollToRestaurants()" class="bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
+                    <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-orange-50 text-bhookzy-orange flex items-center justify-center text-base sm:text-lg mb-1">🏪</span>
+                    <span class="text-[9.5px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Restaurants</span>
+                </button>
+
+                <button type="button" onclick="openCustomerAccountModal()" class="bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
+                    <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 text-bhookzy-veg flex items-center justify-center text-base sm:text-lg mb-1">📍</span>
+                    <span class="text-[9.5px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Track Order</span>
+                </button>
+
+                <button type="button" onclick="openReviewsSupportModal()" class="bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
+                    <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center text-base sm:text-lg mb-1">🎧</span>
+                    <span class="text-[9.5px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Support (Help)</span>
+                </button>
+            </div>
+
+            <!-- SECTION C: Circular Category Slider + Quick Filter Chips -->
+            <div class="bg-white rounded-2xl border border-bhookzy-border p-2.5 sm:p-3 shadow-2xs space-y-2">
+                <div id="categoryTabsContainer" class="w-full min-w-0 flex items-start gap-2.5 sm:gap-3.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+
+                <div class="w-full min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1.5 border-t border-bhookzy-border/60">
+                    <button type="button" onclick="toggleQuickFilter('bestseller')" id="chip-bestseller" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
+                        🔥 Bestsellers
+                    </button>
+                    <button type="button" onclick="toggleQuickFilter('under99')" id="chip-under99" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
+                        ⚡ Under ₹99
+                    </button>
+                    <button type="button" onclick="toggleQuickFilter('halfFull')" id="chip-halfFull" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
+                        🍽️ Half / Full
+                    </button>
+                    <span id="couponChips" class="contents"></span>
+                    <button type="button" onclick="resetAllFilters()" id="resetFiltersBtn" class="hidden shrink-0 px-2.5 py-1 rounded-xl bg-rose-50 text-bhookzy-crimson text-[11px] font-extrabold hover:bg-rose-100">
+                        ✕ Reset
+                    </button>
+                </div>
+            </div>
+
+            <!-- SECTION D: Restaurants (rendered from the live restaurant list) -->
+            <section id="restaurantsSection" aria-labelledby="restaurantsHeading" class="space-y-2 scroll-mt-28">
+                <div class="flex items-center justify-between">
+                    <h2 id="restaurantsHeading" class="font-display text-sm sm:text-base font-extrabold text-bhookzy-charcoal flex items-center gap-1.5"><span>🏪</span> Our Pure-Veg Kitchens</h2>
+                    <button type="button" id="allRestaurantsBtn" onclick="selectRestaurant(null)" class="hidden text-xs font-extrabold text-bhookzy-crimson hover:underline">All dishes ➔</button>
+                </div>
+                <div id="restaurantCards" class="grid grid-cols-1 gap-2.5">
+                    <div class="skeleton h-24"></div>
+                </div>
+            </section>
+
+            <!-- SECTION E: Today's Best Deals (Super Saver Combo & Bumper Pack) -->
+            <div id="dealsSection" class="hidden space-y-2">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-display text-sm sm:text-base font-extrabold text-bhookzy-charcoal flex items-center gap-1.5">
+                        <span>🔥</span> Today's Best Deals
+                    </h2>
+                    <button type="button" onclick="openOffersModal()" class="text-xs font-extrabold text-bhookzy-crimson hover:underline">View All ➔</button>
+                </div>
+
+                <div id="dealsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+            </div>
+
+            <!-- SECTION F: All 270 Pure-Veg Dishes Heading & Grid -->
+            <div id="menuSectionAnchor" class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div class="flex items-center gap-2">
+                    <h1 id="activeCategoryHeading" class="font-display text-sm sm:text-base font-extrabold text-bhookzy-charcoal">
+                        All 100% Pure Veg Delicacies
+                    </h1>
+                    <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-bhookzy-vegBg border border-emerald-200 text-bhookzy-veg text-[10px] font-extrabold">
+                        <span class="w-1.5 h-1.5 rounded-full bg-bhookzy-veg"></span> Freshly Prepared
+                    </span>
+                </div>
+                <span class="text-[11px] font-semibold text-gray-500">
+                    Zone: <strong id="inlineAreaLabel" class="text-bhookzy-charcoal">Kanke Road, Morabadi</strong> • <span id="inlineDeliveryNote"></span>
+                </span>
+            </div>
+
+            <!-- Selected-restaurant bar with sub-category pills -->
+            <div id="restaurantBar" class="hidden rounded-2xl bg-gradient-to-r from-red-50 via-amber-50 to-orange-50 border border-red-200 p-3 space-y-2 shadow-2xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span id="restaurantBarBadge" class="px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold tracking-wide">🔥 KITCHEN</span>
+                        <h2 id="restaurantBarTitle" class="font-display text-sm sm:text-base font-extrabold text-bhookzy-charcoal truncate"></h2>
+                    </div>
+                    <button type="button" onclick="selectRestaurant(null)" class="text-[11px] font-extrabold text-bhookzy-crimson hover:underline">← All Dishes</button>
+                </div>
+                <p id="restaurantBarMeta" class="text-[11px] font-semibold text-gray-600"></p>
+                <div id="restaurantSubPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5"></div>
+            </div>
+
+            <!-- Dish catalogue -->
+            <div id="websiteMenuGrid" class="space-y-4" aria-live="polite"><div class="skeleton h-28"></div><div class="skeleton h-28"></div><div class="skeleton h-28"></div></div>
+
+            <!-- Empty Search State -->
+            <div id="emptyMenuState" class="hidden bg-white rounded-2xl border border-bhookzy-border shadow-lux-card p-6 sm:p-8 text-center my-4">
+                <div class="w-12 h-12 mx-auto rounded-2xl bg-orange-50 text-bhookzy-orange flex items-center justify-center text-xl mb-2.5">🍽️</div>
+                <h3 class="font-display text-base font-extrabold text-bhookzy-charcoal">No exact match found</h3>
+                <p class="text-xs text-gray-500 mt-1 mb-3">Tap a popular dish below or view full menu:</p>
+                <div class="flex flex-wrap justify-center gap-1.5 mb-4">
+                    <button type="button" onclick="syncSearchInputs('Chaap')" class="px-3 py-1 rounded-full bg-orange-50 border border-orange-200 text-xs font-extrabold text-bhookzy-crimson">🔥 Soya Chaap</button>
+                    <button type="button" onclick="syncSearchInputs('Momos')" class="px-3 py-1 rounded-full bg-orange-50 border border-orange-200 text-xs font-extrabold text-bhookzy-crimson">🥟 Momos</button>
+                    <button type="button" onclick="syncSearchInputs('Biryani')" class="px-3 py-1 rounded-full bg-orange-50 border border-orange-200 text-xs font-extrabold text-bhookzy-crimson">🍛 Biryani</button>
+                    <button type="button" onclick="syncSearchInputs('Paneer')" class="px-3 py-1 rounded-full bg-orange-50 border border-orange-200 text-xs font-extrabold text-bhookzy-crimson">🧀 Paneer</button>
+                    <button type="button" onclick="syncSearchInputs('Roti')" class="px-3 py-1 rounded-full bg-orange-50 border border-orange-200 text-xs font-extrabold text-bhookzy-crimson">🫓 Roti / Naan</button>
+                </div>
+                <button type="button" onclick="resetAllFilters()" class="px-5 py-2 rounded-full bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold shadow-xs">
+                    Show Full Menu
+                </button>
+            </div>
+
+            <!-- SECTION G: Homepage Trust Badges (Fast Delivery, 100% Pure Veg, Hygienic, Best Quality, 4.8+ Rating) -->
+            <section class="pt-3 space-y-3">
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <div class="bg-white rounded-2xl border border-bhookzy-border p-3 text-center shadow-2xs">
+                        <div class="text-xl mb-1">🛵</div>
+                        <div class="text-xs font-extrabold text-bhookzy-charcoal">Fast Delivery</div>
+                        <div class="text-[10px] text-gray-500 font-semibold">2–3 KM में तेज़ डिलीवरी</div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-bhookzy-border p-3 text-center shadow-2xs">
+                        <div class="text-xl mb-1">🌿</div>
+                        <div class="text-xs font-extrabold text-bhookzy-veg">100% Pure Veg</div>
+                        <div class="text-[10px] text-gray-500 font-semibold">शुद्ध शाकाहारी भोजन</div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-bhookzy-border p-3 text-center shadow-2xs">
+                        <div class="text-xl mb-1">🛡️</div>
+                        <div class="text-xs font-extrabold text-bhookzy-charcoal">Hygienic &amp; Safe</div>
+                        <div class="text-[10px] text-gray-500 font-semibold">स्वच्छ और सुरक्षित पैकिंग</div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-bhookzy-border p-3 text-center shadow-2xs">
+                        <div class="text-xl mb-1">🏅</div>
+                        <div class="text-xs font-extrabold text-bhookzy-charcoal">Best Quality</div>
+                        <div class="text-[10px] text-gray-500 font-semibold">ताज़ा सामग्री, बेहतरीन स्वाद</div>
+                    </div>
+                    <div class="col-span-2 sm:col-span-1 bg-white rounded-2xl border border-bhookzy-border p-3 text-center shadow-2xs">
+                        <div class="text-xl mb-1">⭐</div>
+                        <div class="text-xs font-extrabold text-bhookzy-charcoal">4.8+ Rating</div>
+                        <div class="text-[10px] text-gray-500 font-semibold">2,000+ Happy Customers</div>
+                    </div>
+                </div>
+
+                <!-- How It Works + Why Choose Bhookzy + Install App Shortcut -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                    <div class="bg-white rounded-2xl border border-bhookzy-border p-3.5 shadow-2xs space-y-2">
+                        <h3 class="font-display text-xs sm:text-sm font-extrabold text-bhookzy-crimson">How It Works?</h3>
+                        <div class="grid grid-cols-4 gap-1 text-center text-[10px] font-bold text-gray-700">
+                            <div class="p-1.5 rounded-xl bg-[#FAF8F5]"><span class="block text-base">🛒</span>1. Choose</div>
+                            <div class="p-1.5 rounded-xl bg-[#FAF8F5]"><span class="block text-base">📍</span>2. Order</div>
+                            <div class="p-1.5 rounded-xl bg-[#FAF8F5]"><span class="block text-base">👨‍🍳</span>3. Prepare</div>
+                            <div class="p-1.5 rounded-xl bg-[#FAF8F5]"><span class="block text-base">🛵</span>4. Delivered</div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-bhookzy-border p-3.5 shadow-2xs space-y-1.5">
+                        <h3 class="font-display text-xs sm:text-sm font-extrabold text-bhookzy-crimson">Why Choose Bhookzy?</h3>
+                        <ul class="text-[11px] font-semibold text-gray-700 space-y-0.5">
+                            <li>✅ Multiple 100% Pure-Veg Kitchens</li>
+                            <li>✅ Great Combos &amp; FREE Delivery ₹149+</li>
+                            <li>✅ Direct WhatsApp Order &amp; UPI/COD</li>
+                        </ul>
+                    </div>
+
+                    <div class="rounded-2xl bg-gradient-to-r from-bhookzy-charcoal to-[#2A1A14] text-white p-3.5 shadow-2xs flex items-center justify-between gap-2">
+                        <div class="space-y-1">
+                            <span class="px-2 py-0.5 rounded bg-amber-400 text-bhookzy-charcoal text-[9px] font-extrabold">HOME SCREEN APP</span>
+                            <h3 class="font-display text-xs sm:text-sm font-extrabold">Use Bhookzy Like an App</h3>
+                            <p class="text-[10px] text-gray-300">Tap browser menu (⋮) → "Add to Home Screen"</p>
+                        </div>
+                        <button type="button" onclick="showToast('Browser menu (⋮) se Add to Home Screen dabayein!')" class="px-3 py-2 rounded-xl bg-emerald-500 text-bhookzy-charcoal font-extrabold text-[11px] shrink-0">
+                            📲 Guide
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Footer -->
+            <footer class="mt-4 pt-3 pb-4 border-t border-bhookzy-border flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500">
+                <div id="footerText"><strong class="text-bhookzy-charcoal">Bhookzy.com</strong> • Har Bite Mein Swaad, Har Order Mein Bharosa • Kanke Road &amp; Morabadi, Ranchi</div>
+                <div class="flex items-center gap-3 flex-wrap">
+                    <span id="footerSocial" class="flex items-center gap-2"></span>
+                    <a id="footerEmail" href="mailto:support@bhookzy.com" class="font-bold text-bhookzy-crimson hover:underline">support@bhookzy.com</a>
+                </div>
+            </footer>
+        </main>
+
+        <!-- Desktop Sidebar Bag (Unchanged Full 3-Step Checkout) -->
+        <aside class="hidden lg:flex lg:w-[28%] lg:h-full bg-white rounded-2xl border border-bhookzy-border shadow-lux-card flex-col overflow-hidden">
+            <div class="px-4 py-2.5 bg-[#FAF8F5] border-b border-bhookzy-border flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="w-7 h-7 rounded-lg bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white flex items-center justify-center text-xs font-extrabold shadow-2xs">🛍️</span>
+                    <div>
+                        <h2 class="font-display text-sm font-extrabold text-bhookzy-charcoal leading-none">Your Bhookzy Bag</h2>
+                        <span class="text-[10px] font-bold text-bhookzy-veg">100% Pure Veg • 3 KM Express</span>
+                    </div>
+                </div>
+                <button type="button" onclick="clearFullCart()" id="desktopClearCartBtn" class="hidden text-[11px] font-bold text-gray-400 hover:text-bhookzy-crimson">Clear</button>
+            </div>
+
+            <div class="px-4 py-2 bg-gradient-to-r from-emerald-50 to-teal-50/70 border-b border-emerald-200/80 shrink-0">
+                <div class="flex items-center justify-between text-[10.5px] font-extrabold text-bhookzy-veg mb-1">
+                    <span id="deskDeliveryText">Add ₹149 for FREE 3 KM Delivery!</span>
+                    <span id="deskDeliveryPct">0%</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-emerald-200/80 overflow-hidden">
+                    <div id="deskDeliveryBar" class="h-full bg-bhookzy-veg rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <div id="deskCheckoutStepper" class="hidden px-3 py-1.5 bg-white border-b border-bhookzy-border flex items-center justify-between text-[10.5px] font-extrabold shrink-0">
+                <button type="button" onclick="setSidebarStep(1)" id="deskStepTab1" class="flex items-center gap-1 text-bhookzy-crimson">
+                    <span class="w-4 h-4 rounded-full bg-bhookzy-crimson text-white flex items-center justify-center text-[9px]">1</span> Bag
+                </button>
+                <span class="text-gray-300">──</span>
+                <button type="button" onclick="setSidebarStep(2)" id="deskStepTab2" class="flex items-center gap-1 text-gray-400">
+                    <span class="w-4 h-4 rounded-full bg-gray-200 text-gray-600 flex items-center justify-center text-[9px]">2</span> Address
+                </button>
+                <span class="text-gray-300">──</span>
+                <button type="button" onclick="setSidebarStep(3)" id="deskStepTab3" class="flex items-center gap-1 text-gray-400">
+                    <span class="w-4 h-4 rounded-full bg-gray-200 text-gray-600 flex items-center justify-center text-[9px]">3</span> Pay
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto px-3.5 py-3 space-y-3" id="deskBagScrollArea">
+                <div id="deskEmptyBag" class="py-8 text-center px-3">
+                    <div class="w-12 h-12 mx-auto rounded-2xl bg-[#FAF8F5] border border-bhookzy-border flex items-center justify-center text-2xl mb-2.5">🥗</div>
+                    <h3 class="font-display text-sm font-extrabold text-bhookzy-charcoal">Your bag is empty</h3>
+                    <p class="text-[11px] text-gray-500 mt-1 leading-relaxed">
+                        <span id="deskEmptyHint">Orders <strong class="text-bhookzy-veg">₹149+ get FREE Delivery</strong> within 3 KM of Kanke Road &amp; Morabadi!</span>
+                    </p>
+                    <div id="deskQuickAdds" class="mt-4 pt-3 border-t border-bhookzy-border/70 flex flex-wrap justify-center gap-1.5"></div>
+                </div>
+
+                <div id="deskStep1Pane" class="hidden space-y-3">
+                    <div id="deskKitchenNote" class="hidden p-2 rounded-xl bg-amber-50 border border-amber-300 text-[10.5px] font-bold text-amber-950 leading-snug"></div>
+                    <div id="deskBagItemsList" class="space-y-2"></div>
+                    <div id="deskSmartUpsellBox" class="hidden p-2 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+                        <span class="block text-[10px] font-extrabold text-bhookzy-veg">⚡ <span class="upsell-title">Quick add-ons to unlock FREE delivery:</span></span>
+                        <div id="deskUpsellButtons" class="flex flex-wrap gap-1"></div>
+                    </div>
+
+                    <div class="p-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-extrabold text-bhookzy-charcoal">Apply Promo Coupon</span>
+                            <div id="deskCouponChips" class="flex gap-1 flex-wrap justify-end"></div>
+                        </div>
+                        <div class="flex gap-1.5">
+                            <input type="text" id="deskCouponInput" placeholder="Enter coupon code" class="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-[11px] font-bold uppercase focus:outline-none focus:border-bhookzy-orange">
+                            <button type="button" onclick="applyCouponFromInput('deskCouponInput')" class="px-3 py-1.5 rounded-lg bg-bhookzy-charcoal text-white text-[11px] font-extrabold hover:bg-black">Apply</button>
+                        </div>
+                        <p id="deskCouponMsg" class="hidden text-[10px] font-bold"></p>
+                    </div>
+
+                    <div id="deskBillContainer" class="p-3 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-1.5 text-[11px]"></div>
+                </div>
+
+                <div id="deskStep2Pane" class="hidden space-y-2.5">
+                    <div>
+                        <label class="block text-[10px] font-extrabold uppercase text-gray-400 mb-1">Save Address As</label>
+                        <div class="grid grid-cols-3 gap-1.5 text-[11px] font-bold">
+                            <button type="button" onclick="selectAddressTag('Home')" class="addr-tag-btn py-1.5 rounded-lg border border-bhookzy-veg bg-emerald-50 text-bhookzy-veg">🏠 Home</button>
+                            <button type="button" onclick="selectAddressTag('Hostel / PG')" class="addr-tag-btn py-1.5 rounded-lg border border-bhookzy-border bg-[#FAF8F5] text-gray-700">🎓 Hostel</button>
+                            <button type="button" onclick="selectAddressTag('Office')" class="addr-tag-btn py-1.5 rounded-lg border border-bhookzy-border bg-[#FAF8F5] text-gray-700">🏢 Office</button>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <input type="text" id="deskCustName" autocomplete="name" maxlength="60" oninput="syncCustomerForm('name', this.value)" placeholder="Receiver's Full Name *" class="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange">
+                        <input type="tel" id="deskCustPhone" autocomplete="tel-national" inputmode="numeric" maxlength="10" oninput="syncCustomerForm('phone', this.value)" placeholder="10-Digit Mobile Number *" class="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange">
+                        <input type="text" id="deskCustHouse" autocomplete="address-line1" maxlength="120" oninput="syncCustomerForm('house', this.value)" placeholder="House / Flat / Hostel Room No. *" class="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange">
+                        <select id="deskCustArea" onchange="syncCustomerForm('area', this.value)" class="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange"></select>
+                        <input type="text" id="deskCustLandmark" oninput="syncCustomerForm('landmark', this.value)" placeholder="Nearby Landmark (e.g. Near Gate 2)" class="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange">
+                        <input type="text" id="deskCustAreaText" maxlength="80" oninput="syncCustomerForm('areaText', this.value)" placeholder="Type your area / gali *" class="hidden w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange">
+                        <input type="text" id="deskCustInstr" maxlength="200" oninput="syncCustomerForm('instructions', this.value)" placeholder="Delivery instructions (optional) — e.g. call on arrival" class="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange">
+                    </div>
+                </div>
+
+                <div id="deskStep3Pane" class="hidden space-y-2.5">
+                    <div class="p-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-[11px]">
+                        <span class="font-extrabold text-bhookzy-charcoal">Delivering to (<span id="deskSummaryTag">Home</span>):</span>
+                        <p id="deskSummaryAddr" class="text-gray-600 mt-0.5 leading-snug"></p>
+                    </div>
+
+                    <div class="space-y-2">
+                        <div onclick="selectPaymentMode('COD')" id="deskPayCardCOD" class="p-2.5 rounded-xl border-2 border-bhookzy-veg bg-emerald-50/60 cursor-pointer transition-all">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-extrabold text-bhookzy-charcoal">💵 Cash on Delivery (COD)</span>
+                                <span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold">PAY ON ARRIVAL</span>
+                            </div>
+                            <p class="text-[10.5px] text-gray-600 mt-0.5">Pay cash at doorstep when hot pure-veg food arrives</p>
+                        </div>
+
+                        <div onclick="selectPaymentMode('ONLINE_WA')" id="deskPayCardOnline" class="p-2.5 rounded-xl border border-bhookzy-border bg-white hover:border-blue-400 cursor-pointer transition-all">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-extrabold text-bhookzy-charcoal">📲 UPI / PhonePe / GPay / Card</span>
+                                <span class="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-extrabold">WHATSAPP UPI</span>
+                            </div>
+                            <p class="text-[10.5px] text-blue-700 mt-0.5">We share our UPI ID / QR on WhatsApp after you send the order. Payment is marked paid only once we receive it.</p>
+                        </div>
+                    </div>
+
+                    <div id="deskFinalBillContainer" class="p-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-1 text-[11px]"></div>
+                </div>
+            </div>
+
+            <div id="deskCheckoutFooter" class="hidden p-3 border-t border-bhookzy-border bg-white shrink-0">
+                <button id="deskStep1NextBtn" type="button" onclick="setSidebarStep(2)" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange hover:brightness-105 text-white font-extrabold text-xs shadow-md flex items-center justify-between transition-all active:scale-98">
+                    <span id="deskFooterTotalLabel">To Pay: ₹0</span>
+                    <span>Select Address ➔</span>
+                </button>
+
+                <div id="deskStep2Btns" class="hidden flex gap-2">
+                    <button type="button" onclick="setSidebarStep(1)" class="w-1/3 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-extrabold text-xs">← Bag</button>
+                    <button type="button" onclick="validateAndGoToPayment('desk')" class="w-2/3 py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white font-extrabold text-xs shadow-md">Proceed to Pay ➔</button>
+                </div>
+
+                <div id="deskStep3Btns" class="hidden flex gap-2">
+                    <button type="button" onclick="setSidebarStep(2)" class="w-1/3 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-extrabold text-xs">← Edit</button>
+                    <button id="deskPlaceOrderBtn" type="button" onclick="finalizeCustomerOrder()" class="w-2/3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-md">✅ Place Order</button>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- 3. Mobile Bottom Cart Bar (Sits cleanly above Bottom Navigation Bar) -->
+    <div id="mobileBottomBar" class="hidden lg:hidden fixed bottom-16 inset-x-3 z-30">
+        <button
+            type="button"
+            onclick="openMobileCartDrawer(1)"
+            class="w-full flex items-center justify-between px-3.5 py-2 rounded-xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white border border-white/25 shadow-xl active:scale-98"
+        >
+            <div class="flex items-center gap-2 min-w-0">
+                <span id="mobFloatCount" class="px-2 py-0.5 rounded-md bg-white text-bhookzy-crimson text-[11px] font-extrabold shrink-0">1 Item</span>
+                <div class="text-left leading-tight min-w-0">
+                    <span id="mobFloatTotal" class="block text-xs sm:text-sm font-extrabold">₹69</span>
+                    <span id="mobFloatHint" class="block text-[9.5px] text-amber-100 font-semibold truncate">Add ₹80 more for FREE delivery</span>
+                </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-white text-bhookzy-crimson text-[11px] font-extrabold shrink-0">Checkout ➔</span>
+        </button>
+    </div>
+
+    <!-- 4. UPDATED APP-STYLE BOTTOM NAVIGATION BAR (Home, Restaurants, Offers, Orders, Account) -->
+    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-bhookzy-border px-2 py-1.5 grid grid-cols-5 text-center shadow-lg">
+        <button type="button" onclick="setBottomNavTab('home')" id="bnav-home" class="flex flex-col items-center justify-center text-bhookzy-crimson font-extrabold text-[10px]">
+            <span class="text-base leading-none mb-0.5">🏠</span>
+            <span>Home</span>
+        </button>
+        <button type="button" onclick="setBottomNavTab('restaurants')" id="bnav-restaurants" class="flex flex-col items-center justify-center text-gray-500 font-bold text-[10px]">
+            <span class="text-base leading-none mb-0.5">🏪</span>
+            <span>Restaurants</span>
+        </button>
+        <button type="button" onclick="setBottomNavTab('offers')" id="bnav-offers" class="flex flex-col items-center justify-center text-gray-500 font-bold text-[10px]">
+            <span class="text-base leading-none mb-0.5">🏷️</span>
+            <span>Offers</span>
+        </button>
+        <button type="button" onclick="setBottomNavTab('orders')" id="bnav-orders" class="flex flex-col items-center justify-center text-gray-500 font-bold text-[10px]">
+            <span class="text-base leading-none mb-0.5">🛍️</span>
+            <span>Orders</span>
+        </button>
+        <button type="button" onclick="setBottomNavTab('account')" id="bnav-account" class="flex flex-col items-center justify-center text-gray-500 font-bold text-[10px]">
+            <span class="text-base leading-none mb-0.5">👤</span>
+            <span id="bottomAccountLabel">Account</span>
+        </button>
+    </nav>
+
+    <!-- 5. Mobile 3-Step Checkout Drawer -->
+    <div id="mobDrawerBackdrop" onclick="closeMobileCartDrawer()" class="hidden fixed inset-0 bg-black/60 backdrop-blur-xs z-50 lg:hidden"></div>
+    <aside id="mobDrawerPanel" role="dialog" aria-modal="true" aria-label="Your bag" class="fixed top-0 right-0 h-full w-full max-w-md bg-white z-50 shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col lg:hidden">
+        <div class="px-4 py-3 border-b border-bhookzy-border flex items-center justify-between bg-[#FAF8F5]">
+            <div>
+                <h3 id="mobDrawerTitle" class="font-display text-base font-extrabold text-bhookzy-charcoal leading-none">Step 1: Review Bag</h3>
+                <span class="text-[11px] font-bold text-bhookzy-veg">100% Pure Veg • Free Delivery ₹149+ (3 KM)</span>
+            </div>
+            <button type="button" onclick="closeMobileCartDrawer()" class="w-8 h-8 rounded-full bg-white border border-bhookzy-border text-gray-600 font-bold text-sm"><span aria-hidden="true">✕</span><span class="sr-only-bk">Close</span></button>
+        </div>
+
+        <div class="px-4 py-2 bg-emerald-50 border-b border-emerald-200/70">
+            <div class="flex justify-between text-[11px] font-extrabold text-bhookzy-veg mb-1">
+                <span id="mobDeliveryText">Add ₹149 for FREE 3 KM Delivery!</span>
+                <span id="mobDeliveryPct">0%</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-emerald-200 overflow-hidden">
+                <div id="mobDeliveryBar" class="h-full bg-bhookzy-veg rounded-full transition-all" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-4 space-y-3">
+            <div id="mobEmptyBag" class="py-12 text-center">
+                <div class="text-3xl mb-2">🥗</div>
+                <h4 class="font-display text-base font-extrabold">Your bag is empty</h4>
+                <button type="button" onclick="closeMobileCartDrawer()" class="mt-4 px-5 py-2 rounded-full bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold">Browse Pure-Veg Menu</button>
+            </div>
+
+            <div id="mobStep1Pane" class="hidden space-y-3">
+                <div id="mobKitchenNote" class="hidden p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-950 leading-snug"></div>
+                <div id="mobBagItemsList" class="space-y-2"></div>
+                <div id="mobSmartUpsellBox" class="hidden p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+                    <span class="block text-[10.5px] font-extrabold text-bhookzy-veg">⚡ <span class="upsell-title">Quick add-ons to unlock FREE delivery:</span></span>
+                    <div id="mobUpsellButtons" class="flex flex-wrap gap-1.5"></div>
+                </div>
+
+                <div class="p-3 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-2">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs font-extrabold">Apply Coupon</span>
+                        <div id="mobCouponChips" class="flex gap-1.5 flex-wrap justify-end"></div>
+                    </div>
+                    <div class="flex gap-2">
+                        <input type="text" id="mobCouponInput" placeholder="Enter code" class="flex-1 px-3 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-bold uppercase">
+                        <button type="button" onclick="applyCouponFromInput('mobCouponInput')" class="px-3.5 py-1.5 rounded-lg bg-bhookzy-charcoal text-white text-xs font-extrabold">Apply</button>
+                    </div>
+                    <p id="mobCouponMsg" class="hidden text-[11px] font-bold"></p>
+                </div>
+
+                <div id="mobBillContainer" class="p-3.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-1.5 text-xs"></div>
+            </div>
+
+            <div id="mobStep2Pane" class="hidden space-y-3">
+                <div class="grid grid-cols-3 gap-2 text-xs font-bold">
+                    <button type="button" onclick="selectAddressTag('Home')" class="addr-tag-btn py-2 rounded-xl border border-bhookzy-veg bg-emerald-50 text-bhookzy-veg">🏠 Home</button>
+                    <button type="button" onclick="selectAddressTag('Hostel / PG')" class="addr-tag-btn py-2 rounded-xl border border-bhookzy-border bg-[#FAF8F5] text-gray-700">🎓 Hostel / PG</button>
+                    <button type="button" onclick="selectAddressTag('Office')" class="addr-tag-btn py-2 rounded-xl border border-bhookzy-border bg-[#FAF8F5] text-gray-700">🏢 Office</button>
+                </div>
+                <input type="text" id="mobCustName" autocomplete="name" maxlength="60" oninput="syncCustomerForm('name', this.value)" placeholder="Receiver's Full Name *" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
+                <input type="tel" id="mobCustPhone" autocomplete="tel-national" inputmode="numeric" maxlength="10" oninput="syncCustomerForm('phone', this.value)" placeholder="10-Digit Mobile Number *" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
+                <input type="text" id="mobCustHouse" autocomplete="address-line1" maxlength="120" oninput="syncCustomerForm('house', this.value)" placeholder="House / Flat / Hostel Room No. *" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
+                <select id="mobCustArea" onchange="syncCustomerForm('area', this.value)" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold"></select>
+                <input type="text" id="mobCustLandmark" oninput="syncCustomerForm('landmark', this.value)" placeholder="Nearby Landmark / Delivery Note" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
+                <input type="text" id="mobCustAreaText" maxlength="80" oninput="syncCustomerForm('areaText', this.value)" placeholder="Type your area / gali *" class="hidden w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
+                <input type="text" id="mobCustInstr" maxlength="200" oninput="syncCustomerForm('instructions', this.value)" placeholder="Delivery instructions (optional) — e.g. call on arrival" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
+            </div>
+
+            <div id="mobStep3Pane" class="hidden space-y-3">
+                <div class="p-3 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs">
+                    <span class="font-extrabold">Delivering to (<span id="mobSummaryTag">Home</span>):</span>
+                    <p id="mobSummaryAddr" class="text-gray-600 mt-1"></p>
+                </div>
+                <div onclick="selectPaymentMode('COD')" id="mobPayCardCOD" class="p-3 rounded-xl border-2 border-bhookzy-veg bg-emerald-50/70 cursor-pointer">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold">💵 Cash on Delivery (COD)</span>
+                        <span class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-extrabold">PAY ON ARRIVAL</span>
+                    </div>
+                    <p class="text-[11px] text-gray-600 mt-0.5">Pay cash at doorstep when hot food arrives</p>
+                </div>
+                <div onclick="selectPaymentMode('ONLINE_WA')" id="mobPayCardOnline" class="p-3 rounded-xl border border-bhookzy-border bg-white cursor-pointer">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold">📲 UPI / PhonePe / GPay / Card</span>
+                        <span class="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-extrabold">WHATSAPP UPI</span>
+                    </div>
+                    <p class="text-[11px] text-blue-700 mt-0.5">We share our UPI ID / QR on WhatsApp after you send the order. Payment is marked paid only once we receive it.</p>
+                </div>
+                <div id="mobFinalBillContainer" class="p-3.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-1.5 text-xs"></div>
+            </div>
+        </div>
+
+        <div id="mobCheckoutFooter" class="hidden p-4 border-t border-bhookzy-border bg-white">
+            <button id="mobStep1NextBtn" type="button" onclick="openMobileCartDrawer(2)" class="w-full py-3 rounded-xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white font-extrabold text-sm shadow-lg">
+                Select Delivery Address ➔
+            </button>
+            <div id="mobStep2Btns" class="hidden flex gap-2">
+                <button type="button" onclick="openMobileCartDrawer(1)" class="w-1/3 py-3 rounded-xl bg-gray-100 text-gray-700 font-extrabold text-xs">← Bag</button>
+                <button type="button" onclick="validateAndGoToPayment('mob')" class="w-2/3 py-3 rounded-xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white font-extrabold text-xs">Continue to Payment ➔</button>
+            </div>
+            <div id="mobStep3Btns" class="hidden flex gap-2">
+                <button type="button" onclick="openMobileCartDrawer(2)" class="w-1/3 py-3 rounded-xl bg-gray-100 text-gray-700 font-extrabold text-xs">← Address</button>
+                <button id="mobPlaceOrderBtn" type="button" onclick="finalizeCustomerOrder()" class="w-2/3 py-3 rounded-xl bg-emerald-600 text-white font-extrabold text-xs shadow-lg">✅ Place Order Now</button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- 6. Offers & Coupons Modal -->
+    <div id="offersModal" role="dialog" aria-modal="true" onclick="if(event.target===this) closeOffersModal()" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div class="bg-white rounded-3xl max-w-md w-full p-5 border border-bhookzy-border shadow-2xl space-y-3.5 animate-pop">
+            <div class="flex items-center justify-between border-b border-bhookzy-border pb-2.5">
+                <h3 class="font-display text-base font-extrabold text-bhookzy-charcoal">🎟️ Active Offers &amp; Promo Coupons</h3>
+                <button type="button" onclick="closeOffersModal()" class="w-8 h-8 rounded-full bg-[#FAF8F5] text-gray-600 font-bold text-xs"><span aria-hidden="true">✕</span><span class="sr-only-bk">Close</span></button>
+            </div>
+            <div id="offersList" class="space-y-2.5 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- 7. Dish Customization Modal -->
+    <div id="customModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div class="bg-white rounded-3xl max-w-md w-full overflow-hidden border border-bhookzy-border shadow-2xl animate-pop">
+            <div class="relative h-40 bg-orange-50">
+                <img id="customModalImg" src="" alt="" width="448" height="160" class="w-full h-full object-cover">
+                <button type="button" onclick="closeCustomModal()" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/95 text-bhookzy-charcoal font-extrabold text-sm shadow"><span aria-hidden="true">✕</span><span class="sr-only-bk">Close</span></button>
+                <span class="absolute bottom-2.5 left-3 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/95 text-bhookzy-veg text-[10px] font-extrabold">
+                    <span class="w-2 h-2 rounded-full bg-bhookzy-veg"></span> 100% Pure Veg
+                </span>
+            </div>
+            <div class="p-4 sm:p-5 space-y-3.5">
+                <div>
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 id="customModalTitle" tabindex="-1" class="font-display text-base sm:text-lg font-extrabold text-bhookzy-charcoal">Dish Name</h3>
+                        <div class="text-right">
+                            <span id="customModalBasePrice" class="text-base font-extrabold text-bhookzy-crimson">₹0</span>
+                            <span id="customModalOrigPrice" class="hidden text-xs text-gray-400 line-through ml-1">₹0</span>
+                        </div>
+                    </div>
+                    <p id="customModalDesc" class="text-xs text-gray-500 mt-1"></p>
+                </div>
+
+                <div id="customModalPortionBox" class="hidden">
+                    <label class="block text-xs font-extrabold text-bhookzy-charcoal mb-1.5" id="customPortionLabel">Select Portion Size</label>
+                    <div id="customVariantList" class="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="customPortionLabel"></div>
+                </div>
+                <div id="customSpiceBox">
+                    <label class="block text-xs font-extrabold text-bhookzy-charcoal mb-1.5" id="customSpiceLabel">Choose Spice Level</label>
+                    <div id="customSpiceList" class="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby="customSpiceLabel"></div>
+                </div>
+                <div id="customAddonBox">
+                    <label class="block text-xs font-extrabold text-bhookzy-charcoal mb-1.5">Pure-Veg Add-ons (Optional)</label>
+                    <div id="customAddonList" class="space-y-1.5 text-xs"></div>
+                </div>
+                <button
+                    type="button"
+                    onclick="confirmAddCustomizedItem()"
+                    class="w-full py-3 rounded-2xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-xs sm:text-sm shadow-md hover:brightness-105 transition-all"
+                >
+                    Add to Bhookzy Bag • <span id="customModalFinalBtnPrice">₹0</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 8. Order Confirmation Modal -->
+    <div id="orderSuccessModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs">
+        <div id="orderSuccessCard" class="bg-white rounded-3xl max-w-md w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 border border-bhookzy-border shadow-2xl text-center animate-pop space-y-3.5"></div>
+    </div>
+
+    <!-- 9. My Orders & Tracking -->
+    <div id="customerAccountModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs" onclick="if(event.target===this) closeCustomerAccountModal()">
+        <div class="bg-white rounded-3xl max-w-md w-full max-h-[88vh] overflow-y-auto p-5 border border-bhookzy-border shadow-2xl space-y-4 animate-pop">
+            <div class="flex items-center justify-between border-b border-bhookzy-border pb-3">
+                <div>
+                    <h3 class="font-display text-base font-extrabold text-bhookzy-charcoal">My Orders &amp; Tracking</h3>
+                    <p class="text-[11px] text-gray-500">Orders placed from this phone are listed here automatically</p>
+                </div>
+                <button type="button" onclick="closeCustomerAccountModal()" aria-label="Close" class="w-8 h-8 rounded-full bg-[#FAF8F5] text-gray-600 font-bold text-xs">✕</button>
+            </div>
+            <div id="accountSavedBox" class="hidden p-3 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+                <div class="min-w-0"><strong id="accProfileName" class="text-sm text-emerald-950 block truncate">Customer</strong><span id="accProfilePhone" class="text-xs font-bold text-emerald-700"></span></div>
+                <button type="button" onclick="logoutCustomerAccount()" class="px-3 py-1.5 rounded-xl bg-white border border-rose-200 text-rose-600 text-xs font-extrabold shrink-0">Forget me</button>
+            </div>
+            <div>
+                <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-400 mb-2">📦 Orders on this device</h4>
+                <div id="customerOrdersHistoryList" class="space-y-2"></div>
+            </div>
+            <form id="trackForm" onsubmit="handleTrackSubmit(event)" class="space-y-2.5 pt-3 border-t border-bhookzy-border">
+                <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-400">📍 Track any order</h4>
+                <input type="text" id="trackIdInput" required maxlength="20" autocapitalize="characters" placeholder="Order ID (e.g. BKZ-123456)" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold uppercase">
+                <input type="tel" id="trackPhoneInput" required maxlength="10" inputmode="numeric" autocomplete="tel-national" placeholder="Mobile number used on the order" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-xs shadow-md">Track Order</button>
+                <p id="trackMsg" class="hidden text-[11px] font-bold text-rose-600"></p>
+            </form>
+        </div>
+    </div>
+
+    <!-- 10. Reviews & Support Modal -->
+    <div id="reviewsSupportModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[88vh] overflow-y-auto p-5 border border-bhookzy-border shadow-2xl space-y-4 animate-pop">
+            <div class="flex items-center justify-between border-b border-bhookzy-border pb-3">
+                <div>
+                    <h3 class="font-display text-lg font-extrabold text-bhookzy-charcoal">⭐ 4.8+ Customer Ratings &amp; Support Desk</h3>
+                    <p class="text-xs text-gray-500">Reviews appear after a quick check by our team • Instant WhatsApp assistance</p>
+                </div>
+                <button type="button" onclick="closeReviewsSupportModal()" class="w-8 h-8 rounded-full bg-[#FAF8F5] text-gray-600 font-bold text-xs"><span aria-hidden="true">✕</span><span class="sr-only-bk">Close</span></button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="space-y-2.5">
+                    <h4 class="text-xs font-extrabold uppercase text-bhookzy-veg">Customer Reviews</h4>
+                    <div id="modalReviewsList" class="space-y-2 max-h-48 overflow-y-auto"></div>
+                    <div class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2">
+                        <div class="flex gap-1.5">
+                            <button type="button" onclick="selectReviewStars(5, this)" class="rev-star-btn px-2.5 py-1 rounded-lg bg-amber-400 text-black text-xs font-extrabold">5 ★</button>
+                            <button type="button" onclick="selectReviewStars(4, this)" class="rev-star-btn px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold">4 ★</button>
+                            <button type="button" onclick="selectReviewStars(3, this)" class="rev-star-btn px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold">3 ★</button>
+                        </div>
+                        <input type="text" id="revNameInput" maxlength="80" placeholder="Your Name & Area (e.g. Aman, Kanke Rd)" class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold">
+                        <input type="text" id="revTextInput" maxlength="300" placeholder="Share your experience..." class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold">
+                        <button type="button" onclick="submitCustomerReview()" class="w-full py-2 rounded-xl bg-bhookzy-charcoal text-amber-300 text-xs font-extrabold">Submit Review</button>
+                    </div>
+                </div>
+
+                <div class="space-y-2.5">
+                    <h4 class="text-xs font-extrabold uppercase text-bhookzy-crimson">🛡️ Priority Support &amp; Complaint Desk</h4>
+                    <div class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2">
+                        <input type="text" id="compNameInput" placeholder="Your Name & Mobile Number *" class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold">
+                        <input type="text" id="compOrderInput" placeholder="Order ID / Topic" class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold">
+                        <textarea id="compMsgInput" rows="3" placeholder="Describe your concern or feedback..." class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold"></textarea>
+                        <button type="button" onclick="submitCustomerComplaint()" class="w-full py-2 rounded-xl bg-bhookzy-crimson text-white text-xs font-extrabold">Send Priority Complaint on WhatsApp</button>
+                    </div>
+                    <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-900 space-y-1">
+                        <div>📧 Official Email: <a id="supportEmailLink" href="mailto:support@bhookzy.com" class="font-extrabold underline">support@bhookzy.com</a></div>
+                        <div>📞 Instant WhatsApp Desk: <a id="supportWaLink" href="https://wa.me/919110062453" target="_blank" rel="noopener noreferrer" class="font-extrabold underline">+91 9110062453</a></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 12. Quick-Jump Menu Directory Modal -->
+    <div id="quickJumpMenuModal" role="dialog" aria-modal="true" onclick="if(event.target===this) toggleQuickJumpMenu()" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs">
+        <div class="bg-white rounded-3xl max-w-lg w-full max-h-[82vh] flex flex-col overflow-hidden border border-bhookzy-border shadow-2xl animate-pop">
+            <div class="px-4 py-3 bg-bhookzy-charcoal text-white flex items-center justify-between shrink-0">
+                <div>
+                    <h3 class="font-display text-sm sm:text-base font-extrabold text-amber-300 leading-none">📖 Bhookzy Menu Directory</h3>
+                    <span class="text-[10.5px] text-gray-300">Tap any kitchen or category to jump instantly</span>
+                </div>
+                <button type="button" onclick="toggleQuickJumpMenu()" class="w-8 h-8 rounded-full bg-white/10 text-white font-bold text-xs">✕</button>
+            </div>
+            <div id="quickJumpListContainer" class="p-3.5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+        </div>
+    </div>
+
+    <!-- 13. Graceful Error Modal -->
+    <div id="gracefulErrorModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-5 border border-rose-200 shadow-2xl text-center space-y-3 animate-pop">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-50 border border-rose-200 text-bhookzy-crimson flex items-center justify-center text-2xl">⚠️</div>
+            <div>
+                <h3 id="errModalTitle" class="font-display text-base font-extrabold text-bhookzy-charcoal">Something went wrong</h3>
+                <p id="errModalDesc" class="text-xs text-gray-600 mt-1 leading-relaxed">We hit a temporary hiccup. Your bag is safe!</p>
+                <span id="errModalCode" class="inline-block mt-2 px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-500 text-[10px] font-mono">REF: BKZ_SAFE</span>
+            </div>
+            <button type="button" onclick="dismissGracefulError()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white font-extrabold text-xs shadow-sm">Okay, Got It</button>
+        </div>
+    </div>
+
+    <!-- 14. Toast Banner -->
+    <div id="toastBanner" role="status" aria-live="polite" class="hidden pointer-events-none fixed bottom-[8.25rem] lg:bottom-5 left-3 lg:left-5 z-[60] px-4 py-2.5 rounded-2xl bg-bhookzy-charcoal text-white text-xs font-extrabold shadow-2xl border border-amber-400/30 flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span id="toastMessage">Added to Bhookzy Bag</span>
+    </div>
+
+
+    <noscript><div style="position:fixed;inset:0;background:#fff;z-index:99;padding:24px;font-family:sans-serif">Bhookzy needs JavaScript to show the menu. Please enable it, or order on WhatsApp: <a href="https://wa.me/919110062453">+91 9110062453</a></div></noscript>
+    <script src="/js/core.js?v={{V}}" defer></script>
+    <script src="/js/menu.js?v={{V}}" defer></script>
+    <script src="/js/cart.js?v={{V}}" defer></script>
+    <script src="/js/account.js?v={{V}}" defer></script>
+    <script src="/js/boot.js?v={{V}}" defer></script>
+</body>
+</html>

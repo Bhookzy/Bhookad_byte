@@ -1,0 +1,330 @@
+/* Bhookzy storefront — menu, restaurants, filters, rendering. */
+'use strict';
+const S = BK.S;
+Object.assign(S, { q: '', restaurantId: null, category: 'All', bestseller: false, under99: false, halfFull: false, zoneId: null, customArea: '', limit: 48, cardVariant: {} });
+const PAGE_SIZE = 48;
+const CAT_ICONS = { Burger: '🍔', Momos: '🥟', Biryani: '🍛', Rolls: '🌯', Beverages: '🥤' };
+
+/* ================= data ================= */
+function indexMenu(m) {
+  const I = BK.idx; Object.values(I).forEach((x) => x.clear());
+  m.restaurants.forEach((r) => I.r.set(r.id, r));
+  m.categories.forEach((c) => I.c.set(c.id, c));
+  m.products.forEach((p) => {
+    p.cat = I.c.get(p.category_id); p.rest = I.r.get(p.restaurant_id);
+    p.hay = `${p.name} ${p.description || ''} ${p.keywords || ''} ${p.cat ? p.cat.name : ''} ${p.rest ? p.rest.name : ''}`.toLowerCase();
+    p.minPrice = Math.min(...p.variants.map((v) => v.price));
+    I.p.set(p.id, p); p.variants.forEach((v) => I.v.set(v.id, { p, v }));
+  });
+}
+const defaultVariant = (p) => p.variants.find((v) => v.is_default) || p.variants[p.variants.length - 1];
+const cardVariant = (p) => p.variants.find((v) => v.id === S.cardVariant[p.id]) || defaultVariant(p);
+const defaultSpice = (p) => (p.spice_options.includes('Medium') ? 'Medium' : p.spice_options[0] || '');
+const pct = (v) => (v.mrp > v.price ? Math.round(((v.mrp - v.price) / v.mrp) * 100) : 0);
+const fmt12 = (hhmm) => { const [h, m] = String(hhmm || '').split(':').map(Number); if (Number.isNaN(h)) return ''; return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+Object.assign(BK, { defaultVariant, defaultSpice, fmt12 });
+
+async function loadMenu() {
+  const m = await BK.api('/menu');
+  BK.menu = m; BK.version = m.version; indexMenu(m);
+  const zone = BK.store.get(BK.KEYS.zone, null);
+  const zones = m.zones;
+  const z = zones.find((x) => x.id === (zone && zone.id)) || zones.find((x) => x.is_default) || zones[0];
+  S.zoneId = z ? z.id : null; S.customArea = (zone && zone.customArea) || '';
+}
+BK.refreshMenu = async (force) => {
+  try {
+    if (!force && BK.menu) { const v = await BK.api('/menu/version'); if (v.version === BK.version) return; }
+    await loadMenu(); renderAll(); if (BK.afterMenuRefresh) BK.afterMenuRefresh();
+  } catch (_) { /* keep showing what we have */ }
+};
+
+/* ================= selectors ================= */
+function filtered() {
+  const m = BK.menu; if (!m) return [];
+  const toks = S.q.toLowerCase().split(/\s+/).filter(Boolean);
+  return m.products.filter((p) => {
+    if (S.restaurantId && p.restaurant_id !== S.restaurantId) return false;
+    if (S.category !== 'All' && (!p.cat || p.cat.name !== S.category)) return false;
+    if (S.bestseller && !p.is_bestseller) return false;
+    if (S.under99 && p.minPrice > 99) return false;
+    if (S.halfFull && p.variants.length < 2) return false;
+    return toks.every((t) => p.hay.includes(t));
+  });
+}
+const cartQtyFor = (pid) => (BK.cart ? BK.cart.lines.filter((l) => l.pid === pid).reduce((n, l) => n + l.qty, 0) : 0);
+
+/* ================= branding / hero / footer ================= */
+function renderBrand() {
+  const s = BK.menu.settings;
+  $('brandName').textContent = s.business.name || 'Bhookzy';
+  $('brandTagline').textContent = s.business.tagline || '';
+  if (s.branding.logo_url) $('brandLogo').src = s.branding.logo_url;
+  $('heroTitle').textContent = s.branding.hero_title;
+  const icons = ['🔥', '🏪', '🛵', '✨', '✅'];
+  $('heroBullets').innerHTML = (s.branding.hero_bullets || []).map((b, i) => `<li class="flex items-center gap-1.5"><span>${icons[i] || '✅'}</span> ${esc(b)}</li>`).join('');
+  if (s.branding.hero_image) $('heroImg').src = BK.img(s.branding.hero_image, 450);
+  const pb = $('promoBanner'); pb.textContent = s.branding.banner_text || ''; pb.classList.toggle('hidden', !(s.branding.banner_enabled && s.branding.banner_text));
+  const anyOpen = BK.menu.restaurants.some((r) => r.orderable) && !s.service.temporarily_closed && s.service.accepting_orders;
+  $('heroLive').textContent = anyOpen ? `LIVE ${fmt12(s.hours.open)} – ${fmt12(s.hours.close)}` : `OPENS ${fmt12(s.hours.open)}`;
+  const banner = $('storeBanner'); let msg = '';
+  if (s.service.temporarily_closed) msg = s.service.closed_message || 'We are temporarily closed.';
+  else if (!s.service.accepting_orders) msg = 'We are not accepting new orders right now.';
+  else if (!anyOpen && BK.menu.restaurants.length) msg = `Kitchens are closed right now. You can browse and build your bag — orders open at ${fmt12(s.hours.open)}.`;
+  banner.textContent = msg; banner.classList.toggle('hidden', !msg);
+  $('footerText').innerHTML = `<strong class="text-bhookzy-charcoal">${esc(s.business.name)}.com</strong> • ${esc(s.footer.text || '')}`;
+  const em = $('footerEmail'); em.textContent = s.business.email; em.href = 'mailto:' + s.business.email;
+  const soc = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube'], ['x', 'X']].filter(([k]) => s.social[k]);
+  $('footerSocial').innerHTML = soc.map(([k, label]) => `<a href="${esc(s.social[k])}" target="_blank" rel="noopener noreferrer" class="font-bold text-gray-600 hover:text-bhookzy-crimson">${label}</a>`).join('');
+  const wa = s.whatsapp.support_number; const wl = $('supportWaLink'); wl.href = `https://wa.me/${wa}`; wl.textContent = `+${wa.slice(0, 2)} ${wa.slice(2)}`;
+  const se = $('supportEmailLink'); se.href = 'mailto:' + s.business.email; se.textContent = s.business.email;
+}
+
+/* ================= delivery area ================= */
+const curZone = () => (BK.menu && BK.menu.zones.find((z) => z.id === S.zoneId)) || (BK.menu && BK.menu.zones[0]) || null;
+BK.curZone = curZone;
+function areaLabel() { const z = curZone(); if (!z) return 'Ranchi'; return z.is_custom_area && S.customArea ? `${S.customArea}, Ranchi` : z.short_name; }
+function renderZones() {
+  const zones = BK.menu.zones; const z = curZone();
+  $('selectedAreaText').textContent = areaLabel(); $('inlineAreaLabel').textContent = areaLabel();
+  $('locationOptionsList').innerHTML = zones.map((x) => `<button type="button" role="option" aria-selected="${x.id === S.zoneId}" data-act="zone" data-id="${x.id}" class="w-full text-left px-3.5 py-1.5 text-xs font-bold hover:bg-orange-50 flex items-center justify-between gap-2 ${x.id === S.zoneId ? 'text-bhookzy-crimson' : 'text-bhookzy-charcoal'}"><span>📍 ${esc(x.name)}</span>${x.id === S.zoneId ? '<span aria-hidden="true">✓</span>' : ''}</button>`).join('');
+  const hasCustom = zones.some((x) => x.is_custom_area);
+  const row = $('customZoneInput').closest('.pt-2'); if (row) row.classList.toggle('hidden', !hasCustom);
+  const thr = z ? z.free_delivery_threshold : 149; const chg = z ? z.delivery_charge : 20;
+  $('zoneInfoLine').textContent = `FREE delivery on orders ${inr(thr)}+ • ${inr(chg)} below ${inr(thr)}`;
+  $('inlineDeliveryNote').textContent = `<${inr(thr)}: +${inr(chg)} delivery`;
+  const opts = zones.map((x) => `<option value="${x.id}">📍 ${esc(x.name)}</option>`).join('');
+  ['deskCustArea', 'mobCustArea'].forEach((id) => { const el = $(id); el.innerHTML = opts; el.value = String(S.zoneId); });
+  ['deskCustAreaText', 'mobCustAreaText'].forEach((id) => { const el = $(id); el.classList.toggle('hidden', !(z && z.is_custom_area)); if (document.activeElement !== el) el.value = S.customArea || ''; });
+  $('deskEmptyHint').innerHTML = `Orders <strong class="text-bhookzy-veg">${inr(thr)}+ get FREE Delivery</strong> in your area!`;
+}
+function selectZone(id, { silent } = {}) {
+  S.zoneId = Number(id); BK.store.set(BK.KEYS.zone, { id: S.zoneId, customArea: S.customArea });
+  renderZones();
+  if (!silent) { $('locationDropdown').classList.add('hidden'); $('locationBtn').setAttribute('aria-expanded', 'false'); }
+  if (BK.onZoneChange) BK.onZoneChange();
+}
+BK.actions.zone = (el) => selectZone(el.dataset.id);
+function toggleLocationDropdown() { const d = $('locationDropdown'); d.classList.toggle('hidden'); $('locationBtn').setAttribute('aria-expanded', String(!d.classList.contains('hidden'))); }
+function saveCustomRanchiZone() {
+  const t = $('customZoneInput').value.trim().slice(0, 80);
+  if (t.length < 3) return showToast('Please type your area name');
+  const z = BK.menu.zones.find((x) => x.is_custom_area); if (!z) return showToast('Custom areas are not available right now');
+  S.customArea = t; selectZone(z.id); showToast('Area saved: ' + t);
+}
+function detectCurrentLocation() {
+  if (!navigator.geolocation) return showToast('Location is not available on this device. Please pick your area from the list.');
+  showToast('Detecting your location…');
+  navigator.geolocation.getCurrentPosition((pos) => {
+    // Approximate centre of Ranchi — used only to tell people whether they are roughly inside the service area.
+    const R = 6371; const toRad = (x) => (x * Math.PI) / 180; const dLat = toRad(pos.coords.latitude - 23.37); const dLon = toRad(pos.coords.longitude - 85.325);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(23.37)) * Math.cos(toRad(pos.coords.latitude)) * Math.sin(dLon / 2) ** 2;
+    const km = 2 * R * Math.asin(Math.sqrt(a));
+    if (km > 12) showToast('You seem to be outside Ranchi. We deliver within about 3 KM of Kanke Road & Morabadi.', 4500);
+    else showToast('Please confirm your delivery area from the list.');
+    $('locationDropdown').classList.remove('hidden'); $('locationBtn').setAttribute('aria-expanded', 'true');
+  }, () => showToast('Could not get your location. Please pick your area from the list.'), { timeout: 8000, maximumAge: 300000 });
+}
+
+/* ================= restaurants / deals / chips ================= */
+const vegDot = '<span class="w-4 h-4 rounded-[4px] border-2 border-bhookzy-veg flex items-center justify-center shrink-0" aria-label="Pure veg"><span class="w-1.5 h-1.5 rounded-full bg-bhookzy-veg"></span></span>';
+function renderRestaurants() {
+  const list = BK.menu.restaurants;
+  $('restaurantsSection').classList.toggle('hidden', !list.length);
+  $('allRestaurantsBtn').classList.toggle('hidden', !S.restaurantId);
+  $('restaurantCards').innerHTML = list.map((r) => {
+    const open = r.orderable;
+    const meta = [r.rating ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-400 text-bhookzy-charcoal font-extrabold text-[10px]">★ ${Number(r.rating).toFixed(1)}</span>` : '', r.rating && r.rating_count_text ? `<span>(${esc(r.rating_count_text)})</span>` : '', r.est_delivery_min ? `<span>• ${r.est_delivery_min}–${r.est_delivery_max || r.est_delivery_min + 5} min</span>` : ''].filter(Boolean).join('');
+    return `<article class="bg-white rounded-2xl border-2 ${r.is_featured ? 'border-red-200/90 hover:border-bhookzy-crimson' : 'border-bhookzy-border hover:border-orange-300'} p-3 sm:p-3.5 shadow-lux-card transition-all ${S.restaurantId === r.id ? 'ring-2 ring-bhookzy-orange' : ''}">
+      <div class="flex items-center justify-between gap-3">
+        <button type="button" data-act="rest" data-id="${r.id}" class="flex items-center gap-3 min-w-0 text-left flex-1" aria-label="View ${esc(r.name)} menu">
+          <span class="block w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-amber-50 border border-amber-300 overflow-hidden shrink-0 shadow-2xs"><img src="${esc(BK.img(r.logo_url, 200))}" alt="" width="64" height="64" loading="lazy" decoding="async" class="w-full h-full object-cover"></span>
+          <span class="block min-w-0 space-y-1">
+            <span class="flex items-center gap-1.5 flex-wrap"><span class="font-display text-sm sm:text-base font-extrabold text-bhookzy-charcoal truncate">${esc(r.name)}</span>${vegDot}<span class="px-2 py-0.5 rounded-full ${r.is_featured ? 'bg-red-600' : 'bg-bhookzy-charcoal'} text-white text-[9.5px] font-extrabold">${r.item_count} DISHES</span></span>
+            ${meta ? `<span class="flex items-center gap-2 text-[11px] font-bold text-gray-600 flex-wrap">${meta}</span>` : ''}
+            <span class="block text-[11px] font-semibold text-gray-500 truncate">${esc(r.cuisine_text || r.description || '')}</span>
+            ${!open && r.blocked_reason ? `<span class="block text-[10.5px] font-bold text-amber-700">${esc(r.blocked_reason)}</span>` : ''}
+          </span>
+        </button>
+        <div class="flex flex-col items-end gap-1.5 shrink-0">
+          <span class="px-2.5 py-0.5 rounded-md ${open ? 'bg-emerald-600' : 'bg-gray-500'} text-white text-[10px] font-extrabold tracking-wide">${open ? 'OPEN' : 'CLOSED'}</span>
+          <span class="text-[9.5px] font-bold text-gray-500">${esc(r.hours_text || '')}</span>
+          <button type="button" data-act="rest" data-id="${r.id}" class="px-3 py-1 rounded-xl bg-gradient-to-r ${r.is_featured ? 'from-red-600 to-bhookzy-crimson' : 'from-bhookzy-orange to-bhookzy-crimson'} text-white text-[11px] font-extrabold shadow-2xs hover:brightness-105">View Menu ➔</button>
+        </div>
+      </div></article>`;
+  }).join('');
+}
+function renderDeals() {
+  const deals = BK.menu.products.filter((p) => p.is_featured && p.available).slice(0, 4);
+  $('dealsSection').classList.toggle('hidden', !deals.length);
+  const grads = ['from-[#B91C1C] via-[#DC2626] to-[#EA580C]', 'from-[#9A3412] via-[#C2410C] to-[#E11D48]'];
+  $('dealsGrid').innerHTML = deals.map((p, i) => {
+    const v = defaultVariant(p); const save = v.mrp - v.price;
+    return `<div class="rounded-2xl bg-gradient-to-r ${grads[i % 2]} text-white p-3 flex items-center justify-between gap-2.5 shadow-lux-card border border-amber-300/40">
+      <div class="space-y-1 min-w-0">
+        <span class="inline-block px-2 py-0.5 rounded-md ${i % 2 ? 'bg-emerald-400' : 'bg-amber-300'} text-bhookzy-charcoal text-[9.5px] font-extrabold">${save > 0 ? `Save ${inr(save)}` : 'Chef\'s Pick'}${p.rest ? ' • ' + esc(p.rest.name) : ''}</span>
+        <h3 class="font-display text-sm sm:text-base font-extrabold leading-tight">${esc(p.name)}</h3>
+        <p class="text-[11px] text-amber-100 font-semibold line-clamp-1">${esc(p.description || '')}</p>
+        <div class="flex items-baseline gap-1.5"><span class="text-base sm:text-lg font-extrabold text-amber-300">${inr(v.price)}</span>${save > 0 ? `<span class="text-xs text-red-200 line-through">${inr(v.mrp)}</span>` : ''}</div>
+        <button type="button" data-act="quickadd" data-id="${p.id}" class="mt-0.5 px-3 py-1 rounded-lg bg-white ${i % 2 ? 'text-orange-800' : 'text-red-700'} font-extrabold text-[11px] shadow-2xs hover:bg-amber-50 active:scale-95">+ Add</button>
+      </div>
+      <img src="${esc(BK.img(p.image_url, 300))}" alt="${esc(p.name)}" width="96" height="96" loading="lazy" decoding="async" class="w-24 h-24 rounded-xl object-cover border border-white/30 shrink-0"></div>`;
+  }).join('');
+}
+const couponLabel = (c) => (c.discount_type === 'flat' ? `${inr(c.discount_value)} OFF` : `${c.discount_value}% OFF`);
+function renderCoupons() {
+  const cs = BK.menu.coupons;
+  $('couponChips').innerHTML = cs.map((c, i) => `<button type="button" data-act="coupon" data-code="${esc(c.code)}" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl ${i % 2 ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-900' : 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900'} border text-[11px] font-extrabold transition-all">🎟️ ${esc(c.code)}: ${couponLabel(c)}</button>`).join('');
+  const mini = (cls) => cs.slice(0, 3).map((c, i) => `<button type="button" data-act="coupon" data-code="${esc(c.code)}" class="px-1.5 py-0.5 rounded ${i % 2 ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-amber-100 text-amber-800 hover:bg-amber-200'} ${cls} font-extrabold">${esc(c.code)}</button>`).join('');
+  $('deskCouponChips').innerHTML = mini('text-[9.5px]'); $('mobCouponChips').innerHTML = mini('text-[10px]');
+  const z = curZone(); const thr = z ? z.free_delivery_threshold : 149;
+  $('offersList').innerHTML = cs.map((c, i) => `<div class="p-3 rounded-2xl ${i % 2 ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'} border flex items-center justify-between gap-2">
+      <div class="min-w-0"><span class="font-extrabold text-bhookzy-charcoal block">${esc(c.code)} — ${couponLabel(c)}</span><span class="text-[11px] text-gray-700">${esc(c.description || '')}${c.min_order > 1 ? ` • Min order ${inr(c.min_order)}` : ''}${c.expires_at ? ` • Till ${new Date(c.expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</span></div>
+      <button type="button" data-act="coupon" data-code="${esc(c.code)}" data-close="1" class="px-3 py-1.5 rounded-xl bg-bhookzy-charcoal text-amber-300 font-extrabold text-[11px] shrink-0">Apply</button></div>`).join('')
+    + `<div class="p-3 rounded-2xl bg-rose-50 border border-rose-200"><span class="font-extrabold text-rose-950 block">🛵 FREE Delivery on ${inr(thr)}+</span><span class="text-[11px] text-rose-800">${esc(BK.menu.settings.service.delivery_info || 'Automatically applied at checkout.')}</span></div>`;
+}
+BK.actions.coupon = (el) => { if (window.applyPromoCode) applyPromoCode(el.dataset.code); if (el.dataset.close) closeOffersModal(); };
+function openOffersModal() { renderCoupons(); openModal('offersModal'); }
+function closeOffersModal() { closeModal('offersModal'); }
+
+/* ================= categories / restaurant bar ================= */
+function renderCategories() {
+  const m = BK.menu; let cats;
+  if (S.restaurantId) cats = m.categories.filter((c) => c.restaurant_id === S.restaurantId).map((c) => ({ name: c.name, img: c.image_url }));
+  else { const seen = new Map(); m.categories.forEach((c) => { if (!seen.has(c.name)) seen.set(c.name, { name: c.name, img: c.image_url }); }); cats = [...seen.values()]; }
+  const counts = new Map(); const base = m.products.filter((p) => !S.restaurantId || p.restaurant_id === S.restaurantId);
+  base.forEach((p) => { if (p.cat) counts.set(p.cat.name, (counts.get(p.cat.name) || 0) + 1); });
+  cats = cats.filter((c) => counts.get(c.name));
+  const all = [{ name: 'All', img: null }, ...cats];
+  $('categoryTabsContainer').innerHTML = all.map((c) => {
+    const on = S.category === c.name;
+    return `<button type="button" data-act="cat" data-name="${esc(c.name)}" aria-pressed="${on}" class="shrink-0 w-[62px] sm:w-[70px] flex flex-col items-center gap-1 group">
+      <span class="w-[54px] h-[54px] sm:w-[62px] sm:h-[62px] rounded-full overflow-hidden border-2 ${on ? 'border-bhookzy-orange ring-2 ring-orange-200' : 'border-bhookzy-border group-hover:border-orange-300'} bg-orange-50 flex items-center justify-center transition-all">${c.img ? `<img src="${esc(BK.img(c.img, 160))}" alt="" width="62" height="62" loading="lazy" decoding="async" class="w-full h-full object-cover">` : '<span class="text-xl">🍽️</span>'}</span>
+      <span class="text-[10px] sm:text-[10.5px] font-extrabold leading-tight text-center line-clamp-2 ${on ? 'text-bhookzy-crimson' : 'text-gray-700'}">${c.name === 'All' ? 'All' : esc(c.name)}</span></button>`;
+  }).join('');
+}
+function renderRestaurantBar() {
+  const bar = $('restaurantBar'); const r = S.restaurantId && BK.idx.r.get(S.restaurantId);
+  bar.classList.toggle('hidden', !r); if (!r) return;
+  $('restaurantBarTitle').textContent = `${r.name} — Complete 100% Pure Veg Menu (${r.item_count} Dishes)`;
+  $('restaurantBarBadge').textContent = r.is_featured ? '🔥 PARTNER STORE' : '🏪 KITCHEN';
+  $('restaurantBarMeta').textContent = [r.status_text, r.min_order_value ? `Min order ${inr(r.min_order_value)}` : '', r.delivery_charge != null ? `Delivery ${r.delivery_charge ? inr(r.delivery_charge) : 'FREE'}` : ''].filter(Boolean).join(' • ');
+  const cats = BK.menu.categories.filter((c) => c.restaurant_id === r.id);
+  const counts = new Map(); BK.menu.products.filter((p) => p.restaurant_id === r.id).forEach((p) => counts.set(p.category_id, (counts.get(p.category_id) || 0) + 1));
+  const pills = [{ name: 'All', n: r.item_count }, ...cats.filter((c) => counts.get(c.id)).map((c) => ({ name: c.name, n: counts.get(c.id) }))];
+  $('restaurantSubPills').innerHTML = pills.map((p) => `<button type="button" data-act="cat" data-name="${esc(p.name)}" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-extrabold transition-all ${S.category === p.name ? 'bg-red-600 text-white shadow-2xs' : 'bg-white text-gray-700 border border-red-200 hover:bg-red-50'}">${p.name === 'All' ? 'All' : esc(p.name)} (${p.n})</button>`).join('');
+}
+
+/* ================= dish cards & grid ================= */
+function dishCard(p) {
+  const v = cardVariant(p); const d = pct(v); const qty = cartQtyFor(p.id); const out = !p.available;
+  const feat = p.rest && p.rest.is_featured;
+  const portion = p.variants.length > 1
+    ? `<div class="flex items-center gap-1.5 mt-1.5" role="radiogroup" aria-label="Portion">${p.variants.map((x) => `<button type="button" role="radio" aria-checked="${x.id === v.id}" data-act="cardvar" data-id="${p.id}" data-vid="${x.id}" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold border transition-all ${x.id === v.id ? 'bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal' : 'bg-[#FAF8F5] text-gray-600 border-bhookzy-border hover:border-bhookzy-orange'}">${esc(x.label.replace(/^(Half|Full)\s+/, '$1 '))}</button>`).join('')}</div>` : '';
+  const control = out ? '<span class="px-2.5 py-1 rounded-lg bg-gray-100 text-gray-500 font-extrabold text-[10px]">Sold Out</span>' : `
+    <button type="button" data-act="custom" data-id="${p.id}" title="Customize" aria-label="Customize ${esc(p.name)}" class="w-7 h-7 rounded-lg bg-[#FAF8F5] hover:bg-orange-50 text-gray-600 hover:text-bhookzy-orange border border-bhookzy-border flex items-center justify-center text-xs font-extrabold transition-all"><span aria-hidden="true">⚙</span></button>
+    ${qty === 0 ? `<button type="button" data-act="quickadd" data-id="${p.id}" aria-label="Add ${esc(p.name)}" class="px-3 py-1 rounded-lg bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson hover:brightness-105 text-white font-extrabold text-[11px] tracking-wide shadow-2xs transition-all active:scale-95">+ ADD</button>`
+      : `<div class="inline-flex items-center gap-2 px-2 py-1 rounded-lg bg-bhookzy-veg text-white font-extrabold text-[11px] shadow-2xs"><button type="button" data-act="dec" data-id="${p.id}" aria-label="Remove one ${esc(p.name)}" class="hover:opacity-75 px-1">−</button><span aria-live="polite">${qty}</span><button type="button" data-act="quickadd" data-id="${p.id}" aria-label="Add one more ${esc(p.name)}" class="hover:opacity-75 px-1">+</button></div>`}`;
+  return `<article data-card="${p.id}" class="dish-card group bg-white rounded-2xl border ${feat ? 'border-red-200/80' : 'border-bhookzy-border'} shadow-lux-card hover:shadow-lux-hover hover:border-orange-300/80 overflow-hidden flex flex-row sm:flex-col justify-between transition-all duration-200 ${out ? 'opacity-60' : ''}">
+    <button type="button" ${out ? 'disabled' : ''} data-act="custom" data-id="${p.id}" tabindex="-1" aria-hidden="true" class="relative w-28 sm:w-full h-auto sm:h-[132px] shrink-0 overflow-hidden bg-orange-50 block">
+      <img src="${esc(BK.img(p.image_url, 400))}" alt="" width="400" height="300" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+      <span class="hidden sm:block absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent"></span>
+      ${p.is_bestseller ? '<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-100/95 border border-amber-300 text-amber-900 text-[9px] font-extrabold shadow-2xs">★ Bestseller</span>' : (feat ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-red-600 text-white text-[8.5px] font-extrabold shadow-2xs">🔥 ${esc(p.rest.name)}</span>` : '')}
+      ${d > 0 ? `<span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-bhookzy-crimson text-white text-[9px] font-extrabold shadow-2xs">${d}% OFF</span>` : ''}
+      <span class="hidden sm:flex absolute bottom-2 left-2 right-2 items-center justify-between"><span class="w-4 h-4 rounded-[4px] bg-white/95 border-2 border-bhookzy-veg flex items-center justify-center shadow-2xs"><span class="w-1.5 h-1.5 rounded-full bg-bhookzy-veg"></span></span><span class="px-1.5 py-0.5 rounded-md bg-bhookzy-charcoal/85 text-amber-200 text-[9.5px] font-bold">${esc(p.cat ? p.cat.name : '')}</span></span>
+    </button>
+    <div class="flex-1 p-2.5 sm:p-3 flex flex-col justify-between min-w-0">
+      <div>
+        <div class="flex sm:hidden items-center gap-1.5 mb-1"><span class="w-3.5 h-3.5 rounded-[3px] border-2 border-bhookzy-veg flex items-center justify-center shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-bhookzy-veg"></span></span><span class="text-[10px] font-extrabold text-gray-500 truncate">${esc(p.cat ? p.cat.name : '')}</span>${d > 0 ? `<span class="text-[10px] font-extrabold text-bhookzy-crimson shrink-0">• ${d}% OFF</span>` : ''}</div>
+        <h3 class="font-display text-[13px] sm:text-sm font-extrabold text-bhookzy-charcoal leading-tight line-clamp-2"><button type="button" ${out ? 'disabled' : ''} data-act="custom" data-id="${p.id}" class="text-left group-hover:text-bhookzy-crimson transition-colors">${esc(p.name)}</button></h3>
+        <p class="text-[11px] text-gray-500 mt-0.5 line-clamp-1 leading-snug">${esc(p.description || '')}</p>
+        ${portion}
+      </div>
+      <div class="pt-2 mt-1.5 border-t border-bhookzy-border/60 flex items-center justify-between gap-1.5">
+        <div class="flex items-baseline gap-1"><span class="font-display text-sm sm:text-[15px] font-extrabold text-bhookzy-charcoal">${inr(v.price)}</span>${d > 0 ? `<span class="text-[10px] text-gray-400 line-through font-semibold">${inr(v.mrp)}</span>` : ''}</div>
+        <div class="flex items-center gap-1.5">${control}</div>
+      </div>
+    </div></article>`;
+}
+function refreshCard(pid) {
+  const old = document.querySelector(`[data-card="${pid}"]`); const p = BK.idx.p.get(Number(pid)); if (!old || !p) return;
+  const a = document.activeElement; const key = a && a.dataset && a.dataset.act ? `[data-card="${pid}"] [data-act="${a.dataset.act}"]${a.dataset.vid ? `[data-vid="${a.dataset.vid}"]` : ''}` : null;
+  old.outerHTML = dishCard(p);
+  if (key) { const n = document.querySelector(key) || document.querySelector(`[data-card="${pid}"] [data-act="quickadd"]`); if (n) n.focus({ preventScroll: true }); }
+}
+BK.refreshCard = refreshCard;
+BK.refreshAllCards = () => document.querySelectorAll('[data-card]').forEach((el) => refreshCard(el.dataset.card));
+
+function renderGrid() {
+  const grid = $('websiteMenuGrid'); const empty = $('emptyMenuState'); if (!BK.menu) return;
+  const items = filtered();
+  const r = S.restaurantId && BK.idx.r.get(S.restaurantId);
+  const title = S.q ? `Results for “${S.q}”` : r ? (S.category === 'All' ? `${r.name} Menu` : `${r.name} — ${S.category}`) : S.category === 'All' ? 'All 100% Pure Veg Delicacies' : S.category;
+  $('activeCategoryHeading').textContent = `${title} (${items.length})`;
+  $('resetFiltersBtn').classList.toggle('hidden', !(S.category !== 'All' || S.restaurantId || S.q || S.bestseller || S.under99 || S.halfFull));
+  [['bestseller', 'chip-bestseller'], ['under99', 'chip-under99'], ['halfFull', 'chip-halfFull']].forEach(([k, id]) => {
+    const b = $(id); b.setAttribute('aria-pressed', String(S[k]));
+    b.classList.toggle('bg-bhookzy-charcoal', S[k]); b.classList.toggle('text-amber-300', S[k]); b.classList.toggle('border-bhookzy-charcoal', S[k]);
+    b.classList.toggle('bg-white', !S[k]); b.classList.toggle('text-gray-700', !S[k]);
+  });
+  if (!items.length) { grid.innerHTML = ''; empty.classList.remove('hidden'); return; }
+  empty.classList.add('hidden');
+
+  let blocks;
+  const groupBy = (keyFn, headFn) => { const map = new Map(); items.forEach((p) => { const k = keyFn(p); if (!map.has(k)) map.set(k, []); map.get(k).push(p); }); return [...map.entries()].map(([k, arr]) => ({ head: headFn(k, arr), items: arr })); };
+  if (S.restaurantId && S.category === 'All' && !S.q) blocks = groupBy((p) => p.category_id, (k, arr) => `${CAT_ICONS[arr[0].cat && arr[0].cat.name] || '🔥'} ${r.name.toUpperCase()} — ${(arr[0].cat ? arr[0].cat.name : '').toUpperCase()} (${arr.length})`);
+  else if (!S.restaurantId && S.category !== 'All') blocks = groupBy((p) => p.restaurant_id, (k, arr) => `${arr[0].rest ? arr[0].rest.name.toUpperCase() : ''} — ${S.category.toUpperCase()} (${arr.length})`);
+  else blocks = [{ head: null, items }];
+  if (blocks.length === 1 && !blocks[0].head) blocks[0].plain = true;
+
+  let budget = S.limit; let html = '';
+  for (const b of blocks) {
+    if (budget <= 0) break;
+    const slice = b.items.slice(0, budget); budget -= slice.length;
+    html += `<div class="space-y-2.5">${b.head ? `<div class="flex items-center justify-between px-3.5 py-2 rounded-xl bg-gradient-to-r from-red-600 to-bhookzy-crimson text-white shadow-2xs"><h2 class="text-xs font-extrabold tracking-wide">${esc(b.head)}</h2><span class="text-[10px] font-bold text-amber-200">100% Pure Veg</span></div>` : ''}<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">${slice.map(dishCard).join('')}</div></div>`;
+  }
+  if (items.length > S.limit) html += `<div class="text-center pt-1"><button type="button" data-act="more" class="px-6 py-2.5 rounded-full bg-white border border-bhookzy-border hover:border-bhookzy-orange text-xs font-extrabold text-bhookzy-charcoal shadow-2xs">Show ${Math.min(PAGE_SIZE, items.length - S.limit)} more dishes <span class="text-gray-400">(${items.length - S.limit} left)</span></button></div>`;
+  grid.innerHTML = html;
+}
+BK.actions.more = () => { S.limit += PAGE_SIZE; renderGrid(); };
+
+function renderAll() {
+  renderBrand(); renderZones(); renderRestaurants(); renderDeals(); renderCoupons(); renderCategories(); renderRestaurantBar(); renderGrid(); renderQuickJump(); renderReviews && renderReviews();
+}
+BK.renderAll = renderAll;
+const rerender = () => { S.limit = PAGE_SIZE; renderRestaurants(); renderCategories(); renderRestaurantBar(); renderGrid(); };
+const scrollMenu = () => { const el = $('menuSectionAnchor'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+
+/* ================= filter actions ================= */
+function selectRestaurant(id, { scroll = true } = {}) { S.restaurantId = id ? Number(id) : null; S.category = 'All'; S.q = ''; syncSearchBoxes(); rerender(); if (scroll) (id ? scrollMenu() : $('menuScrollPane').scrollTo?.({ top: 0, behavior: 'smooth' })); }
+function selectRestaurantBySlug(slug) { const r = BK.menu && BK.menu.restaurants.find((x) => x.slug === slug); if (r) selectRestaurant(r.id); else scrollToRestaurants(); }
+function selectCategory(name) { S.category = name || 'All'; rerender(); scrollMenu(); }
+function scrollToRestaurants() { const el = $('restaurantsSection'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function resetAllFilters() { Object.assign(S, { q: '', restaurantId: null, category: 'All', bestseller: false, under99: false, halfFull: false }); syncSearchBoxes(); rerender(); }
+function toggleQuickFilter(k) { S[k] = !S[k]; S.limit = PAGE_SIZE; renderGrid(); }
+function goHome(e) { if (e) e.preventDefault(); resetAllFilters(); window.scrollTo({ top: 0, behavior: 'smooth' }); const p = $('menuScrollPane'); if (p && p.scrollTo) p.scrollTo({ top: 0, behavior: 'smooth' }); return false; }
+BK.actions.rest = (el) => selectRestaurant(el.dataset.id);
+BK.actions.cat = (el) => { selectCategory(el.dataset.name); closeQuick(); };
+BK.actions.cardvar = (el) => { S.cardVariant[el.dataset.id] = Number(el.dataset.vid); refreshCard(el.dataset.id); };
+BK.actions.retry = () => { BK.boot && BK.boot(); };
+
+/* ---- search ---- */
+function syncSearchBoxes() { ['desktopSearchInput', 'mobileSearchInput'].forEach((id) => { const el = $(id); if (el && el.value !== S.q) el.value = S.q; }); ['desktopClearBtn', 'mobileClearBtn'].forEach((id) => $(id).classList.toggle('hidden', !S.q)); }
+const runSearch = BK.debounce(() => { S.limit = PAGE_SIZE; renderGrid(); }, 140);
+function syncSearchInputs(v) { S.q = String(v || '').slice(0, 60).trimStart(); syncSearchBoxes(); runSearch(); }
+function clearSearchInputs() { S.q = ''; syncSearchBoxes(); S.limit = PAGE_SIZE; renderGrid(); }
+function handleSearchSubmit(e) { e.preventDefault(); S.limit = PAGE_SIZE; renderGrid(); scrollMenu(); const a = document.activeElement; if (a && a.blur) a.blur(); }
+
+/* ---- quick-jump directory ---- */
+function renderQuickJump() {
+  const m = BK.menu;
+  $('quickJumpListContainer').innerHTML = m.restaurants.map((r) => {
+    const cats = m.categories.filter((c) => c.restaurant_id === r.id && m.products.some((p) => p.category_id === c.id));
+    return `<div class="sm:col-span-2 space-y-1.5"><button type="button" data-act="rest" data-id="${r.id}" data-close="1" class="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl bg-gradient-to-r from-red-600 to-bhookzy-crimson text-white text-xs font-extrabold"><span>🏪 ${esc(r.name)}</span><span class="text-amber-200">${r.item_count} dishes ➔</span></button>
+      <div class="flex flex-wrap gap-1.5">${cats.map((c) => `<button type="button" data-act="jumpcat" data-rid="${r.id}" data-name="${esc(c.name)}" class="px-2.5 py-1 rounded-full bg-[#FAF8F5] border border-bhookzy-border text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange">${esc(c.name)}</button>`).join('')}</div></div>`;
+  }).join('');
+}
+function closeQuick() { closeModal('quickJumpMenuModal'); }
+function toggleQuickJumpMenu() { const open = !$('quickJumpMenuModal').classList.contains('hidden'); open ? closeQuick() : openModal('quickJumpMenuModal'); }
+BK.actions.jumpcat = (el) => { S.restaurantId = Number(el.dataset.rid); S.category = el.dataset.name; S.q = ''; syncSearchBoxes(); rerender(); closeQuick(); scrollMenu(); };
+const _restAct = BK.actions.rest; BK.actions.rest = (el) => { _restAct(el); if (el.dataset.close) closeQuick(); };

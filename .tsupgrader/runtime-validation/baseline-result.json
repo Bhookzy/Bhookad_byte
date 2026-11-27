@@ -1,0 +1,159 @@
+{
+  "planHash": "dee780a1f63c5e542bb383d3f72c588ed55ea5a34f61bb39e9970bc09b33db58",
+  "phase": "baseline",
+  "recordedAtUtc": "2026-11-26T16:30:09.9673608Z",
+  "retryCount": 0,
+  "resetBaseline": true,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 6228,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": false,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 1,
+        "outputSample": "TAP version 13\r\n# Subtest: public menu: 3 restaurants, 270 dishes, no private cost data\r\nnot ok 1 - public menu: 3 restaurants, 270 dishes, no private cost data\r\n  ---\r\n  duration_ms: 8.7744\r\n  location: \u0027E:\\\\bhookzy-platform\\\\tests\\\\01-public-orders.test.js:10:1\u0027\r\n  failureType: \u0027hookFailed\u0027\r\n  error: \u0027connect ECONNREFUSED 127.0.0.1:5433\u0027\r\n  code: \u0027ECONNREFUSED\u0027\r\n  stack: |-\r\n    E:\\bhookzy-platform\\node_modules\\pg-pool\\index.js:45:11\r\n    process.processTicksAndRejections (node:internal/process/task_queues:95:5)\r\n    async Object.resetDb (E:\\bhookzy-platform\\tests\\helpers.js:17:3)\r\n    async TestContext.\u003Canonymous\u003E (E:\\bhookzy-platform\\tests\\01-public-orders.test.js:7:22)\r\n    async TestHook.run (node:internal/test_runner/test:790:9)\r\n  ...\r\n# Subtest: menu supports ETag revalidation\r\nnot ok 2 - menu supports ETag revalidation\r\n  ---\r\n  duration_ms: 2.0181\r\n  location: \u0027E:\\\\bhookzy-platform\\\\tests\\\\01-public-orders.test.js:23:1\u0027\r\n  failureType: \u0027hookFailed\u0027\r\n  error: \u0027connect ECONNREFUSED 127.0.0.1:5433\u0027\r\n  code: \u0027ECONNREFUSED\u0027\r\n  stack: |-\r\n    E:\\bhookzy-platform\\node_modules\\pg-pool\\index.js:45:11\r\n    process.processTicksAndRejections (node:internal/process/task_queues:95:5)\r\n    async Object.resetDb (E:\\bhookzy-platform\\tests\\helpers.js:17:3)\r\n    async TestContext.\u003Canonymous\u003E (E:\\bhookzy-platform\\tests\\01-public-orders.test.js:7:22)\r\n    async TestHook.run (node:internal/test_runner/test:790:9)\r\n  ...\r\n# Subtest: quote: coupon \u002B delivery fee are computed on the server\r\nnot ok 3 - quote: coupon \u002B delivery fee are computed on the server\r\n  ---\r\n  duration_ms: 0.1433\r\n  location: \u0027E:\\\\bhookzy-platform\\\\tests\\\\01-public-orders.test.js:29:1\u0027\r\n  failureType: \u0027hookFailed\u0027\r\n  error: \u0027connect ECONNREFUSED 127.0.0.1:5433\u0027\r\n  code: \u0027ECONNREFUSED\u0027\r\n  stack: |-\r\n    E:\\bhookzy-platform\\node_modules\\pg-pool\\index.js:45:11\r\n    process.processTicksAndRejections (node:internal/process/task_queues:95:5)\r\n    async Object.resetDb (E:\\bhookzy-platform\\tests\\helpers.js:17:3)\r\n    async TestContext.\u003Canonymous\u003E (E:\\bhookzy-platform\\tests\\01-public-orders.test.js:7:22)\r\n    async TestHook.run (node:internal/test_runner/test:790:9)\r\n  ...\r\n# Subtest: order: saved with server totals, WhatsApp link to 919110062453, awaiting confirmation\r\nnot ok 4 - order: saved with server totals, WhatsApp link to 919110062453, awaiting confirmation\r\n  ---\r\n  duration_ms: 0.1291\r\n  location: \u0027E:\\\\bhookzy-platform\\\\tests\\\\01-public-orders.test.js:50:1\u0027\r\n  failureType: \u0027hookFailed\u0027\r\n  error: \u0027connect ECONNREFUSED 127.0.0.1:5433\u0027\r\n  code: \u0027ECONNREFUSED\u0027\r\n  stack: |-\r\n    E:\\bhookzy-platform\\node_modules\\pg-pool\\index.js:45:11\r\n    process.processTicksAndRejections (node:internal/process/task_queues:95:5)\r\n    async Object.resetDb (E:\\bhookzy-platform\\tests\\helpers.js:17:3)\r\n    async TestContext.\u003Canonymous\u003E (E:\\bhookzy-platform\\tests\\01-public-orders.test.js:7:22)\r\n    async TestHook.run (node:internal/test_runner/test:790:9)\r\n  ...\r\n# Subtest: UPI order is NOT marked paid and message asks for payment details\r\nnot ok 5 - UPI order is NOT marked paid and message asks for payment details\r\n  ---\r\n  duration_ms: 0.2235\r\n  location: \u0027E:\\\\bhookzy-platform\\\\tests\\\\01-public-orders.test.js:76:1\u0027\r\n  failureType: \u0027hookFailed\u0027\r\n  error: \u0027connect ECONNREFUSED 127.0.0.1:5433\u0027\r\n  code: \u0027ECONNREFUSED\u0027\r\n  stack: |-\r\n    E:\\bhookzy-platform\\node_modules\\pg-pool\\index.js:45:11\r\n    process.processTicksAndRejections (node:internal/process/task_queues:95:5)\r\n    async Object.resetDb (E:\\bhookzy-platform\\tests\\helpers.js:17:3)\r\n    async TestContext.\u003Canonymous\u003E (E:\\bhookzy-platform\\tests\\01-public-orders.test.js:7:22)\r\n    async TestHook.run (node:internal/test_runner/test:790:9)\r\n  ...\r\n# Subtest: idempotency: same key returns the same order, never a second one\r\nnot ok 6 - idempotency: same key returns the same order, never a second one\r\n  ---\r\n  duration_ms: 0.241\r\n  location: \u0027E:\\\\bhookzy-platform\\\\tests\\\\01-public-orders.test.js:84:1\u0027\r\n  failureType: \u0027hookFailed\u0027\r\n  error: \u0027connect ECONNREFUSED 127.0.0.1:5433\u0027\r\n  code: \u0027ECONNREFUSED\u0027\r\n  stack: |-\r\n    E:\\bhookzy-platform\\nod\n\u2026[truncated]",
+        "durationMs": 800,
+        "testResults": {
+          "testFramework": "unknown",
+          "runnerDetectedFrom": "none",
+          "testsTotal": 0,
+          "testsPassed": 0,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": true
+        }
+      },
+      {
+        "name": "health-endpoint-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": false,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 1,
+        "outputSample": "server exited before responding (exit=1)\n--- server output ---\n\r\n\u003E bhookzy@2.0.0 start\r\n\u003E node server/index.js\r\n\r\nFailed to start: connect ECONNREFUSED 127.0.0.1:5433\r\n",
+        "durationMs": 2310
+      },
+      {
+        "name": "public-menu-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": false,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 1,
+        "outputSample": "server exited before responding (exit=1)\n--- server output ---\n\r\n\u003E bhookzy@2.0.0 start\r\n\u003E node server/index.js\r\n\r\nFailed to start: connect ECONNREFUSED 127.0.0.1:5433\r\n",
+        "durationMs": 2321
+      },
+      {
+        "name": "storefront-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": false,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 1,
+        "outputSample": "server exited before responding (exit=1)\n--- server output ---\n\r\n\u003E bhookzy@2.0.0 start\r\n\u003E node server/index.js\r\n\r\nFailed to start: connect ECONNREFUSED 127.0.0.1:5433\r\n",
+        "durationMs": 2313
+      }
+    ],
+    "executions": [
+      {
+        "source": "setup[0]",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "ci"
+        ],
+        "cwd": "E:\\bhookzy-platform",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "args": [
+          "--test",
+          "--test-concurrency=1",
+          "tests/01-public-orders.test.js",
+          "tests/02-admin.test.js"
+        ],
+        "cwd": "E:\\bhookzy-platform",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "health-endpoint-200",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "start"
+        ],
+        "cwd": "E:\\bhookzy-platform",
+        "env": {
+          "NODE_ENV": "test",
+          "PORT": "3317",
+          "DATABASE_URL": "postgres://postgres@127.0.0.1:5433/bhookzy_test",
+          "DATABASE_SSL": "disable",
+          "AUTO_MIGRATE": "true",
+          "AUTO_SEED": "true",
+          "LOG_LEVEL": "error"
+        },
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "public-menu-200",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "start"
+        ],
+        "cwd": "E:\\bhookzy-platform",
+        "env": {
+          "NODE_ENV": "test",
+          "PORT": "3317",
+          "DATABASE_URL": "postgres://postgres@127.0.0.1:5433/bhookzy_test",
+          "DATABASE_SSL": "disable",
+          "AUTO_MIGRATE": "true",
+          "AUTO_SEED": "true",
+          "LOG_LEVEL": "error"
+        },
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "storefront-200",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "run",
+          "start"
+        ],
+        "cwd": "E:\\bhookzy-platform",
+        "env": {
+          "NODE_ENV": "test",
+          "PORT": "3317",
+          "DATABASE_URL": "postgres://postgres@127.0.0.1:5433/bhookzy_test",
+          "DATABASE_SSL": "disable",
+          "AUTO_MIGRATE": "true",
+          "AUTO_SEED": "true",
+          "LOG_LEVEL": "error"
+        },
+        "prependPath": [],
+        "platform": "win32"
+      }
+    ]
+  }
+}
