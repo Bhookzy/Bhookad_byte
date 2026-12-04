@@ -31,6 +31,94 @@
 <body data-bk-boot class="luxury-website-bg text-bhookzy-charcoal antialiased min-h-screen w-full max-w-full overflow-x-hidden lg:h-screen lg:overflow-hidden flex flex-col selection:bg-bhookzy-orange selection:text-white">
 
     <a href="#menuSectionAnchor" class="sr-only-bk focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:bg-white focus:px-3 focus:py-2 focus:rounded-lg">Skip to menu</a>
+
+    <!-- Auth Boot Splash (shown while checking session) -->
+    <div id="authBootSplash" class="fixed inset-0 z-50 luxury-website-bg flex items-center justify-center p-6">
+        <div class="text-center space-y-3">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-bhookzy-crimson to-bhookzy-orange text-white flex items-center justify-center text-2xl font-black shadow-lg">🍽️</div>
+            <p class="font-display text-sm font-extrabold text-bhookzy-charcoal">Loading your account…</p>
+        </div>
+    </div>
+
+    <!-- Auth Gate (Sign In / Sign Up required before accessing app, browsing food, or ordering) -->
+    <div id="authGate" class="hidden fixed inset-0 z-50 overflow-y-auto luxury-website-bg p-4">
+        <div class="min-h-full flex items-center justify-center">
+        <div class="bg-white rounded-3xl max-w-md w-full my-auto border border-bhookzy-border shadow-2xl overflow-hidden animate-pop">
+            <div class="bg-gradient-to-r from-[#8B151E] via-[#C82333] to-[#FF5A00] text-white p-5 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-11 h-11 rounded-full bg-white/15 border border-white/30 flex items-center justify-center overflow-hidden shrink-0">
+                            <img id="authBrandLogo" src="/logo.jpg" alt="Logo" width="44" height="44" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" class="w-full h-full object-cover">
+                            <span style="display:none" class="text-base font-black text-amber-200">B</span>
+                        </div>
+                        <div class="min-w-0">
+                            <h1 id="authBrandName" class="font-display text-xl font-extrabold tracking-tight leading-none truncate">Bhookzy</h1>
+                            <p id="authBrandTagline" class="text-[11px] text-amber-100 font-semibold truncate mt-0.5">Har Bite Mein Swaad, Har Order Mein Bharosa.</p>
+                        </div>
+                    </div>
+                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-300/50 text-emerald-100 text-[10px] font-extrabold shrink-0">100% Pure Veg</span>
+                </div>
+                <p class="text-xs text-amber-50/95 leading-snug pt-1">Sign in or create an account to browse the menu, save delivery addresses, and track your orders.</p>
+            </div>
+
+            <div class="p-5 space-y-4">
+                <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border" role="tablist">
+                    <button type="button" id="authTabLogin" role="tab" aria-selected="true" onclick="switchAuthTab('login')" class="py-2 rounded-xl bg-white text-bhookzy-crimson shadow-2xs font-extrabold text-xs transition-all">Sign In</button>
+                    <button type="button" id="authTabSignup" role="tab" aria-selected="false" onclick="switchAuthTab('signup')" class="py-2 rounded-xl text-gray-600 font-bold text-xs transition-all">Create Account</button>
+                </div>
+
+                <div id="authErrorBox" role="alert" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700"></div>
+
+                <form id="authLoginForm" onsubmit="handleAuthLogin(event)" class="space-y-3">
+                    <div>
+                        <label for="loginIdentInput" class="block text-[11px] font-extrabold text-gray-700 mb-1">Email or 10-Digit Mobile Number</label>
+                        <input type="text" id="loginIdentInput" required autocomplete="username" maxlength="120" placeholder="you@example.com or 9876543210" class="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange focus:bg-white">
+                    </div>
+                    <div>
+                        <label for="loginPassInput" class="block text-[11px] font-extrabold text-gray-700 mb-1">Password</label>
+                        <div class="relative">
+                            <input type="password" id="loginPassInput" required autocomplete="current-password" maxlength="200" placeholder="Enter your password" class="w-full px-3.5 py-2.5 pr-14 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange focus:bg-white">
+                            <button type="button" onclick="togglePassVis('loginPassInput', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-extrabold text-gray-500 hover:text-bhookzy-crimson px-1.5 py-1">Show</button>
+                        </div>
+                    </div>
+                    <button type="submit" id="loginSubmitBtn" class="w-full py-3 rounded-2xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange hover:brightness-105 text-white font-extrabold text-xs sm:text-sm shadow-md transition-all">Sign In &amp; Browse Menu ➔</button>
+                    <p class="text-center text-[11px] text-gray-500">New here? <button type="button" onclick="switchAuthTab('signup')" class="font-extrabold text-bhookzy-crimson hover:underline">Create an account</button></p>
+                </form>
+
+                <form id="authSignupForm" onsubmit="handleAuthSignup(event)" class="hidden space-y-2.5">
+                    <div>
+                        <label for="signupNameInput" class="block text-[11px] font-extrabold text-gray-700 mb-1">Full Name</label>
+                        <input type="text" id="signupNameInput" required autocomplete="name" maxlength="80" placeholder="Your full name" class="w-full px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange focus:bg-white">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                            <label for="signupEmailInput" class="block text-[11px] font-extrabold text-gray-700 mb-1">Email Address</label>
+                            <input type="email" id="signupEmailInput" required autocomplete="email" maxlength="120" placeholder="you@example.com" class="w-full px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange focus:bg-white">
+                        </div>
+                        <div>
+                            <label for="signupPhoneInput" class="block text-[11px] font-extrabold text-gray-700 mb-1">Mobile Number</label>
+                            <input type="tel" id="signupPhoneInput" required autocomplete="tel-national" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" class="w-full px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange focus:bg-white">
+                        </div>
+                    </div>
+                    <div>
+                        <label for="signupPassInput" class="block text-[11px] font-extrabold text-gray-700 mb-1">Password <span class="font-semibold text-gray-400">(min 8 chars, letters + number)</span></label>
+                        <div class="relative">
+                            <input type="password" id="signupPassInput" required autocomplete="new-password" minlength="8" maxlength="200" placeholder="Create a strong password" class="w-full px-3.5 py-2 pr-14 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange focus:bg-white">
+                            <button type="button" onclick="togglePassVis('signupPassInput', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-extrabold text-gray-500 hover:text-bhookzy-crimson px-1.5 py-1">Show</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="signupPass2Input" class="block text-[11px] font-extrabold text-gray-700 mb-1">Confirm Password</label>
+                        <input type="password" id="signupPass2Input" required autocomplete="new-password" minlength="8" maxlength="200" placeholder="Re-enter password" class="w-full px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange focus:bg-white">
+                    </div>
+                    <button type="submit" id="signupSubmitBtn" class="w-full py-3 rounded-2xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange hover:brightness-105 text-white font-extrabold text-xs sm:text-sm shadow-md transition-all">Create Account &amp; Start Ordering ➔</button>
+                    <p class="text-center text-[11px] text-gray-500">Already have an account? <button type="button" onclick="switchAuthTab('login')" class="font-extrabold text-bhookzy-crimson hover:underline">Sign in</button></p>
+                </form>
+            </div>
+        </div>
+        </div>
+    </div>
+
     <!-- Offline / store-closed banners -->
     <div id="networkOfflineBanner" role="status" class="hidden bg-rose-600 text-white text-center py-1.5 px-4 text-xs font-extrabold tracking-wide z-50">
         ⚠️ No internet connection — you can browse and build your bag. Reconnect to place your order.
@@ -38,7 +126,7 @@
     <div id="storeBanner" role="status" class="hidden bg-amber-100 text-amber-950 text-center py-1.5 px-4 text-xs font-extrabold tracking-wide z-50 border-b border-amber-300"></div>
 
     <!-- 1. UPDATED APP-STYLE HEADER (Menu + Brand & Tagline + Bell + Cart) -->
-    <header class="sticky top-0 z-40 w-full max-w-full bg-white/95 backdrop-blur-md border-b border-bhookzy-border shrink-0">
+    <header id="appHeader" class="hidden sticky top-0 z-40 w-full max-w-full bg-white/95 backdrop-blur-md border-b border-bhookzy-border shrink-0">
         <div class="max-w-[1600px] w-full mx-auto px-3 sm:px-5 pt-2 pb-2.5 space-y-2">
 
             <!-- Row 1: Hamburger Menu | Bhookzy Logo + Tagline | Notification Bell & Cart -->
@@ -178,7 +266,7 @@
     </header>
 
     <!-- 2. Split Workspace (~72% App Feed + Full Menu | ~28% Live Bag on Desktop) -->
-    <div class="flex-1 max-w-[1600px] w-full min-w-0 mx-auto px-3 sm:px-5 py-2.5 flex flex-col lg:flex-row gap-4 lg:overflow-hidden">
+    <div id="appWorkspace" class="hidden flex-1 max-w-[1600px] w-full min-w-0 mx-auto px-3 sm:px-5 py-2.5 flex flex-col lg:flex-row gap-4 lg:overflow-hidden">
 
         <main id="menuScrollPane" class="w-full min-w-0 lg:w-[72%] lg:h-full lg:overflow-y-auto lg:pr-1.5 pb-28 lg:pb-8 space-y-3.5">
 
@@ -472,12 +560,21 @@
                 </div>
 
                 <div id="deskStep2Pane" class="hidden space-y-2.5">
+                    <div id="deskSavedAddrWrap" class="hidden space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-extrabold uppercase text-gray-400">Saved Addresses</span>
+                            <button type="button" onclick="openCustomerAccountModal('addresses')" class="text-[10.5px] font-extrabold text-bhookzy-crimson hover:underline">Manage</button>
+                        </div>
+                        <div id="deskSavedAddrList" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+                    </div>
+
                     <div>
                         <label class="block text-[10px] font-extrabold uppercase text-gray-400 mb-1">Save Address As</label>
-                        <div class="grid grid-cols-3 gap-1.5 text-[11px] font-bold">
+                        <div class="grid grid-cols-4 gap-1 text-[10.5px] font-bold">
                             <button type="button" onclick="selectAddressTag('Home')" class="addr-tag-btn py-1.5 rounded-lg border border-bhookzy-veg bg-emerald-50 text-bhookzy-veg">🏠 Home</button>
                             <button type="button" onclick="selectAddressTag('Hostel / PG')" class="addr-tag-btn py-1.5 rounded-lg border border-bhookzy-border bg-[#FAF8F5] text-gray-700">🎓 Hostel</button>
                             <button type="button" onclick="selectAddressTag('Office')" class="addr-tag-btn py-1.5 rounded-lg border border-bhookzy-border bg-[#FAF8F5] text-gray-700">🏢 Office</button>
+                            <button type="button" onclick="selectAddressTag('Other')" class="addr-tag-btn py-1.5 rounded-lg border border-bhookzy-border bg-[#FAF8F5] text-gray-700">📍 Other</button>
                         </div>
                     </div>
 
@@ -489,6 +586,10 @@
                         <input type="text" id="deskCustLandmark" oninput="syncCustomerForm('landmark', this.value)" placeholder="Nearby Landmark (e.g. Near Gate 2)" class="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange">
                         <input type="text" id="deskCustAreaText" maxlength="80" oninput="syncCustomerForm('areaText', this.value)" placeholder="Type your area / gali *" class="hidden w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange">
                         <input type="text" id="deskCustInstr" maxlength="200" oninput="syncCustomerForm('instructions', this.value)" placeholder="Delivery instructions (optional) — e.g. call on arrival" class="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange">
+                        <label class="flex items-center gap-2 text-[11px] font-bold text-gray-600 cursor-pointer pt-0.5">
+                            <input type="checkbox" id="deskSaveAddrCheck" checked onchange="syncSaveAddrCheck(this.checked)" class="w-3.5 h-3.5 accent-bhookzy-veg">
+                            Save this delivery address to my account
+                        </label>
                     </div>
                 </div>
 
@@ -558,7 +659,7 @@
     </div>
 
     <!-- 4. UPDATED APP-STYLE BOTTOM NAVIGATION BAR (Home, Restaurants, Offers, Orders, Account) -->
-    <nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-bhookzy-border px-2 py-1.5 grid grid-cols-5 text-center shadow-lg">
+    <nav id="mobileBottomNav" class="hidden lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-bhookzy-border px-2 py-1.5 grid grid-cols-5 text-center shadow-lg">
         <button type="button" onclick="setBottomNavTab('home')" id="bnav-home" class="flex flex-col items-center justify-center text-bhookzy-crimson font-extrabold text-[10px]">
             <span class="text-base leading-none mb-0.5">🏠</span>
             <span>Home</span>
@@ -633,10 +734,18 @@
             </div>
 
             <div id="mobStep2Pane" class="hidden space-y-3">
-                <div class="grid grid-cols-3 gap-2 text-xs font-bold">
+                <div id="mobSavedAddrWrap" class="hidden space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10.5px] font-extrabold uppercase text-gray-400">Saved Addresses</span>
+                        <button type="button" onclick="openCustomerAccountModal('addresses')" class="text-[11px] font-extrabold text-bhookzy-crimson hover:underline">Manage</button>
+                    </div>
+                    <div id="mobSavedAddrList" class="flex gap-2 overflow-x-auto no-scrollbar pb-0.5"></div>
+                </div>
+                <div class="grid grid-cols-4 gap-1.5 text-[11px] font-bold">
                     <button type="button" onclick="selectAddressTag('Home')" class="addr-tag-btn py-2 rounded-xl border border-bhookzy-veg bg-emerald-50 text-bhookzy-veg">🏠 Home</button>
-                    <button type="button" onclick="selectAddressTag('Hostel / PG')" class="addr-tag-btn py-2 rounded-xl border border-bhookzy-border bg-[#FAF8F5] text-gray-700">🎓 Hostel / PG</button>
+                    <button type="button" onclick="selectAddressTag('Hostel / PG')" class="addr-tag-btn py-2 rounded-xl border border-bhookzy-border bg-[#FAF8F5] text-gray-700">🎓 Hostel</button>
                     <button type="button" onclick="selectAddressTag('Office')" class="addr-tag-btn py-2 rounded-xl border border-bhookzy-border bg-[#FAF8F5] text-gray-700">🏢 Office</button>
+                    <button type="button" onclick="selectAddressTag('Other')" class="addr-tag-btn py-2 rounded-xl border border-bhookzy-border bg-[#FAF8F5] text-gray-700">📍 Other</button>
                 </div>
                 <input type="text" id="mobCustName" autocomplete="name" maxlength="60" oninput="syncCustomerForm('name', this.value)" placeholder="Receiver's Full Name *" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
                 <input type="tel" id="mobCustPhone" autocomplete="tel-national" inputmode="numeric" maxlength="10" oninput="syncCustomerForm('phone', this.value)" placeholder="10-Digit Mobile Number *" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
@@ -645,6 +754,10 @@
                 <input type="text" id="mobCustLandmark" oninput="syncCustomerForm('landmark', this.value)" placeholder="Nearby Landmark / Delivery Note" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
                 <input type="text" id="mobCustAreaText" maxlength="80" oninput="syncCustomerForm('areaText', this.value)" placeholder="Type your area / gali *" class="hidden w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
                 <input type="text" id="mobCustInstr" maxlength="200" oninput="syncCustomerForm('instructions', this.value)" placeholder="Delivery instructions (optional) — e.g. call on arrival" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
+                <label class="flex items-center gap-2 text-xs font-bold text-gray-600 cursor-pointer pt-0.5">
+                    <input type="checkbox" id="mobSaveAddrCheck" checked onchange="syncSaveAddrCheck(this.checked)" class="w-4 h-4 accent-bhookzy-veg">
+                    Save this delivery address to my account
+                </label>
             </div>
 
             <div id="mobStep3Pane" class="hidden space-y-3">
@@ -746,31 +859,121 @@
         <div id="orderSuccessCard" class="bg-white rounded-3xl max-w-md w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 border border-bhookzy-border shadow-2xl text-center animate-pop space-y-3.5"></div>
     </div>
 
-    <!-- 9. My Orders & Tracking -->
+    <!-- 9. Account Hub: Orders & Tracking, Saved Addresses, Profile -->
     <div id="customerAccountModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs" onclick="if(event.target===this) closeCustomerAccountModal()">
-        <div class="bg-white rounded-3xl max-w-md w-full max-h-[88vh] overflow-y-auto p-5 border border-bhookzy-border shadow-2xl space-y-4 animate-pop">
-            <div class="flex items-center justify-between border-b border-bhookzy-border pb-3">
-                <div>
-                    <h3 class="font-display text-base font-extrabold text-bhookzy-charcoal">My Orders &amp; Tracking</h3>
-                    <p class="text-[11px] text-gray-500">Orders placed from this phone are listed here automatically</p>
+        <div class="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden border border-bhookzy-border shadow-2xl animate-pop">
+            <div class="px-5 py-4 border-b border-bhookzy-border bg-[#FAF8F5] flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span id="accModalAvatar" class="w-10 h-10 rounded-full bg-gradient-to-br from-bhookzy-crimson to-bhookzy-orange text-white flex items-center justify-center text-sm font-black shrink-0">👤</span>
+                    <div class="min-w-0">
+                        <h3 id="accHeaderName" class="font-display text-base font-extrabold text-bhookzy-charcoal truncate">My Account</h3>
+                        <p id="accHeaderSub" class="text-[11px] text-gray-500 font-semibold truncate"></p>
+                    </div>
                 </div>
-                <button type="button" onclick="closeCustomerAccountModal()" aria-label="Close" class="w-8 h-8 rounded-full bg-[#FAF8F5] text-gray-600 font-bold text-xs">✕</button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="logoutCustomerAccount()" class="px-2.5 py-1.5 rounded-xl bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-extrabold">Sign Out</button>
+                    <button type="button" onclick="closeCustomerAccountModal()" aria-label="Close" class="w-8 h-8 rounded-full bg-white border border-bhookzy-border text-gray-600 font-bold text-xs">✕</button>
+                </div>
             </div>
-            <div id="accountSavedBox" class="hidden p-3 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
-                <div class="min-w-0"><strong id="accProfileName" class="text-sm text-emerald-950 block truncate">Customer</strong><span id="accProfilePhone" class="text-xs font-bold text-emerald-700"></span></div>
-                <button type="button" onclick="logoutCustomerAccount()" class="px-3 py-1.5 rounded-xl bg-white border border-rose-200 text-rose-600 text-xs font-extrabold shrink-0">Forget me</button>
+
+            <div class="px-5 pt-3 pb-2 border-b border-bhookzy-border grid grid-cols-3 gap-1.5 shrink-0" role="tablist">
+                <button type="button" id="accTabBtnOrders" role="tab" onclick="switchAccountTab('orders')" class="py-2 rounded-xl bg-bhookzy-charcoal text-amber-300 font-extrabold text-xs">📦 Orders</button>
+                <button type="button" id="accTabBtnAddresses" role="tab" onclick="switchAccountTab('addresses')" class="py-2 rounded-xl bg-[#FAF8F5] text-gray-600 font-bold text-xs">📍 Addresses</button>
+                <button type="button" id="accTabBtnProfile" role="tab" onclick="switchAccountTab('profile')" class="py-2 rounded-xl bg-[#FAF8F5] text-gray-600 font-bold text-xs">👤 Profile</button>
             </div>
-            <div>
-                <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-400 mb-2">📦 Orders on this device</h4>
-                <div id="customerOrdersHistoryList" class="space-y-2"></div>
+
+            <div class="p-5 overflow-y-auto space-y-4 flex-1">
+                <!-- TAB 1: ORDERS & TRACKING -->
+                <div id="accPanelOrders" class="space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" data-act="orderfilter" data-v="all" id="ordFilterAll" class="px-2.5 py-1 rounded-full bg-bhookzy-charcoal text-amber-300 text-[11px] font-extrabold">All</button>
+                            <button type="button" data-act="orderfilter" data-v="active" id="ordFilterActive" class="px-2.5 py-1 rounded-full bg-[#FAF8F5] border border-bhookzy-border text-gray-600 text-[11px] font-bold">Active</button>
+                            <button type="button" data-act="orderfilter" data-v="past" id="ordFilterPast" class="px-2.5 py-1 rounded-full bg-[#FAF8F5] border border-bhookzy-border text-gray-600 text-[11px] font-bold">Past</button>
+                        </div>
+                        <button type="button" data-act="refreshorders" class="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-bhookzy-charcoal text-[11px] font-extrabold">↻ Refresh</button>
+                    </div>
+
+                    <div id="customerOrdersHistoryList" class="space-y-2.5"></div>
+
+                    <form id="trackForm" onsubmit="handleTrackSubmit(event)" class="space-y-2 pt-3 border-t border-bhookzy-border">
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-400">📍 Quick Track by Order ID</h4>
+                        <div class="flex gap-2">
+                            <input type="text" id="trackIdInput" required maxlength="20" autocapitalize="characters" placeholder="Order ID (e.g. BKZ-123456)" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold uppercase">
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-xs shrink-0">Track</button>
+                        </div>
+                        <p id="trackMsg" class="hidden text-[11px] font-bold text-rose-600"></p>
+                    </form>
+                </div>
+
+                <!-- TAB 2: SAVED ADDRESSES -->
+                <div id="accPanelAddresses" class="hidden space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-400">Saved Delivery Addresses</h4>
+                        <button type="button" onclick="openAddressEditor()" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white text-[11px] font-extrabold">+ Add Address</button>
+                    </div>
+
+                    <form id="addrEditorForm" onsubmit="handleAddressSave(event)" class="hidden p-3.5 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <h5 id="addrEditorTitle" class="text-xs font-extrabold text-bhookzy-charcoal">New Delivery Address</h5>
+                            <button type="button" onclick="closeAddressEditor()" class="text-[11px] font-bold text-gray-500 hover:text-bhookzy-crimson">Cancel</button>
+                        </div>
+                        <input type="hidden" id="addrEditId" value="">
+                        <div class="grid grid-cols-4 gap-1 text-[10.5px] font-bold">
+                            <button type="button" data-act="editaddrtag" data-tag="Home" class="edit-addr-tag py-1.5 rounded-lg border border-bhookzy-veg bg-emerald-50 text-bhookzy-veg">🏠 Home</button>
+                            <button type="button" data-act="editaddrtag" data-tag="Hostel / PG" class="edit-addr-tag py-1.5 rounded-lg border border-bhookzy-border bg-white text-gray-700">🎓 Hostel</button>
+                            <button type="button" data-act="editaddrtag" data-tag="Office" class="edit-addr-tag py-1.5 rounded-lg border border-bhookzy-border bg-white text-gray-700">🏢 Office</button>
+                            <button type="button" data-act="editaddrtag" data-tag="Other" class="edit-addr-tag py-1.5 rounded-lg border border-bhookzy-border bg-white text-gray-700">📍 Other</button>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input type="text" id="addrEditName" required maxlength="80" placeholder="Recipient Name *" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                            <input type="tel" id="addrEditPhone" required maxlength="10" inputmode="numeric" placeholder="10-Digit Mobile *" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        </div>
+                        <input type="text" id="addrEditHouse" required maxlength="200" placeholder="House / Flat / Hostel Room No. *" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        <select id="addrEditZone" onchange="onAddrEditZoneChange()" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold"></select>
+                        <input type="text" id="addrEditCustomArea" maxlength="120" placeholder="Type your area / locality *" class="hidden w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        <input type="text" id="addrEditLandmark" maxlength="120" placeholder="Nearby Landmark (optional)" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        <input type="text" id="addrEditInstr" maxlength="200" placeholder="Delivery instructions (optional)" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        <label class="flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
+                            <input type="checkbox" id="addrEditDefault" class="w-4 h-4 accent-bhookzy-veg"> Set as default delivery address
+                        </label>
+                        <p id="addrEditorMsg" class="hidden text-[11px] font-bold text-rose-600"></p>
+                        <button type="submit" id="addrEditorSaveBtn" class="w-full py-2.5 rounded-xl bg-bhookzy-charcoal text-amber-300 text-xs font-extrabold">Save Address</button>
+                    </form>
+
+                    <div id="savedAddressesList" class="space-y-2"></div>
+                </div>
+
+                <!-- TAB 3: PROFILE & SECURITY -->
+                <div id="accPanelProfile" class="hidden space-y-4">
+                    <form id="profileEditForm" onsubmit="handleProfileSave(event)" class="p-3.5 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2.5">
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-500">Profile Details</h4>
+                        <div>
+                            <label for="profNameInput" class="block text-[10.5px] font-bold text-gray-600 mb-1">Full Name</label>
+                            <input type="text" id="profNameInput" required maxlength="80" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        </div>
+                        <div>
+                            <label for="profEmailInput" class="block text-[10.5px] font-bold text-gray-600 mb-1">Email Address</label>
+                            <input type="email" id="profEmailInput" required maxlength="120" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        </div>
+                        <div>
+                            <label for="profPhoneInput" class="block text-[10.5px] font-bold text-gray-600 mb-1">Mobile Number</label>
+                            <input type="tel" id="profPhoneInput" required maxlength="10" inputmode="numeric" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        </div>
+                        <p id="profMsg" class="hidden text-[11px] font-bold"></p>
+                        <button type="submit" id="profSaveBtn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white text-xs font-extrabold">Update Profile</button>
+                    </form>
+
+                    <form id="changePassForm" onsubmit="handlePasswordChange(event)" class="p-3.5 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2.5">
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-500">Change Password</h4>
+                        <input type="password" id="curPassInput" required autocomplete="current-password" placeholder="Current password" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        <input type="password" id="newPassInput" required autocomplete="new-password" minlength="8" placeholder="New password (min 8 chars, letters + number)" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        <input type="password" id="newPass2Input" required autocomplete="new-password" minlength="8" placeholder="Confirm new password" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        <p id="passMsg" class="hidden text-[11px] font-bold"></p>
+                        <button type="submit" id="passSaveBtn" class="w-full py-2.5 rounded-xl bg-bhookzy-charcoal text-amber-300 text-xs font-extrabold">Update Password</button>
+                    </form>
+                </div>
             </div>
-            <form id="trackForm" onsubmit="handleTrackSubmit(event)" class="space-y-2.5 pt-3 border-t border-bhookzy-border">
-                <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-400">📍 Track any order</h4>
-                <input type="text" id="trackIdInput" required maxlength="20" autocapitalize="characters" placeholder="Order ID (e.g. BKZ-123456)" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold uppercase">
-                <input type="tel" id="trackPhoneInput" required maxlength="10" inputmode="numeric" autocomplete="tel-national" placeholder="Mobile number used on the order" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
-                <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-xs shadow-md">Track Order</button>
-                <p id="trackMsg" class="hidden text-[11px] font-bold text-rose-600"></p>
-            </form>
         </div>
     </div>
 

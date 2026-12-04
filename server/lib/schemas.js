@@ -23,4 +23,12 @@ const waNumber = z.string().transform((s) => {
   return d;
 }).refine((d) => /^\d{11,15}$/.test(d), { message: 'Enter a valid WhatsApp number with country code, e.g. 919110062453' });
 
-module.exports = { z, text, optText, money, optMoney, id, bool, imageUrl, timeStr, dateOnly, waNumber };
+function normalisePhone(v) {
+  let d = String(v ?? '').replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return d;
+}
+const phone = z.string().transform(normalisePhone).refine((p) => /^[6-9]\d{9}$/.test(p), { message: 'Enter a valid 10-digit Indian mobile number' });
+
+module.exports = { z, text, optText, money, optMoney, id, bool, imageUrl, timeStr, dateOnly, waNumber, normalisePhone, phone };

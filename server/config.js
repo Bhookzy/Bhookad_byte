@@ -25,8 +25,11 @@ const config = {
   publicUrl: (env.PUBLIC_URL || '').replace(/\/+$/, ''),
   trustProxy: env.TRUST_PROXY === undefined ? (isProd ? 1 : false) : (/^\d+$/.test(env.TRUST_PROXY) ? int(env.TRUST_PROXY, 1) : bool(env.TRUST_PROXY)),
   cookieSecure: bool(env.COOKIE_SECURE, isProd),
-  sessionTtlHours: int(env.SESSION_TTL_HOURS, 12),          // idle timeout
-  sessionMaxDays: int(env.SESSION_MAX_DAYS, 7),             // absolute lifetime
+  useFirebaseSessionCookie: bool(env.FIREBASE_HOSTING, Boolean(env.FUNCTION_TARGET || env.K_SERVICE)),
+  sessionTtlHours: int(env.SESSION_TTL_HOURS, 12),          // idle timeout (admin)
+  sessionMaxDays: int(env.SESSION_MAX_DAYS, 7),             // absolute lifetime (admin)
+  customerSessionTtlDays: int(env.CUSTOMER_SESSION_TTL_DAYS, 7),
+  customerSessionMaxDays: int(env.CUSTOMER_SESSION_MAX_DAYS, 30),
   timezone: env.APP_TIMEZONE || 'Asia/Kolkata',
   autoMigrate: bool(env.AUTO_MIGRATE, true),
   autoSeed: bool(env.AUTO_SEED, true),                         // load the starter menu once, into an empty database

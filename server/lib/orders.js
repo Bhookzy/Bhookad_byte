@@ -41,18 +41,23 @@ async function loadOrderParts(client, orderId) {
   return { order, items, history };
 }
 
-async function createOrder(input) {
+async function createOrder(input, { userId = null } = {}) {
   const settings = await getSettings();
   try {
     return await db.tx(async (client) => {
       // 1. Same idempotency key => same order (network retry / double tap)
-      const replay = await client.query('SELECT id FROM orders WHERE idempotency_key = $1', [input.idempotency_key]);
-      if (replay.rows[0]) return { ...(await presentCreated(client, replay.rows[0].id, settings)), replay: true };
+      const replay = await client.query('SELECT id, user_id FROM orders WHERE idempotency_key = $1', [input.idempotency_key]);
+      if (replay.rows[0]) {
+        if (replay.rows[0].user_id && userId && replay.rows[0].user_id !== userId) {
+          throw conflict('Order reference conflict. Please try again.', 'IDEMPOTENCY_CONFLICT');
+        }
+        return { ...(await presentCreated(client, replay.rows[0].id, settings)), replay: true };
+      }
 
       // 2. Authoritative pricing
       const q = await quote(client, {
         restaurant_id: input.restaurant_id, items: input.items, coupon_code: input.coupon_code,
-        zone_id: input.zone_id, phone: input.customer.phone, payment_method: input.payment_method,
+        zone_id: input.zone_id, phone: input.customer.phone, userId, payment_method: input.payment_method,
       });
       if (q.coupon_error) throw badRequest(q.coupon_error, 'COUPON_INVALID', { quote: publicQuote(q) });
       if (!q.can_order) throw conflict(q.blockers[0].message, q.blockers[0].code, { quote: publicQuote(q) });
@@ -75,22 +80,26 @@ async function createOrder(input) {
 
       // 4. Customer + order + lines + payment + history
       const cust = (await client.query(
-        `INSERT INTO customers(phone, name, last_order_at) VALUES ($1,$2,now())
-         ON CONFLICT (phone) DO UPDATE SET name = EXCLUDED.name, last_order_at = now() RETURNING id`,
-        [input.customer.phone, input.customer.name])).rows[0];
+        `INSERT INTO customers(user_id, phone, name, last_order_at) VALUES ($1,$2,$3,now())
+         ON CONFLICT (phone) DO UPDATE
+           SET user_id = COALESCE(customers.user_id, EXCLUDED.user_id),
+               name = EXCLUDED.name,
+               last_order_at = now()
+         RETURNING id`,
+        [userId, input.customer.phone, input.customer.name])).rows[0];
 
       const token = randomToken(24);
       let orderId = null; let code = null;
       for (let attempt = 0; attempt < 10 && !orderId; attempt++) {
         code = generateOrderCode();
         const ins = await client.query(
-          `INSERT INTO orders (order_code, restaurant_id, restaurant_name, customer_id, customer_name, customer_phone, address_tag,
+          `INSERT INTO orders (order_code, restaurant_id, restaurant_name, customer_id, user_id, customer_name, customer_phone, address_tag,
               address_house, address_area, address_landmark, delivery_instructions, zone_id, status,
               mrp_total, subtotal, item_discount, coupon_code, coupon_discount, delivery_fee, total, est_ingredient_cost,
               payment_method, idempotency_key, items_hash, tracking_token)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'new',$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'new',$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
            ON CONFLICT (order_code) DO NOTHING RETURNING id`,
-          [code, q.restaurant.id, q.restaurant.name, cust.id, input.customer.name, input.customer.phone, input.address.tag,
+          [code, q.restaurant.id, q.restaurant.name, cust.id, userId, input.customer.name, input.customer.phone, input.address.tag,
             input.address.house, area, input.address.landmark || null, input.address.instructions || null, q.zone?.id || null,
             q.mrp_total, q.subtotal, q.item_discount, q.coupon?.code || null, q.coupon_discount, q.delivery_fee, q.total, q.est_ingredient_cost,
             input.payment_method, input.idempotency_key, q.items_hash, token]);
@@ -112,16 +121,48 @@ async function createOrder(input) {
       await client.query(
         `INSERT INTO order_status_history (order_id, from_status, to_status, note) VALUES ($1, NULL, 'new', 'Order placed on website')`, [orderId]);
 
+      if (userId && input.save_address) {
+        await saveOrderAddressIfNew(client, userId, input, q);
+      }
+
       return { ...(await presentCreated(client, orderId, settings)), replay: false, duplicate: false };
     });
   } catch (err) {
     // two identical requests racing each other: the loser hits the unique index — return the winner's order
     if (err.code === '23505' && /idempotency_key/.test(err.constraint || err.message || '')) {
-      const r = await db.query('SELECT id FROM orders WHERE idempotency_key = $1', [input.idempotency_key]);
-      if (r.rows[0]) return { ...(await presentCreated(db, r.rows[0].id, settings)), replay: true };
+      const r = await db.query('SELECT id, user_id FROM orders WHERE idempotency_key = $1', [input.idempotency_key]);
+      if (r.rows[0]) {
+        if (r.rows[0].user_id && userId && r.rows[0].user_id !== userId) {
+          throw conflict('Order reference conflict. Please try again.', 'IDEMPOTENCY_CONFLICT');
+        }
+        return { ...(await presentCreated(db, r.rows[0].id, settings)), replay: true };
+      }
     }
     throw err;
   }
+}
+
+async function saveOrderAddressIfNew(client, userId, input, q) {
+  const count = (await client.query('SELECT count(*)::int AS n FROM customer_addresses WHERE user_id = $1', [userId])).rows[0].n;
+  if (count >= 15) return;
+  const label = ['Home', 'Hostel / PG', 'Office', 'Other'].includes(input.address.tag) ? input.address.tag : 'Home';
+  const zoneId = q.zone ? q.zone.id : null;
+  const customArea = q.zone && q.zone.is_custom_area ? (input.address.area || '').trim() : null;
+  const exists = (await client.query(
+    `SELECT id FROM customer_addresses
+      WHERE user_id = $1 AND lower(house) = lower($2) AND phone = $3
+        AND COALESCE(zone_id, 0) = COALESCE($4::bigint, 0)
+        AND lower(COALESCE(custom_area, '')) = lower(COALESCE($5, ''))
+      LIMIT 1`,
+    [userId, input.address.house, input.customer.phone, zoneId, customArea],
+  )).rows[0];
+  if (exists) return;
+  const makeDefault = count === 0;
+  await client.query(
+    `INSERT INTO customer_addresses (user_id, label, recipient_name, phone, house, zone_id, custom_area, landmark, instructions, is_default)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [userId, label, input.customer.name, input.customer.phone, input.address.house, zoneId, customArea, input.address.landmark || null, input.address.instructions || null, makeDefault],
+  );
 }
 
 async function presentCreated(client, orderId, settings) {
@@ -146,12 +187,16 @@ function customerView(order, items, history, whatsappUrl) {
   }
   return {
     order_id: order.order_code,
+    restaurant_id: order.restaurant_id,
     restaurant: order.restaurant_name,
+    zone_id: order.zone_id,
     status: order.status,
     status_label: CUSTOMER_LABEL[order.status],
     awaiting_confirmation: awaiting,
+    is_active: !['delivered', 'cancelled'].includes(order.status),
     created_at: order.created_at,
     items: items.map((i) => ({
+      product_id: i.product_id, variant_id: i.variant_id,
       name: i.product_name, variant: i.variant_label, spice: i.spice,
       addons: (i.addons || []).map((a) => a.name), qty: i.qty, unit_price: i.unit_price, line_total: i.line_total,
     })),
@@ -173,23 +218,82 @@ const safeEq = (a, b) => {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 };
 
-/** Track by order code + (device token OR the mobile number used on the order). Always the same 404 on mismatch. */
-async function trackOrder({ order_id, phone, token }) {
+/** Track by order code + ownership (or token/phone). Always the same 404 on mismatch or unauthorized user. */
+async function trackOrder({ order_id, phone, token, userId = null }) {
   const settings = await getSettings();
-  const row = (await db.query('SELECT id, customer_phone, tracking_token FROM orders WHERE order_code = $1', [String(order_id).toUpperCase()])).rows[0];
-  const ok = row && ((token && safeEq(token, row.tracking_token)) || (phone && safeEq(phone, row.customer_phone)));
+  const row = (await db.query('SELECT id, user_id, customer_phone, tracking_token FROM orders WHERE order_code = $1', [String(order_id).toUpperCase()])).rows[0];
+  let ok = false;
+  if (row) {
+    if (userId) {
+      const owns = row.user_id === userId;
+      const phoneMatches = !phone || safeEq(phone, row.customer_phone);
+      const tokenMatches = !token || safeEq(token, row.tracking_token);
+      ok = owns && phoneMatches && tokenMatches;
+    } else {
+      ok = (token && safeEq(token, row.tracking_token)) || (phone && safeEq(phone, row.customer_phone));
+    }
+  }
   if (!ok) throw notFound('We could not find an order with those details.');
   const { order, items, history } = await loadOrderParts(db, row.id);
   const wa = buildOrderWhatsApp(settings.whatsapp.order_number, order, items);
   return customerView(order, items, history, wa.url);
 }
 
-async function lookupDeviceOrders(list) {
+async function lookupDeviceOrders(list, { userId = null } = {}) {
   const out = [];
   for (const { order_id, token } of list.slice(0, 20)) {
-    try { out.push(await trackOrder({ order_id, token })); } catch (_) { /* order removed or token wrong: skip */ }
+    try { out.push(await trackOrder({ order_id, token, userId })); } catch (_) { /* order removed or not owned: skip */ }
   }
   return out;
+}
+
+async function listUserOrders(userId, { filter = 'all', limit = 40 } = {}) {
+  const settings = await getSettings();
+  let extra = '';
+  if (filter === 'active') extra = ` AND o.status NOT IN ('delivered', 'cancelled')`;
+  else if (filter === 'past') extra = ` AND o.status IN ('delivered', 'cancelled')`;
+  const orders = (await db.query(
+    `SELECT o.*, p.status AS payment_status, p.amount_received, p.paid_at, p.reference AS payment_reference
+       FROM orders o JOIN payments p ON p.order_id = o.id
+      WHERE o.user_id = $1${extra}
+      ORDER BY o.created_at DESC, o.id DESC
+      LIMIT $2`,
+    [userId, limit],
+  )).rows;
+  if (!orders.length) return [];
+  const ids = orders.map((o) => o.id);
+  const itemsByOrder = new Map();
+  const histByOrder = new Map();
+  for (const it of (await db.query('SELECT * FROM order_items WHERE order_id = ANY($1) ORDER BY id', [ids])).rows) {
+    if (!itemsByOrder.has(it.order_id)) itemsByOrder.set(it.order_id, []);
+    itemsByOrder.get(it.order_id).push(it);
+  }
+  for (const h of (await db.query('SELECT * FROM order_status_history WHERE order_id = ANY($1) ORDER BY created_at, id', [ids])).rows) {
+    if (!histByOrder.has(h.order_id)) histByOrder.set(h.order_id, []);
+    histByOrder.get(h.order_id).push(h);
+  }
+  return orders.map((o) => {
+    const items = itemsByOrder.get(o.id) || [];
+    const history = histByOrder.get(o.id) || [];
+    const wa = buildOrderWhatsApp(settings.whatsapp.order_number, o, items);
+    return customerView(o, items, history, wa.url);
+  });
+}
+
+async function getUserOrder(userId, orderCode) {
+  const settings = await getSettings();
+  const row = (await db.query('SELECT id FROM orders WHERE order_code = $1 AND user_id = $2', [String(orderCode).toUpperCase(), userId])).rows[0];
+  if (!row) throw notFound('Order not found.');
+  const { order, items, history } = await loadOrderParts(db, row.id);
+  const wa = buildOrderWhatsApp(settings.whatsapp.order_number, order, items);
+  return customerView(order, items, history, wa.url);
+}
+
+async function getOrderForReorder(userId, orderCode) {
+  const row = (await db.query('SELECT * FROM orders WHERE order_code = $1 AND user_id = $2', [String(orderCode).toUpperCase(), userId])).rows[0];
+  if (!row) throw notFound('Order not found.');
+  const items = (await db.query('SELECT * FROM order_items WHERE order_id = $1 ORDER BY id', [row.id])).rows;
+  return { order: row, items };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -328,5 +432,6 @@ async function addNote(id, note, user, scope) {
 
 module.exports = {
   STATUSES, STATUS_LABEL, CUSTOMER_LABEL, canTransition, createOrder, trackOrder, lookupDeviceOrders,
+  listUserOrders, getUserOrder, getOrderForReorder,
   listOrders, orderFilter, getOrderAdmin, changeStatus, updatePayment, addNote, scopeSql, dateRangeSql,
 };

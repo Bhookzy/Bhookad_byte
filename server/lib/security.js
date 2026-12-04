@@ -32,12 +32,12 @@ async function dummyVerify(password) {
   await verifyPassword(password, dummyHash);
 }
 
-/** Password rules: >= 10 chars, not trivially weak. */
-function passwordProblem(pw) {
-  if (typeof pw !== 'string' || pw.length < 10) return 'Password must be at least 10 characters.';
+/** Password rules: >= min chars, letters + number, not trivially weak. */
+function passwordProblem(pw, { min = 10 } = {}) {
+  if (typeof pw !== 'string' || pw.length < min) return `Password must be at least ${min} characters.`;
   if (pw.length > 200) return 'Password is too long.';
   if (!/[a-z]/i.test(pw) || !/\d/.test(pw)) return 'Password must contain letters and at least one number.';
-  const weak = ['password123', '1234567890', 'qwerty12345', 'bhookzy123', 'admin12345'];
+  const weak = ['password', 'password1', 'password12', 'password123', '12345678', '1234567890', 'qwerty12', 'qwerty12345', 'bhookzy1', 'bhookzy123', 'admin12345'];
   if (weak.includes(pw.toLowerCase())) return 'That password is too easy to guess.';
   return null;
 }

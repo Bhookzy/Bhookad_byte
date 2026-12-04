@@ -2,12 +2,9 @@
 const db = require('../db');
 const config = require('../config');
 const { HttpError, forbidden, randomToken, sha256 } = require('../lib/util');
+const { ADMIN_COOKIE, cookieOptions, getSessionToken } = require('../lib/sessionCookie');
 
-const COOKIE = 'bkz_admin';
-
-function cookieOptions() {
-  return { httpOnly: true, secure: config.cookieSecure, sameSite: 'strict', path: '/' };
-}
+const COOKIE = ADMIN_COOKIE;
 
 async function createSession(userId, req) {
   const token = randomToken(32);
@@ -25,8 +22,8 @@ async function destroySession(token) {
 /** Loads req.admin / req.scope from the session cookie (if any). Does not reject. */
 async function attachAdmin(req, res, next) {
   try {
-    const token = req.cookies && req.cookies[COOKIE];
-    if (!token || typeof token !== 'string' || token.length > 100) return next();
+    const token = getSessionToken(req, 'admin');
+    if (!token || typeof token !== 'string' || token.length > 120) return next();
     const { rows } = await db.query(
       `SELECT s.id AS session_id, s.created_at AS session_created, s.last_seen_at, u.id, u.email, u.full_name, u.is_active, a.role
          FROM admin_sessions s JOIN users u ON u.id = s.user_id JOIN admin_users a ON a.user_id = u.id
@@ -78,6 +75,9 @@ function originCheck(req, res, next) {
   let host;
   try { host = new URL(origin).host; } catch (_) { return next(new HttpError(403, 'Bad origin.', 'CSRF')); }
   const allowed = new Set([req.get('host'), ...config.allowedOrigins.map((o) => { try { return new URL(o).host; } catch (_) { return o; } })]);
+  if (config.trustProxy && req.get('x-forwarded-host')) {
+    allowed.add(req.get('x-forwarded-host').split(',')[0].trim());
+  }
   if (config.publicUrl) { try { allowed.add(new URL(config.publicUrl).host); } catch (_) { /* ignore */ } }
   if (!allowed.has(host)) return next(new HttpError(403, 'Cross-site request blocked.', 'CSRF'));
   next();

@@ -4,7 +4,8 @@ const { z } = require('zod');
 const db = require('../db');
 const { asyncH, parse, HttpError } = require('../lib/util');
 const { verifyPassword, dummyVerify, hashPassword, passwordProblem } = require('../lib/security');
-const { COOKIE, cookieOptions, createSession, destroySession, requireAdmin, audit } = require('../middleware/auth');
+const { createSession, destroySession, requireAdmin, audit } = require('../middleware/auth');
+const { getSessionToken, setSessionCookie, clearSessionCookie } = require('../lib/sessionCookie');
 const { rateLimit } = require('../middleware/rateLimit');
 const config = require('../config');
 
@@ -37,7 +38,7 @@ router.post('/login', loginLimit, asyncH(async (req, res) => {
   const token = await createSession(user.id, req);
   await db.query('UPDATE admin_users SET last_login_at = now() WHERE user_id = $1', [user.id]);
   await db.query(`DELETE FROM admin_sessions WHERE expires_at < now()`);
-  res.cookie(COOKIE, token, { ...cookieOptions(), maxAge: config.sessionTtlHours * 3600 * 1000 });
+  setSessionCookie(req, res, 'admin', token, config.sessionTtlHours * 3600 * 1000);
   req.admin = { id: user.id };
   await audit(req, 'login', 'user', user.id);
   const restaurantIds = user.role === 'owner' ? [] : (await db.query('SELECT restaurant_id FROM admin_restaurants WHERE admin_user_id = $1', [user.id])).rows.map((r) => r.restaurant_id);
@@ -45,8 +46,8 @@ router.post('/login', loginLimit, asyncH(async (req, res) => {
 }));
 
 router.post('/logout', asyncH(async (req, res) => {
-  await destroySession(req.cookies && req.cookies[COOKIE]);
-  res.clearCookie(COOKIE, cookieOptions());
+  await destroySession(getSessionToken(req, 'admin'));
+  clearSessionCookie(req, res, 'admin');
   res.json({ ok: true });
 }));
 
@@ -63,8 +64,8 @@ router.post('/change-password', requireAdmin, asyncH(async (req, res) => {
   if (!(await verifyPassword(body.current_password, row.password_hash))) throw new HttpError(400, 'Your current password is incorrect.', 'BAD_PASSWORD');
   await db.query('UPDATE users SET password_hash = $2 WHERE id = $1', [req.admin.id, await hashPassword(body.new_password)]);
   // sign out every other device
-  const token = req.cookies[COOKIE];
-  await db.query('DELETE FROM admin_sessions WHERE user_id = $1 AND token_hash <> $2', [req.admin.id, require('../lib/util').sha256(token)]);
+  const token = getSessionToken(req, 'admin');
+  if (token) await db.query('DELETE FROM admin_sessions WHERE user_id = $1 AND token_hash <> $2', [req.admin.id, require('../lib/util').sha256(token)]);
   await audit(req, 'change_password', 'user', req.admin.id);
   res.json({ ok: true });
 }));

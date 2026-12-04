@@ -8,7 +8,7 @@
       "use": "@vercel/node",
       "config": {
         "maxDuration": 30,
-        "includeFiles": "server/**,public/**,menu.seed.json"
+        "includeFiles": "server/**,public/**,data/menu.seed.json"
       }
     },
     {

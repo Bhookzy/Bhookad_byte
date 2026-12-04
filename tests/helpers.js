@@ -31,17 +31,23 @@ async function startServer() {
 
 /** Tiny HTTP client with a cookie jar. Sends an Origin header like a browser on the same site. */
 function client(base, { origin } = {}) {
-  let cookie = '';
+  const jar = new Map();
+  const cookieHeader = () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
   async function call(method, path, body, headers = {}) {
     const h = { ...headers };
     if (body !== undefined && !(body instanceof FormData)) h['content-type'] = 'application/json';
-    if (cookie) h.cookie = cookie;
+    const ck = cookieHeader();
+    if (ck && !h.cookie) h.cookie = ck;
     if (method !== 'GET') h.origin = origin === undefined ? base : origin;
     const res = await fetch(base + path, { method, headers: h, body: body === undefined ? undefined : (body instanceof FormData ? body : JSON.stringify(body)), redirect: 'manual' });
     const sc = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
     for (const c of sc) {
       const [pair] = c.split(';');
-      if (/=\s*$/.test(pair) || /Expires=Thu, 01 Jan 1970/i.test(c)) cookie = ''; else cookie = pair;
+      const eq = pair.indexOf('=');
+      if (eq < 0) continue;
+      const name = pair.slice(0, eq).trim();
+      const val = pair.slice(eq + 1).trim();
+      if (!val || /Expires=Thu, 01 Jan 1970/i.test(c)) jar.delete(name); else jar.set(name, val);
     }
     const ct = res.headers.get('content-type') || '';
     let data;
@@ -53,8 +59,25 @@ function client(base, { origin } = {}) {
   return {
     get: (p, h) => call('GET', p, undefined, h), post: (p, b, h) => call('POST', p, b ?? {}, h), put: (p, b) => call('PUT', p, b),
     patch: (p, b) => call('PATCH', p, b), del: (p) => call('DELETE', p, undefined),
-    raw: call, get cookie() { return cookie; }, clearCookies() { cookie = ''; },
+    raw: call, get cookie() { return cookieHeader(); }, clearCookies() { jar.clear(); },
   };
+}
+
+let custSeq = 0;
+async function customerClient(base, { name, email, phone, password = 'UserPass123' } = {}) {
+  const n = ++custSeq;
+  const c = client(base);
+  const payload = {
+    full_name: name || `Test Customer ${n}`,
+    email: email || `cust${n}.${Date.now()}@bhookzy.test`,
+    phone: phone || `98${String(10000000 + n).slice(-8)}`,
+    password,
+  };
+  const r = await c.post('/api/auth/signup', payload);
+  if (r.status !== 201) throw new Error(`customer signup failed: ${r.status} ${JSON.stringify(r.data)}`);
+  c.user = r.data.user;
+  c.credentials = payload;
+  return c;
 }
 
 async function adminClient(base, email = 'owner@bhookzy.test', password = 'Bhookzy-Test-2026') {
@@ -70,8 +93,10 @@ const customer = (over = {}) => ({ name: 'Rahul Kumar', phone: '9876543210', ...
 const address = (over = {}) => ({ tag: 'Home', house: 'House 12, Morabadi', landmark: 'Near Gate 2', instructions: 'Call on arrival', ...over });
 
 /** Build a valid order payload for a product (by name fragment). */
-async function orderPayload(base, { name = 'Crispy Veg Classic Burger', qty = 1, coupon, payment = 'cod', phone, variantIndex, addons = 0, over = {} } = {}) {
-  const menu = await (await fetch(`${base}/api/menu`)).json();
+async function orderPayload(target, { name = 'Crispy Veg Classic Burger', qty = 1, coupon, payment = 'cod', phone, variantIndex, addons = 0, over = {} } = {}) {
+  const menu = typeof target === 'string'
+    ? await (await fetch(`${target}/api/menu`)).json()
+    : (await target.get('/api/menu')).data;
   const p = menu.products.find((x) => x.name.includes(name));
   if (!p) throw new Error(`product ${name} not found`);
   const v = p.variants[variantIndex ?? p.variants.length - 1];
@@ -85,4 +110,4 @@ async function orderPayload(base, { name = 'Crispy Veg Classic Burger', qty = 1,
   };
 }
 
-module.exports = { db, resetDb, startServer, client, adminClient, createAdmin, key, orderPayload, customer, address };
+module.exports = { db, resetDb, startServer, client, customerClient, adminClient, createAdmin, key, orderPayload, customer, address };

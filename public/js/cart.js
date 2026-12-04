@@ -3,21 +3,76 @@
 BK.cart = { restaurant_id: null, lines: [] };
 BK.coupon = null;
 BK.quote = null; BK.quoteSig = '';
-BK.form = { tag: 'Home', name: '', phone: '', house: '', landmark: '', instructions: '', payment: 'cod' };
+BK.form = { tag: 'Home', name: '', phone: '', house: '', landmark: '', instructions: '', payment: 'cod', saveAddress: true, selectedAddressId: null };
 Object.assign(S, { deskStep: 1, mobStep: 1 });
 const MAX_QTY = 25;
 
 /* ================= persistence ================= */
 function loadCart() {
-  const c = BK.store.get(BK.KEYS.cart, null);
+  const c = BK.store.get(BK.cartKey(), null);
   if (c && Array.isArray(c.lines)) BK.cart = { restaurant_id: c.restaurant_id || null, lines: c.lines.filter((l) => l && l.pid && l.vid && l.qty > 0).slice(0, 40) };
-  BK.coupon = BK.store.get(BK.KEYS.coupon, null);
-  const p = BK.store.get(BK.KEYS.profile, {});
-  Object.assign(BK.form, { tag: p.tag || 'Home', name: p.name || '', phone: p.phone || '', house: p.house || '', landmark: p.landmark || '' });
+  else BK.cart = { restaurant_id: null, lines: [] };
+  BK.coupon = BK.store.get(BK.couponKey(), null);
 }
-const saveCart = () => { BK.store.set(BK.KEYS.cart, BK.cart); BK.store.set(BK.KEYS.coupon, BK.coupon); };
-const saveProfile = () => { const f = BK.form; BK.store.set(BK.KEYS.profile, { tag: f.tag, name: f.name, phone: f.phone, house: f.house, landmark: f.landmark }); };
+const saveCart = () => { BK.store.set(BK.cartKey(), BK.cart); BK.store.set(BK.couponKey(), BK.coupon); };
+const saveProfile = () => { /* profile & addresses are persisted on the server */ };
+function applyUserDefaultsToForm() {
+  if (!BK.user) return;
+  if (!BK.form.name) BK.form.name = BK.user.full_name || '';
+  if (!BK.form.phone) BK.form.phone = BK.user.phone || '';
+}
+function applySavedAddress(a) {
+  if (!a) return;
+  Object.assign(BK.form, {
+    selectedAddressId: a.id,
+    tag: a.label || 'Home',
+    name: a.recipient_name || (BK.user ? BK.user.full_name : ''),
+    phone: a.phone || (BK.user ? BK.user.phone : ''),
+    house: a.house || '',
+    landmark: a.landmark || '',
+    instructions: a.instructions || '',
+  });
+  if (a.zone_id && BK.menu && BK.menu.zones.some((z) => z.id === a.zone_id)) {
+    S.zoneId = a.zone_id;
+    S.customArea = a.custom_area || '';
+    BK.store.set(BK.KEYS.zone, { id: S.zoneId, customArea: S.customArea });
+    if (window.renderZones) renderZones();
+  }
+  fillFormInputs();
+  if (BK.menu) { renderSteps(); scheduleQuote(); }
+  renderSavedAddressPickers();
+}
+function renderSavedAddressPickers() {
+  const list = BK.addresses || [];
+  ['desk', 'mob'].forEach((pre) => {
+    const wrap = $(`${pre}SavedAddrWrap`);
+    const box = $(`${pre}SavedAddrList`);
+    if (!wrap || !box) return;
+    wrap.classList.toggle('hidden', !list.length);
+    if (!list.length) { box.innerHTML = ''; return; }
+    box.innerHTML = list.map((a) => {
+      const on = BK.form.selectedAddressId === a.id;
+      const areaTxt = a.zone_is_custom ? (a.custom_area || '') : (a.zone_short_name || a.zone_name || '');
+      return `<button type="button" data-act="pickaddr" data-id="${a.id}" class="shrink-0 max-w-[190px] text-left px-2.5 py-1.5 rounded-xl border transition-all ${on ? 'border-bhookzy-veg bg-emerald-50 text-emerald-950' : 'border-bhookzy-border bg-[#FAF8F5] text-gray-700 hover:border-bhookzy-orange'}">
+        <span class="block text-[10.5px] font-extrabold truncate">${esc(a.label)}${a.is_default ? ' • Default' : ''}</span>
+        <span class="block text-[10px] font-semibold text-gray-500 truncate">${esc(a.house)}${areaTxt ? ', ' + esc(areaTxt) : ''}</span>
+      </button>`;
+    }).join('');
+  });
+}
+function syncSaveAddrCheck(checked) {
+  BK.form.saveAddress = !!checked;
+  ['deskSaveAddrCheck', 'mobSaveAddrCheck'].forEach((id) => { if ($(id)) $(id).checked = BK.form.saveAddress; });
+}
+BK.actions.pickaddr = (el) => {
+  const a = (BK.addresses || []).find((x) => x.id === Number(el.dataset.id));
+  if (a) { applySavedAddress(a); showToast(`Selected ${a.label} address`); }
+};
 BK.loadCart = loadCart;
+BK.applyUserDefaultsToForm = applyUserDefaultsToForm;
+BK.applySavedAddress = applySavedAddress;
+BK.renderSavedAddressPickers = renderSavedAddressPickers;
+BK.syncSaveAddrCheck = syncSaveAddrCheck;
 
 /** Drop lines whose dish / portion / add-on no longer exists after a menu change. Returns true if anything changed. */
 function pruneCart() {
@@ -258,14 +313,17 @@ function syncCustomerForm(field, value) {
   if (field === 'area') return selectZone(value);
   if (field === 'areaText') { S.customArea = String(value).slice(0, 80); BK.store.set(BK.KEYS.zone, { id: S.zoneId, customArea: S.customArea }); ['deskCustAreaText', 'mobCustAreaText'].forEach((id) => { if ($(id) !== document.activeElement) $(id).value = S.customArea; }); $('selectedAreaText').textContent = areaLabel(); $('inlineAreaLabel').textContent = areaLabel(); return renderSteps(); }
   if (field === 'phone') value = BK.onlyDigits(value).slice(0, 10);
+  if (field === 'house' || field === 'landmark' || field === 'instructions') BK.form.selectedAddressId = null;
   f[field] = value;
   const map = { name: 'CustName', phone: 'CustPhone', house: 'CustHouse', landmark: 'CustLandmark', instructions: 'CustInstr' };
   ['desk', 'mob'].forEach((pre) => { const el = $(pre + map[field]); if (el && el !== document.activeElement && el.value !== value) el.value = value; if (el) el.classList.remove('field-error'); });
   saveProfile(); const a = addressSummary(); ['desk', 'mob'].forEach((pre) => { $(`${pre}SummaryAddr`).textContent = a; });
+  renderSavedAddressPickers();
 }
 function fillFormInputs() {
   const f = BK.form; const map = { name: 'CustName', phone: 'CustPhone', house: 'CustHouse', landmark: 'CustLandmark', instructions: 'CustInstr' };
   Object.entries(map).forEach(([k, id]) => ['desk', 'mob'].forEach((pre) => { const el = $(pre + id); if (el) el.value = f[k] || ''; }));
+  syncSaveAddrCheck(f.saveAddress !== false);
 }
 BK.fillFormInputs = fillFormInputs;
 function addressSummary() { const f = BK.form; const z = curZone(); const area = z && z.is_custom_area ? S.customArea : (z ? z.name : ''); return [f.name && `${f.name} (${f.phone})`, f.house, area, f.landmark && `Landmark: ${f.landmark}`].filter(Boolean).join(', '); }
@@ -326,6 +384,7 @@ async function finalizeCustomerOrder() {
     const r = await BK.api('/orders', { method: 'POST', body: {
       restaurant_id: BK.cart.restaurant_id, zone_id: S.zoneId, payment_method: f.payment, coupon_code: BK.coupon || undefined, items: BK.cart.lines.map(toItem),
       customer: { name: f.name.trim(), phone: f.phone }, address: { tag: f.tag, house: f.house.trim(), area: z && z.is_custom_area ? S.customArea.trim() : undefined, landmark: (f.landmark || '').trim() || undefined, instructions: (f.instructions || '').trim() || undefined },
+      save_address: !!f.saveAddress,
       idempotency_key: currentOrderKey(), expected_total: q ? q.total : undefined } });
     onOrderPlaced(r);
   } catch (e) { onOrderError(e); } finally { setPlacing(false); }
@@ -342,16 +401,48 @@ function onOrderError(e) {
   BK.error('Could not place the order', e.message, e.code || 'ERROR');
 }
 function onOrderPlaced(r) {
-  const o = r.order;
-  const list = BK.store.get(BK.KEYS.orders, []).filter((x) => x.order_id !== o.order_id);
-  list.unshift({ order_id: o.order_id, token: r.tracking_token, at: Date.now() }); BK.store.set(BK.KEYS.orders, list.slice(0, 20));
-  saveProfile(); orderKey = null;
+  orderKey = null;
   BK.cart = { restaurant_id: null, lines: [] }; BK.coupon = null; BK.quote = null; couponMsg('', true); S.deskStep = 1; S.mobStep = 1;
   closeMobileCartDrawer(); afterCartChange(); renderAccountLabels && renderAccountLabels();
+  if (BK.refreshAddresses) BK.refreshAddresses(true);
+  if (BK.refreshMyOrders) BK.refreshMyOrders(true);
   showOrderSuccess(r);
   let opened = null; try { opened = window.open(r.whatsapp_url, '_blank', 'noopener'); } catch (_) { opened = null; }
   if (!opened) { const b = $('waFallbackNote'); if (b) b.classList.remove('hidden'); }
 }
+async function applyReorder(data) {
+  if (BK.cart.lines.length && BK.cart.restaurant_id && BK.cart.restaurant_id !== data.restaurant_id) {
+    const cur = BK.idx.r.get(BK.cart.restaurant_id);
+    const ok = await BK.confirm({ title: 'Replace your current bag?', text: `Your bag has dishes from ${cur ? cur.name : 'another kitchen'}. Clear it and load your reorder from ${data.restaurant_name}?`, ok: 'Yes, reorder' });
+    if (!ok) return false;
+  }
+  BK.cart = {
+    restaurant_id: data.restaurant_id,
+    lines: data.items.map((it) => ({
+      key: lineKey(it.product_id, it.variant_id, it.spice || '', it.addon_ids || []),
+      pid: it.product_id,
+      vid: it.variant_id,
+      qty: it.qty,
+      spice: it.spice || '',
+      addons: it.addon_ids || [],
+    })),
+  };
+  BK.coupon = null;
+  if (data.zone_id && BK.menu && BK.menu.zones.some((z) => z.id === data.zone_id)) {
+    S.zoneId = data.zone_id;
+    renderZones();
+  }
+  S.deskStep = 1; S.mobStep = 1;
+  afterCartChange();
+  if (data.unavailable_items && data.unavailable_items.length) {
+    showToast(`Bag loaded! Unavailable skipped: ${data.unavailable_items.map((u) => u.name).join(', ')}`, 4200);
+  } else {
+    showToast(`Added ${data.items.length} dish${data.items.length > 1 ? 'es' : ''} from ${data.restaurant_name}`);
+  }
+  if (!window.matchMedia('(min-width:1024px)').matches) openMobileCartDrawer(1);
+  return true;
+}
+BK.applyReorder = applyReorder;
 function showOrderSuccess(r) {
   const o = r.order; const waText = (() => { try { return new URL(r.whatsapp_url).searchParams.get('text') || ''; } catch (_) { return ''; } })();
   BK.lastWaText = waText;
@@ -372,5 +463,5 @@ function showOrderSuccess(r) {
 }
 BK.actions.copywa = async () => { const ok = await BK.copy(BK.lastWaText || ''); showToast(ok ? 'Order message copied — paste it in WhatsApp' : 'Could not copy. Please use the WhatsApp button.'); };
 BK.actions.closesuccess = () => closeModal('orderSuccessModal');
-BK.actions.trackplaced = (el) => { closeModal('orderSuccessModal'); openCustomerAccountModal(el.dataset.id); };
+BK.actions.trackplaced = (el) => { closeModal('orderSuccessModal'); openCustomerAccountModal('orders', el.dataset.id); };
 BK.modalClosers = { orderSuccessModal: () => closeModal('orderSuccessModal') };

@@ -24,7 +24,7 @@ function normaliseItems(items) {
   return out;
 }
 
-async function evaluateCoupon(db, code, { subtotal, restaurantId, phone }) {
+async function evaluateCoupon(db, code, { subtotal, restaurantId, phone, userId }) {
   const { rows } = await db.query(
     `SELECT * FROM coupons WHERE upper(code) = upper($1) AND is_active`, [String(code).trim()]);
   const c = rows[0];
@@ -39,9 +39,18 @@ async function evaluateCoupon(db, code, { subtotal, restaurantId, phone }) {
     const used = (await db.query(`SELECT count(*)::int AS n FROM orders WHERE upper(coupon_code) = upper($1) AND status <> 'cancelled'`, [c.code])).rows[0].n;
     if (used >= c.usage_limit) return fail('This coupon has been fully redeemed.');
   }
-  if (c.per_customer_limit && phone) {
-    const used = (await db.query(
-      `SELECT count(*)::int AS n FROM orders WHERE upper(coupon_code) = upper($1) AND customer_phone = $2 AND status <> 'cancelled'`, [c.code, phone])).rows[0].n;
+  if (c.per_customer_limit && (phone || userId)) {
+    const used = userId
+      ? (await db.query(
+          `SELECT count(*)::int AS n FROM orders
+            WHERE upper(coupon_code) = upper($1) AND status <> 'cancelled'
+              AND (user_id = $2 OR ($3::text IS NOT NULL AND customer_phone = $3))`,
+          [c.code, userId, phone || null],
+        )).rows[0].n
+      : (await db.query(
+          `SELECT count(*)::int AS n FROM orders WHERE upper(coupon_code) = upper($1) AND customer_phone = $2 AND status <> 'cancelled'`,
+          [c.code, phone],
+        )).rows[0].n;
     if (used >= c.per_customer_limit) return fail('You have already used this coupon the maximum number of times.');
   }
   let discount = c.discount_type === 'flat' ? c.discount_value : Math.round((subtotal * c.discount_value) / 100);
@@ -54,7 +63,7 @@ async function evaluateCoupon(db, code, { subtotal, restaurantId, phone }) {
  * Price a basket. `db` is a pg Pool or Client. Never throws for a bad coupon (returns coupon_error) —
  * callers decide whether that is fatal. Throws 400/409 for tampered or unavailable items.
  */
-async function quote(db, { restaurant_id, items, coupon_code, zone_id, phone, payment_method }) {
+async function quote(db, { restaurant_id, items, coupon_code, zone_id, phone, userId, payment_method }) {
   const settings = await getSettings();
   const lines = normaliseItems(items);
 
@@ -125,7 +134,7 @@ async function quote(db, { restaurant_id, items, coupon_code, zone_id, phone, pa
   // ---- coupon (applied to the item subtotal; delivery is never discounted)
   let coupon = null; let coupon_error = null;
   if (coupon_code && String(coupon_code).trim()) {
-    const r = await evaluateCoupon(db, coupon_code, { subtotal, restaurantId: restaurant.id, phone });
+    const r = await evaluateCoupon(db, coupon_code, { subtotal, restaurantId: restaurant.id, phone, userId });
     if (r.ok) coupon = r; else coupon_error = r.message;
   }
   const coupon_discount = coupon ? coupon.discount : 0;

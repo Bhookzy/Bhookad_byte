@@ -7,7 +7,6 @@ node_modules
 legacy-export*.json
 tests
 docs
-data
 .github
 .tsupgrader
 modernize

@@ -1,97 +1,623 @@
-/* Bhookzy storefront — My Orders & tracking, reviews, support, bottom navigation. */
+/* Bhookzy storefront — Customer Auth Gate, Account Hub (Orders, Tracking, Reorder, Addresses, Profile), Reviews & Support. */
 'use strict';
+
 const STATUS_STYLE = {
-  new: 'bg-amber-100 text-amber-900 border-amber-300', pending_confirmation: 'bg-amber-100 text-amber-900 border-amber-300',
-  confirmed: 'bg-blue-100 text-blue-900 border-blue-300', preparing: 'bg-orange-100 text-orange-900 border-orange-300', ready_for_pickup: 'bg-indigo-100 text-indigo-900 border-indigo-300',
-  out_for_delivery: 'bg-violet-100 text-violet-900 border-violet-300', delivered: 'bg-emerald-100 text-emerald-900 border-emerald-300', cancelled: 'bg-rose-100 text-rose-900 border-rose-300',
+  new: 'bg-amber-100 text-amber-900 border-amber-300',
+  pending_confirmation: 'bg-amber-100 text-amber-900 border-amber-300',
+  confirmed: 'bg-blue-100 text-blue-900 border-blue-300',
+  preparing: 'bg-orange-100 text-orange-900 border-orange-300',
+  ready_for_pickup: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+  out_for_delivery: 'bg-violet-100 text-violet-900 border-violet-300',
+  delivered: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+  cancelled: 'bg-rose-100 text-rose-900 border-rose-300',
 };
-let myOrders = []; let tracked = null; let pollTimer = null; let focusOrder = null;
 const PAY_STATUS = { pending: 'Payment pending', paid: 'Paid', failed: 'Payment failed', refunded: 'Refunded' };
 
+let myOrders = [];
+let tracked = null;
+let pollTimer = null;
+let focusOrder = null;
+let orderFilter = 'all';
+let currentAccTab = 'orders';
+let editAddrTag = 'Home';
+
+/* =========================================================================
+ * Auth Gate (Sign In / Sign Up)
+ * ========================================================================= */
+async function loadAuthBranding() {
+  try {
+    const b = await BK.api('/auth/branding');
+    if (b.business) {
+      $('authBrandName').textContent = b.business.name || 'Bhookzy';
+      $('authBrandTagline').textContent = b.business.tagline || '';
+    }
+    if (b.branding && b.branding.logo_url) $('authBrandLogo').src = b.branding.logo_url;
+  } catch (_) { /* keep defaults */ }
+}
+
+function showAuthError(msg) {
+  const box = $('authErrorBox');
+  if (!box) return;
+  box.textContent = msg || '';
+  box.classList.toggle('hidden', !msg);
+}
+
+function switchAuthTab(tab) {
+  const isLogin = tab !== 'signup';
+  showAuthError('');
+  $('authLoginForm').classList.toggle('hidden', !isLogin);
+  $('authSignupForm').classList.toggle('hidden', isLogin);
+  $('authTabLogin').className = `py-2 rounded-xl text-xs transition-all ${isLogin ? 'bg-white text-bhookzy-crimson shadow-2xs font-extrabold' : 'text-gray-600 font-bold'}`;
+  $('authTabSignup').className = `py-2 rounded-xl text-xs transition-all ${!isLogin ? 'bg-white text-bhookzy-crimson shadow-2xs font-extrabold' : 'text-gray-600 font-bold'}`;
+  $('authTabLogin').setAttribute('aria-selected', String(isLogin));
+  $('authTabSignup').setAttribute('aria-selected', String(!isLogin));
+  setTimeout(() => {
+    const first = $(isLogin ? 'loginIdentInput' : 'signupNameInput');
+    if (first) first.focus();
+  }, 20);
+}
+
+function togglePassVis(inputId, btn) {
+  const el = $(inputId);
+  if (!el) return;
+  const show = el.type === 'password';
+  el.type = show ? 'text' : 'password';
+  if (btn) btn.textContent = show ? 'Hide' : 'Show';
+}
+
+function showAuthGate(message) {
+  clearInterval(pollTimer);
+  BK.closeAllModals && BK.closeAllModals();
+  if (BK.drawerOpen && window.closeMobileCartDrawer) closeMobileCartDrawer();
+  $('authBootSplash').classList.add('hidden');
+  $('appHeader').classList.add('hidden');
+  $('appWorkspace').classList.add('hidden');
+  $('mobileBottomNav').classList.add('hidden');
+  $('mobileBottomBar').classList.add('hidden');
+  $('authGate').classList.remove('hidden');
+  showAuthError(message || '');
+  loadAuthBranding();
+}
+BK.showAuthGate = showAuthGate;
+BK.onUnauthenticated = (msg) => {
+  if (!BK.user) return;
+  BK.user = null;
+  BK.addresses = [];
+  myOrders = [];
+  showAuthGate(msg || 'Your session has ended. Please sign in again.');
+};
+
+async function handleAuthLogin(e) {
+  e.preventDefault();
+  showAuthError('');
+  const identifier = $('loginIdentInput').value.trim();
+  const password = $('loginPassInput').value;
+  if (!identifier || !password) return showAuthError('Enter your email/mobile number and password.');
+  const btn = $('loginSubmitBtn');
+  btn.disabled = true;
+  btn.textContent = 'Signing in…';
+  try {
+    const r = await BK.api('/auth/login', { method: 'POST', body: { identifier, password } });
+    BK.user = r.user;
+    $('loginPassInput').value = '';
+    await BK.enterApp();
+    showToast(`Welcome back, ${r.user.full_name.split(/\s+/)[0]}!`);
+  } catch (err) {
+    showAuthError(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Sign In & Browse Menu ➔';
+  }
+}
+
+async function handleAuthSignup(e) {
+  e.preventDefault();
+  showAuthError('');
+  const full_name = $('signupNameInput').value.trim();
+  const email = $('signupEmailInput').value.trim();
+  const phone = BK.onlyDigits($('signupPhoneInput').value).slice(-10);
+  const password = $('signupPassInput').value;
+  const pass2 = $('signupPass2Input').value;
+  if (full_name.length < 2) return showAuthError('Please enter your full name (at least 2 characters).');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showAuthError('Please enter a valid email address.');
+  if (!/^[6-9]\d{9}$/.test(phone)) return showAuthError('Enter a valid 10-digit Indian mobile number.');
+  if (password.length < 8 || !/[a-z]/i.test(password) || !/\d/.test(password)) {
+    return showAuthError('Password must be at least 8 characters and include letters and a number.');
+  }
+  if (password !== pass2) return showAuthError('Passwords do not match.');
+
+  const btn = $('signupSubmitBtn');
+  btn.disabled = true;
+  btn.textContent = 'Creating account…';
+  try {
+    const r = await BK.api('/auth/signup', { method: 'POST', body: { full_name, email, phone, password } });
+    BK.user = r.user;
+    $('signupPassInput').value = '';
+    $('signupPass2Input').value = '';
+    await BK.enterApp();
+    showToast(`Welcome, ${r.user.full_name.split(/\s+/)[0]}!`);
+  } catch (err) {
+    showAuthError(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Create Account & Start Ordering ➔';
+  }
+}
+
+/* =========================================================================
+ * Account Header Labels & Sign Out
+ * ========================================================================= */
 function renderAccountLabels() {
-  const p = BK.store.get(BK.KEYS.profile, {}); const first = (p.name || '').trim().split(/\s+/)[0];
-  $('headerLoginLabel').textContent = first ? first.slice(0, 12) : 'My Orders';
+  const u = BK.user;
+  const first = u && u.full_name ? u.full_name.trim().split(/\s+/)[0] : '';
+  $('headerLoginLabel').textContent = first ? first.slice(0, 12) : 'Account';
   $('headerAvatarCircle').textContent = first ? first[0].toUpperCase() : '👤';
   $('bottomAccountLabel').textContent = first ? first.slice(0, 8) : 'Account';
+  if ($('accHeaderName')) $('accHeaderName').textContent = u ? u.full_name : 'My Account';
+  if ($('accHeaderSub')) $('accHeaderSub').textContent = u ? `${u.email} • +91 ${u.phone}` : '';
+  if ($('accModalAvatar')) $('accModalAvatar').textContent = first ? first[0].toUpperCase() : '👤';
 }
+
+async function logoutCustomerAccount() {
+  if (!(await BK.confirm({ title: 'Sign out?', text: 'You will need to sign in again to browse the menu or place orders.', ok: 'Sign Out' }))) return;
+  try { await BK.api('/auth/logout', { method: 'POST' }); } catch (_) { /* ignore */ }
+  BK.user = null;
+  BK.addresses = [];
+  BK.cart = { restaurant_id: null, lines: [] };
+  BK.coupon = null;
+  BK.quote = null;
+  Object.assign(BK.form, { tag: 'Home', name: '', phone: '', house: '', landmark: '', instructions: '', selectedAddressId: null });
+  myOrders = [];
+  tracked = null;
+  switchAuthTab('login');
+  showAuthGate('');
+  showToast('Signed out');
+}
+
+/* =========================================================================
+ * Account Hub Modal & Tabs
+ * ========================================================================= */
+function switchAccountTab(tab) {
+  currentAccTab = ['orders', 'addresses', 'profile'].includes(tab) ? tab : 'orders';
+  ['orders', 'addresses', 'profile'].forEach((t) => {
+    const cap = t[0].toUpperCase() + t.slice(1);
+    const active = t === currentAccTab;
+    $(`accPanel${cap}`).classList.toggle('hidden', !active);
+    const btn = $(`accTabBtn${cap}`);
+    btn.className = `py-2 rounded-xl text-xs transition-all ${active ? 'bg-bhookzy-charcoal text-amber-300 font-extrabold' : 'bg-[#FAF8F5] text-gray-600 font-bold hover:text-bhookzy-crimson'}`;
+    btn.setAttribute('aria-selected', String(active));
+  });
+  if (currentAccTab === 'orders') refreshMyOrders();
+  else if (currentAccTab === 'addresses') refreshAddresses();
+  else if (currentAccTab === 'profile') fillProfileForm();
+}
+
+function openCustomerAccountModal(tab = 'orders', focusId = null) {
+  if (typeof tab === 'string' && /^BKZ-/.test(tab)) {
+    focusId = tab;
+    tab = 'orders';
+  }
+  focusOrder = typeof focusId === 'string' ? focusId : null;
+  tracked = null;
+  if ($('trackMsg')) $('trackMsg').classList.add('hidden');
+  renderAccountLabels();
+  openModal('customerAccountModal');
+  switchAccountTab(tab || 'orders');
+  clearInterval(pollTimer);
+  pollTimer = setInterval(() => {
+    if (!document.hidden && currentAccTab === 'orders' && BK.user) refreshMyOrders(true);
+  }, 20000);
+}
+
+function closeCustomerAccountModal() {
+  clearInterval(pollTimer);
+  closeModal('customerAccountModal');
+}
+BK.modalClosers = Object.assign(BK.modalClosers || {}, { customerAccountModal: closeCustomerAccountModal });
+
+/* =========================================================================
+ * Orders, Live Tracking & Reorder
+ * ========================================================================= */
 function orderCardHtml(o, expanded) {
   const st = STATUS_STYLE[o.status] || STATUS_STYLE.new;
   const items = o.items.map((i) => `<li>${i.qty}× ${esc(i.name)}${i.variant && i.variant !== 'Regular' ? ` (${esc(i.variant)})` : ''}${i.addons.length ? ` <span class="text-gray-400">+${esc(i.addons.join(', '))}</span>` : ''}</li>`).join('');
   const tl = (o.timeline || []).map((t, i, a) => `<li class="flex items-start gap-2"><span class="mt-1 w-2 h-2 rounded-full ${i === a.length - 1 ? (o.status === 'cancelled' ? 'bg-rose-500' : 'bg-bhookzy-veg') : 'bg-gray-300'} shrink-0"></span><span class="${i === a.length - 1 ? 'font-extrabold text-bhookzy-charcoal' : 'text-gray-500'}">${esc(t.label)} <span class="text-gray-400 font-semibold">• ${esc(BK.fmtDate(t.at))}</span></span></li>`).join('');
-  return `<article class="p-3 rounded-2xl border border-bhookzy-border bg-white space-y-2" data-order="${esc(o.order_id)}">
-    <div class="flex items-start justify-between gap-2"><div class="min-w-0"><span class="font-display text-sm font-extrabold text-bhookzy-charcoal select-all">${esc(o.order_id)}</span><span class="block text-[10.5px] text-gray-500">${esc(o.restaurant)} • ${esc(BK.fmtDate(o.created_at))}</span></div>
-      <span class="px-2 py-0.5 rounded-full border text-[10px] font-extrabold text-right ${st}">${esc(o.status_label)}</span></div>
+  const supNum = BK.menu && BK.menu.settings ? BK.menu.settings.whatsapp.support_number : '919110062453';
+  return `<article class="p-3.5 rounded-2xl border border-bhookzy-border bg-white space-y-2 shadow-2xs" data-order="${esc(o.order_id)}">
+    <div class="flex items-start justify-between gap-2">
+      <div class="min-w-0">
+        <span class="font-display text-sm font-extrabold text-bhookzy-charcoal select-all">${esc(o.order_id)}</span>
+        <span class="block text-[10.5px] text-gray-500">${esc(o.restaurant)} • ${esc(BK.fmtDate(o.created_at))}</span>
+      </div>
+      <span class="px-2 py-0.5 rounded-full border text-[10px] font-extrabold text-right shrink-0 ${st}">${esc(o.status_label)}</span>
+    </div>
     <ul class="text-[11px] text-gray-700 space-y-0.5">${items}</ul>
-    <div class="flex items-center justify-between text-[11px]"><span class="font-extrabold text-bhookzy-charcoal">${inr(o.bill.total)} <span class="font-semibold text-gray-500">• ${esc(o.payment.method_label)}</span></span><span class="font-bold ${o.payment.status === 'paid' ? 'text-bhookzy-veg' : 'text-gray-500'}">${esc(PAY_STATUS[o.payment.status] || o.payment.status)}</span></div>
+    <div class="flex items-center justify-between text-[11px]">
+      <span class="font-extrabold text-bhookzy-charcoal">${inr(o.bill.total)} <span class="font-semibold text-gray-500">• ${esc(o.payment.method_label)}</span></span>
+      <span class="font-bold ${o.payment.status === 'paid' ? 'text-bhookzy-veg' : 'text-gray-500'}">${esc(PAY_STATUS[o.payment.status] || o.payment.status)}</span>
+    </div>
+    ${o.address ? `<p class="text-[10.5px] text-gray-500 truncate">📍 ${esc(o.address.tag)}: ${esc(o.address.house)}, ${esc(o.address.area)}</p>` : ''}
     ${o.cancel_reason ? `<p class="text-[11px] font-bold text-rose-700">Reason: ${esc(o.cancel_reason)}</p>` : ''}
     ${o.awaiting_confirmation ? '<p class="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">Not confirmed yet. If you have not sent the WhatsApp message, tap “Send on WhatsApp”.</p>' : ''}
-    <details ${expanded ? 'open' : ''} class="text-[11px]"><summary class="cursor-pointer font-extrabold text-bhookzy-crimson">Order progress</summary><ul class="mt-1.5 space-y-1">${tl}</ul></details>
-    <div class="flex gap-2 pt-0.5">${o.awaiting_confirmation ? `<a href="${esc(o.whatsapp_url)}" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-1.5 rounded-lg bg-[#25D366] text-white text-[11px] font-extrabold">💬 Send on WhatsApp</a>` : `<a href="https://wa.me/${esc(BK.menu.settings.whatsapp.support_number)}?text=${encodeURIComponent('Hi Bhookzy, about order ' + o.order_id)}" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-1.5 rounded-lg bg-gray-100 text-gray-700 text-[11px] font-extrabold">💬 Need help?</a>`}
-      <button type="button" data-act="refreshorders" class="px-3 py-1.5 rounded-lg bg-bhookzy-charcoal text-amber-300 text-[11px] font-extrabold">↻ Refresh</button></div></article>`;
-}
-function renderMyOrders() {
-  const box = $('customerOrdersHistoryList'); const all = [...(tracked ? [tracked] : []), ...myOrders.filter((o) => !tracked || o.order_id !== tracked.order_id)];
-  box.innerHTML = all.length ? all.map((o) => orderCardHtml(o, o.order_id === focusOrder || all.length === 1)).join('') : '<div class="p-4 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border text-center text-xs text-gray-500">No orders from this phone yet. Place an order and it will show up here with live status.</div>';
-  const p = BK.store.get(BK.KEYS.profile, {}); $('accountSavedBox').classList.toggle('hidden', !p.name);
-  $('accProfileName').textContent = p.name || ''; $('accProfilePhone').textContent = p.phone ? `+91 ${p.phone}` : '';
-}
-async function refreshMyOrders(silent) {
-  const list = BK.store.get(BK.KEYS.orders, []);
-  if (!list.length) { myOrders = []; renderMyOrders(); return; }
-  try {
-    const r = await BK.api('/orders/lookup', { method: 'POST', body: { orders: list.map((x) => ({ order_id: x.order_id, token: x.token })) } });
-    myOrders = r.orders; if (tracked) { const t = myOrders.find((o) => o.order_id === tracked.order_id); if (t) tracked = null; }
-    renderMyOrders();
-  } catch (e) { if (!silent) showToast(e.message); }
-}
-function openCustomerAccountModal(focusId) {
-  focusOrder = typeof focusId === 'string' ? focusId : null; tracked = null; $('trackMsg').classList.add('hidden');
-  const p = BK.store.get(BK.KEYS.profile, {}); if (p.phone) $('trackPhoneInput').value = p.phone;
-  renderMyOrders(); openModal('customerAccountModal'); refreshMyOrders();
-  clearInterval(pollTimer); pollTimer = setInterval(() => { if (document.hidden) return; refreshMyOrders(true); }, 25000);
-}
-function closeCustomerAccountModal() { clearInterval(pollTimer); closeModal('customerAccountModal'); }
-BK.actions.refreshorders = () => { refreshMyOrders(); };
-async function handleTrackSubmit(e) {
-  e.preventDefault(); const msg = $('trackMsg'); msg.classList.add('hidden');
-  const id = $('trackIdInput').value.trim().toUpperCase(); const phone = BK.onlyDigits($('trackPhoneInput').value).slice(-10);
-  if (!/^BKZ-\d{6}$/.test(id)) { msg.textContent = 'Order ID looks like BKZ-123456'; return msg.classList.remove('hidden'); }
-  if (!/^[6-9]\d{9}$/.test(phone)) { msg.textContent = 'Enter the 10-digit mobile number used on the order'; return msg.classList.remove('hidden'); }
-  try { const r = await BK.api('/orders/track', { method: 'POST', body: { order_id: id, phone } }); tracked = r.order; focusOrder = id; renderMyOrders(); $('customerOrdersHistoryList').scrollIntoView({ block: 'nearest' }); }
-  catch (er) { msg.textContent = er.status === 404 ? 'We could not find an order with those details. Please check the ID and mobile number.' : er.message; msg.classList.remove('hidden'); }
-}
-async function logoutCustomerAccount() {
-  if (!(await BK.confirm({ title: 'Forget my details?', text: 'This removes your saved name, phone, address and the order list from this phone. Your orders with Bhookzy are not affected.', ok: 'Forget' }))) return;
-  BK.store.del(BK.KEYS.profile); BK.store.del(BK.KEYS.orders); Object.assign(BK.form, { name: '', phone: '', house: '', landmark: '', instructions: '' }); BK.fillFormInputs(); myOrders = []; renderMyOrders(); renderAccountLabels(); showToast('Saved details removed');
+    <details ${expanded ? 'open' : ''} class="text-[11px]">
+      <summary class="cursor-pointer font-extrabold text-bhookzy-crimson">Order progress</summary>
+      <ul class="mt-1.5 space-y-1">${tl}</ul>
+    </details>
+    <div class="flex flex-wrap gap-1.5 pt-0.5">
+      ${o.awaiting_confirmation ? `<a href="${esc(o.whatsapp_url)}" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-1.5 px-2 rounded-lg bg-[#25D366] text-white text-[11px] font-extrabold">💬 Send on WhatsApp</a>` : `<a href="https://wa.me/${esc(supNum)}?text=${encodeURIComponent('Hi Bhookzy, about order ' + o.order_id)}" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-1.5 px-2 rounded-lg bg-gray-100 text-gray-700 text-[11px] font-extrabold">💬 Help</a>`}
+      <button type="button" data-act="reorder" data-id="${esc(o.order_id)}" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-[11px] font-extrabold">🔄 Reorder</button>
+    </div>
+  </article>`;
 }
 
-/* ---------- reviews & support ---------- */
+function paintOrderFilters() {
+  [['all', 'ordFilterAll'], ['active', 'ordFilterActive'], ['past', 'ordFilterPast']].forEach(([k, id]) => {
+    const on = orderFilter === k;
+    const b = $(id);
+    if (!b) return;
+    b.className = on
+      ? 'px-2.5 py-1 rounded-full bg-bhookzy-charcoal text-amber-300 text-[11px] font-extrabold'
+      : 'px-2.5 py-1 rounded-full bg-[#FAF8F5] border border-bhookzy-border text-gray-600 text-[11px] font-bold';
+  });
+}
+
+function renderMyOrders() {
+  paintOrderFilters();
+  const box = $('customerOrdersHistoryList');
+  if (!box) return;
+  const list = [...(tracked ? [tracked] : []), ...myOrders.filter((o) => !tracked || o.order_id !== tracked.order_id)];
+  if (!list.length) {
+    const msg = orderFilter === 'active'
+      ? 'No active orders right now.'
+      : orderFilter === 'past'
+        ? 'No past orders yet.'
+        : 'No orders yet. Pick your favourite pure-veg dishes from the menu to place your first order!';
+    box.innerHTML = `<div class="p-4 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border text-center text-xs text-gray-500">${esc(msg)}</div>`;
+    return;
+  }
+  const activeOrders = list.filter((o) => o.is_active);
+  const pastOrders = list.filter((o) => !o.is_active);
+  let html = '';
+  if (activeOrders.length && orderFilter === 'all') {
+    html += `<div class="space-y-2"><h5 class="text-[10.5px] font-extrabold uppercase tracking-wider text-bhookzy-veg">🟢 Active Orders (${activeOrders.length})</h5>${activeOrders.map((o) => orderCardHtml(o, o.order_id === focusOrder || activeOrders.length === 1)).join('')}</div>`;
+  }
+  const rest = orderFilter === 'all' ? pastOrders : list;
+  if (rest.length) {
+    const heading = orderFilter === 'all' && activeOrders.length ? `<h5 class="text-[10.5px] font-extrabold uppercase tracking-wider text-gray-400 pt-1">Past Orders (${rest.length})</h5>` : '';
+    html += `<div class="space-y-2">${heading}${rest.map((o) => orderCardHtml(o, o.order_id === focusOrder || list.length === 1)).join('')}</div>`;
+  }
+  box.innerHTML = html;
+}
+
+async function refreshMyOrders(silent) {
+  if (!BK.user) return;
+  try {
+    const r = await BK.api(`/account/orders?filter=${encodeURIComponent(orderFilter)}`);
+    myOrders = r.orders || [];
+    if (tracked && myOrders.some((o) => o.order_id === tracked.order_id)) tracked = null;
+    renderMyOrders();
+  } catch (e) {
+    if (!silent) showToast(e.message);
+  }
+}
+BK.refreshMyOrders = refreshMyOrders;
+BK.actions.refreshorders = () => refreshMyOrders();
+BK.actions.orderfilter = (el) => { orderFilter = el.dataset.v || 'all'; tracked = null; refreshMyOrders(); };
+
+BK.actions.reorder = async (el) => {
+  const code = el.dataset.id;
+  if (!code) return;
+  el.disabled = true;
+  try {
+    const data = await BK.api(`/account/orders/${encodeURIComponent(code)}/reorder`, { method: 'POST' });
+    const ok = await BK.applyReorder(data);
+    if (ok) closeCustomerAccountModal();
+  } catch (e) {
+    showToast(e.message, 3500);
+  } finally {
+    el.disabled = false;
+  }
+};
+
+async function handleTrackSubmit(e) {
+  e.preventDefault();
+  const msg = $('trackMsg');
+  msg.classList.add('hidden');
+  const id = $('trackIdInput').value.trim().toUpperCase();
+  if (!/^BKZ-\d{6}$/.test(id)) {
+    msg.textContent = 'Order ID looks like BKZ-123456';
+    return msg.classList.remove('hidden');
+  }
+  try {
+    const r = await BK.api('/orders/track', { method: 'POST', body: { order_id: id } });
+    tracked = r.order;
+    focusOrder = id;
+    renderMyOrders();
+    $('customerOrdersHistoryList').scrollIntoView({ block: 'nearest' });
+  } catch (er) {
+    msg.textContent = er.status === 404 ? 'We could not find an order with that ID on your account.' : er.message;
+    msg.classList.remove('hidden');
+  }
+}
+
+/* =========================================================================
+ * Saved Delivery Addresses
+ * ========================================================================= */
+async function refreshAddresses(silent) {
+  if (!BK.user) return;
+  try {
+    const r = await BK.api('/account/addresses');
+    BK.addresses = r.addresses || [];
+    if (!BK.form.house && BK.addresses.length) {
+      const def = BK.addresses.find((a) => a.is_default) || BK.addresses[0];
+      BK.applySavedAddress && BK.applySavedAddress(def);
+    } else {
+      BK.renderSavedAddressPickers && BK.renderSavedAddressPickers();
+    }
+    if (currentAccTab === 'addresses') renderAddressesList();
+  } catch (e) {
+    if (!silent) showToast(e.message);
+  }
+}
+BK.refreshAddresses = refreshAddresses;
+
+function paintEditAddrTags() {
+  document.querySelectorAll('.edit-addr-tag').forEach((b) => {
+    const on = b.dataset.tag === editAddrTag;
+    b.className = `edit-addr-tag py-1.5 rounded-lg border text-[10.5px] font-bold ${on ? 'border-bhookzy-veg bg-emerald-50 text-bhookzy-veg' : 'border-bhookzy-border bg-white text-gray-700'}`;
+  });
+}
+BK.actions.editaddrtag = (el) => { editAddrTag = el.dataset.tag || 'Home'; paintEditAddrTags(); };
+
+function populateAddrZoneSelect(selectedId) {
+  const sel = $('addrEditZone');
+  if (!sel || !BK.menu) return;
+  sel.innerHTML = BK.menu.zones.map((z) => `<option value="${z.id}">📍 ${esc(z.name)}</option>`).join('');
+  if (selectedId && BK.menu.zones.some((z) => z.id === Number(selectedId))) sel.value = String(selectedId);
+  onAddrEditZoneChange();
+}
+
+function onAddrEditZoneChange() {
+  const sel = $('addrEditZone');
+  const z = BK.menu && sel && BK.menu.zones.find((x) => x.id === Number(sel.value));
+  const customInput = $('addrEditCustomArea');
+  if (customInput) customInput.classList.toggle('hidden', !(z && z.is_custom_area));
+}
+
+function openAddressEditor(addr = null) {
+  $('addrEditorMsg').classList.add('hidden');
+  $('addrEditorForm').classList.remove('hidden');
+  $('addrEditorTitle').textContent = addr ? 'Edit Delivery Address' : 'New Delivery Address';
+  $('addrEditId').value = addr ? String(addr.id) : '';
+  editAddrTag = addr ? addr.label : 'Home';
+  paintEditAddrTags();
+  $('addrEditName').value = addr ? addr.recipient_name : (BK.user ? BK.user.full_name : '');
+  $('addrEditPhone').value = addr ? addr.phone : (BK.user ? BK.user.phone : '');
+  $('addrEditHouse').value = addr ? addr.house : '';
+  populateAddrZoneSelect(addr ? addr.zone_id : S.zoneId);
+  $('addrEditCustomArea').value = addr ? (addr.custom_area || '') : '';
+  $('addrEditLandmark').value = addr ? (addr.landmark || '') : '';
+  $('addrEditInstr').value = addr ? (addr.instructions || '') : '';
+  $('addrEditDefault').checked = addr ? !!addr.is_default : !BK.addresses.length;
+}
+
+function closeAddressEditor() {
+  $('addrEditorForm').classList.add('hidden');
+}
+
+async function handleAddressSave(e) {
+  e.preventDefault();
+  const msg = $('addrEditorMsg');
+  msg.classList.add('hidden');
+  const id = $('addrEditId').value;
+  const zoneId = Number($('addrEditZone').value) || null;
+  const z = BK.menu && BK.menu.zones.find((x) => x.id === zoneId);
+  const body = {
+    label: editAddrTag,
+    recipient_name: $('addrEditName').value.trim(),
+    phone: BK.onlyDigits($('addrEditPhone').value).slice(-10),
+    house: $('addrEditHouse').value.trim(),
+    zone_id: zoneId,
+    custom_area: z && z.is_custom_area ? $('addrEditCustomArea').value.trim() : '',
+    landmark: $('addrEditLandmark').value.trim(),
+    instructions: $('addrEditInstr').value.trim(),
+    is_default: $('addrEditDefault').checked,
+  };
+  const btn = $('addrEditorSaveBtn');
+  btn.disabled = true;
+  try {
+    if (id) await BK.api(`/account/addresses/${id}`, { method: 'PUT', body });
+    else await BK.api('/account/addresses', { method: 'POST', body });
+    closeAddressEditor();
+    await refreshAddresses(true);
+    showToast(id ? 'Address updated' : 'Address saved');
+  } catch (err) {
+    msg.textContent = err.message;
+    msg.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderAddressesList() {
+  const box = $('savedAddressesList');
+  if (!box) return;
+  if (!BK.addresses.length) {
+    box.innerHTML = '<div class="p-4 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border text-center text-xs text-gray-500">No saved delivery addresses yet. Add one for faster checkout!</div>';
+    return;
+  }
+  box.innerHTML = BK.addresses.map((a) => {
+    const area = a.zone_is_custom ? (a.custom_area || '') : (a.zone_name || '');
+    return `<div class="p-3 rounded-2xl border ${a.is_default ? 'border-bhookzy-veg bg-emerald-50/40' : 'border-bhookzy-border bg-white'} space-y-1.5">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-xs font-extrabold text-bhookzy-charcoal">${esc(a.label)}</span>
+          ${a.is_default ? '<span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[9.5px] font-extrabold">DEFAULT</span>' : ''}
+        </div>
+        <div class="flex items-center gap-1.5 text-[11px] font-bold shrink-0">
+          ${!a.is_default ? `<button type="button" data-act="addrdefault" data-id="${a.id}" class="text-bhookzy-veg hover:underline">Set Default</button>` : ''}
+          <button type="button" data-act="addredit" data-id="${a.id}" class="text-gray-600 hover:text-bhookzy-crimson">Edit</button>
+          <button type="button" data-act="addrdel" data-id="${a.id}" class="text-rose-600 hover:underline">Delete</button>
+        </div>
+      </div>
+      <p class="text-xs font-bold text-gray-800">${esc(a.recipient_name)} • +91 ${esc(a.phone)}</p>
+      <p class="text-[11px] text-gray-600 leading-snug">${esc(a.house)}${area ? ', ' + esc(area) : ''}${a.landmark ? ' • ' + esc(a.landmark) : ''}</p>
+      <button type="button" data-act="addruse" data-id="${a.id}" class="mt-1 px-3 py-1 rounded-lg bg-[#FAF8F5] border border-bhookzy-border hover:border-bhookzy-orange text-[11px] font-extrabold text-bhookzy-charcoal">Use for Next Order</button>
+    </div>`;
+  }).join('');
+}
+
+BK.actions.addredit = (el) => {
+  const a = BK.addresses.find((x) => x.id === Number(el.dataset.id));
+  if (a) openAddressEditor(a);
+};
+BK.actions.addrdefault = async (el) => {
+  try {
+    await BK.api(`/account/addresses/${el.dataset.id}/default`, { method: 'PATCH' });
+    await refreshAddresses(true);
+    showToast('Default address updated');
+  } catch (e) { showToast(e.message); }
+};
+BK.actions.addrdel = async (el) => {
+  if (!(await BK.confirm({ title: 'Delete this address?', text: 'This saved delivery address will be removed from your account.', ok: 'Delete' }))) return;
+  try {
+    await BK.api(`/account/addresses/${el.dataset.id}`, { method: 'DELETE' });
+    if (BK.form.selectedAddressId === Number(el.dataset.id)) BK.form.selectedAddressId = null;
+    await refreshAddresses(true);
+    showToast('Address deleted');
+  } catch (e) { showToast(e.message); }
+};
+BK.actions.addruse = (el) => {
+  const a = BK.addresses.find((x) => x.id === Number(el.dataset.id));
+  if (!a) return;
+  BK.applySavedAddress(a);
+  closeCustomerAccountModal();
+  showToast(`Delivering to ${a.label}`);
+};
+
+/* =========================================================================
+ * Profile & Security
+ * ========================================================================= */
+function fillProfileForm() {
+  if (!BK.user) return;
+  $('profNameInput').value = BK.user.full_name || '';
+  $('profEmailInput').value = BK.user.email || '';
+  $('profPhoneInput').value = BK.user.phone || '';
+  $('profMsg').classList.add('hidden');
+  $('passMsg').classList.add('hidden');
+}
+
+function setFormMsg(id, text, ok) {
+  const el = $(id);
+  if (!el) return;
+  el.textContent = text || '';
+  el.classList.toggle('hidden', !text);
+  el.classList.toggle('text-bhookzy-veg', !!ok);
+  el.classList.toggle('text-rose-600', !ok);
+}
+
+async function handleProfileSave(e) {
+  e.preventDefault();
+  setFormMsg('profMsg', '', true);
+  const full_name = $('profNameInput').value.trim();
+  const email = $('profEmailInput').value.trim();
+  const phone = BK.onlyDigits($('profPhoneInput').value).slice(-10);
+  const btn = $('profSaveBtn');
+  btn.disabled = true;
+  try {
+    const r = await BK.api('/account/profile', { method: 'PATCH', body: { full_name, email, phone } });
+    BK.user = r.user;
+    renderAccountLabels();
+    setFormMsg('profMsg', 'Profile updated successfully.', true);
+    showToast('Profile saved');
+  } catch (err) {
+    setFormMsg('profMsg', err.message, false);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function handlePasswordChange(e) {
+  e.preventDefault();
+  setFormMsg('passMsg', '', true);
+  const current_password = $('curPassInput').value;
+  const new_password = $('newPassInput').value;
+  const new_password2 = $('newPass2Input').value;
+  if (new_password !== new_password2) return setFormMsg('passMsg', 'New passwords do not match.', false);
+  const btn = $('passSaveBtn');
+  btn.disabled = true;
+  try {
+    await BK.api('/auth/change-password', { method: 'POST', body: { current_password, new_password } });
+    $('changePassForm').reset();
+    setFormMsg('passMsg', 'Password updated. Other devices have been signed out.', true);
+    showToast('Password updated');
+  } catch (err) {
+    setFormMsg('passMsg', err.message, false);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* =========================================================================
+ * Reviews & Support
+ * ========================================================================= */
 let reviewStars = 5;
 function renderReviews() {
-  const list = BK.menu.reviews || [];
+  const list = BK.menu ? (BK.menu.reviews || []) : [];
   $('modalReviewsList').innerHTML = list.length ? list.map((r) => `<div class="p-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border"><div class="flex items-center justify-between text-[11px]"><strong class="text-bhookzy-charcoal">${esc(r.customer_name)}</strong><span class="text-amber-500 font-extrabold" aria-label="${r.rating} stars">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span></div><p class="text-[11px] text-gray-600 mt-0.5 leading-snug">${esc(r.comment)}</p></div>`).join('') : '<p class="text-[11px] text-gray-500">Be the first to review us!</p>';
 }
-function openReviewsSupportModal() { renderReviews(); openModal('reviewsSupportModal'); }
+function openReviewsSupportModal() {
+  renderReviews();
+  if (BK.user && !$('revNameInput').value) $('revNameInput').value = BK.user.full_name;
+  openModal('reviewsSupportModal');
+}
 function closeReviewsSupportModal() { closeModal('reviewsSupportModal'); }
-function selectReviewStars(n, btn) { reviewStars = n; document.querySelectorAll('.rev-star-btn').forEach((b) => { const on = b === btn; b.classList.toggle('bg-amber-400', on); b.classList.toggle('text-black', on); b.classList.toggle('bg-amber-100', !on); b.classList.toggle('text-amber-900', !on); b.setAttribute('aria-pressed', String(on)); }); }
+function selectReviewStars(n, btn) {
+  reviewStars = n;
+  document.querySelectorAll('.rev-star-btn').forEach((b) => {
+    const on = b === btn;
+    b.classList.toggle('bg-amber-400', on); b.classList.toggle('text-black', on);
+    b.classList.toggle('bg-amber-100', !on); b.classList.toggle('text-amber-900', !on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
 async function submitCustomerReview() {
-  const name = $('revNameInput').value.trim(); const comment = $('revTextInput').value.trim();
+  const name = $('revNameInput').value.trim();
+  const comment = $('revTextInput').value.trim();
   if (name.length < 2 || comment.length < 3) return showToast('Please add your name and a short comment');
-  const btn = event && event.target && event.target.closest ? event.target.closest('button') : null; if (btn) btn.disabled = true;
-  try { const r = await BK.api('/reviews', { method: 'POST', body: { customer_name: name, rating: reviewStars, comment } }); $('revNameInput').value = ''; $('revTextInput').value = ''; showToast(r.message || 'Thank you! Your review will appear after approval.', 3600); }
-  catch (e) { showToast(e.message); } finally { if (btn) btn.disabled = false; }
+  const btn = event && event.target && event.target.closest ? event.target.closest('button') : null;
+  if (btn) btn.disabled = true;
+  try {
+    const r = await BK.api('/reviews', { method: 'POST', body: { customer_name: name, rating: reviewStars, comment } });
+    $('revNameInput').value = ''; $('revTextInput').value = '';
+    showToast(r.message || 'Thank you! Your review will appear after approval.', 3600);
+  } catch (e) { showToast(e.message); } finally { if (btn) btn.disabled = false; }
 }
 function submitCustomerComplaint() {
-  const who = $('compNameInput').value.trim(); const topic = $('compOrderInput').value.trim(); const msg = $('compMsgInput').value.trim();
+  const who = $('compNameInput').value.trim();
+  const topic = $('compOrderInput').value.trim();
+  const msg = $('compMsgInput').value.trim();
   if (!who || msg.length < 3) return showToast('Please add your name & mobile and describe your concern');
   const text = `*Bhookzy Support Request*\nName / Mobile: ${who}\nOrder / Topic: ${topic || '-'}\n\n${msg}`;
   const url = `https://wa.me/${BK.menu.settings.whatsapp.support_number}?text=${encodeURIComponent(text)}`;
-  const w = window.open(url, '_blank', 'noopener'); if (!w) location.href = url; showToast('Opening WhatsApp…');
+  const w = window.open(url, '_blank', 'noopener');
+  if (!w) location.href = url;
+  showToast('Opening WhatsApp…');
 }
 
-/* ---------- bottom navigation ---------- */
+/* =========================================================================
+ * Bottom Navigation
+ * ========================================================================= */
 function setBottomNavTab(tab) {
-  ['home', 'restaurants', 'offers', 'orders', 'account'].forEach((t) => { const b = $(`bnav-${t}`); const on = t === tab; b.className = `flex flex-col items-center justify-center ${on ? 'text-bhookzy-crimson font-extrabold' : 'text-gray-500 font-bold'} text-[10px]`; b.setAttribute('aria-current', on ? 'page' : 'false'); });
-  if (tab === 'home') goHome(); else if (tab === 'restaurants') scrollToRestaurants(); else if (tab === 'offers') openOffersModal(); else openCustomerAccountModal();
+  ['home', 'restaurants', 'offers', 'orders', 'account'].forEach((t) => {
+    const b = $(`bnav-${t}`);
+    const on = t === tab;
+    b.className = `flex flex-col items-center justify-center ${on ? 'text-bhookzy-crimson font-extrabold' : 'text-gray-500 font-bold'} text-[10px]`;
+    b.setAttribute('aria-current', on ? 'page' : 'false');
+  });
+  if (tab === 'home') goHome();
+  else if (tab === 'restaurants') scrollToRestaurants();
+  else if (tab === 'offers') openOffersModal();
+  else if (tab === 'orders') openCustomerAccountModal('orders');
+  else openCustomerAccountModal('profile');
 }
-BK.modalClosers = Object.assign(BK.modalClosers || {}, { customerAccountModal: closeCustomerAccountModal });

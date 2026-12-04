@@ -9,12 +9,12 @@ const nextPhone = () => String(++phoneSeq);
 before(async () => {
   await H.resetDb();
   await H.createAdmin({ email: 'owner@bhookzy.test', password: 'Bhookzy-Test-2026', name: 'Test Owner', role: 'owner' });
-  S = await H.startServer(); pub = H.client(S.base); owner = await H.adminClient(S.base);
+  S = await H.startServer(); pub = await H.customerClient(S.base); owner = await H.adminClient(S.base);
 });
 after(async () => { await S.close(); await H.db.close(); });
 
 async function place(opts = {}) {
-  const { body, product } = await H.orderPayload(S.base, { phone: nextPhone(), ...opts });
+  const { body, product } = await H.orderPayload(pub, { phone: nextPhone(), ...opts });
   const r = await pub.post('/api/orders', body);
   assert.equal(r.status, 201, JSON.stringify(r.data));
   const row = (await H.db.query('SELECT id, total FROM orders WHERE order_code = $1', [r.data.order.order_id])).rows[0];
@@ -342,10 +342,10 @@ test('coupons: create, enforce limits/expiry, edit, delete; settings change What
   assert.equal((await owner.post('/api/admin/coupons', { code: 'DIWALI50', discount_type: 'flat', discount_value: 5 })).status, 409);   // duplicate code
   assert.equal((await owner.post('/api/admin/coupons', { code: 'BAD', discount_type: 'percent', discount_value: 150 })).status, 400);
 
-  const a = await H.orderPayload(S.base, { name: 'Creamy Malai Soya Chaap', coupon: 'DIWALI50', phone: nextPhone() });
+  const a = await H.orderPayload(pub, { name: 'Creamy Malai Soya Chaap', coupon: 'DIWALI50', phone: nextPhone() });
   let q = await pub.post('/api/quote', a.body); assert.equal(q.data.quote.coupon_discount, 50);
   assert.equal((await pub.post('/api/orders', a.body)).status, 201);
-  const b = await H.orderPayload(S.base, { name: 'Creamy Malai Soya Chaap', coupon: 'DIWALI50', phone: nextPhone() });
+  const b = await H.orderPayload(pub, { name: 'Creamy Malai Soya Chaap', coupon: 'DIWALI50', phone: nextPhone() });
   q = await pub.post('/api/quote', b.body); assert.match(q.data.quote.coupon_error, /fully redeemed/);   // usage limit 1
 
   r = await owner.put(`/api/admin/coupons/${cid}`, { ...r.data.coupon, usage_limit: '', expires_on: '2020-01-01' });
@@ -358,7 +358,7 @@ test('coupons: create, enforce limits/expiry, edit, delete; settings change What
   // settings: WhatsApp number and temporary closure
   r = await owner.put('/api/admin/settings/whatsapp', { order_number: '9876543210', support_number: '9110062453' });
   assert.equal(r.status, 200); assert.equal(r.data.settings.whatsapp.order_number, '919876543210');
-  const c = await H.orderPayload(S.base, { name: 'Masala Dosa', phone: nextPhone() });
+  const c = await H.orderPayload(pub, { name: 'Masala Dosa', phone: nextPhone() });
   const o = await pub.post('/api/orders', c.body);
   assert.ok(o.data.whatsapp_url.startsWith('https://wa.me/919876543210?text='));
   await owner.put('/api/admin/settings/whatsapp', { order_number: '919110062453', support_number: '919110062453' });
@@ -373,7 +373,7 @@ test('zones: charge/threshold per area are honoured', async () => {
   const zs = (await owner.get('/api/admin/zones')).data.zones;
   const z = zs[1];
   await owner.put(`/api/admin/zones/${z.id}`, { ...z, delivery_charge: 40, free_delivery_threshold: 500 });
-  const p = await H.orderPayload(S.base, { name: 'Creamy Malai Soya Chaap' });
+  const p = await H.orderPayload(pub, { name: 'Creamy Malai Soya Chaap' });
   const q = await pub.post('/api/quote', { ...p.body, zone_id: z.id });
   assert.equal(q.data.quote.delivery_fee, 40);
   await owner.put(`/api/admin/zones/${z.id}`, { ...z });

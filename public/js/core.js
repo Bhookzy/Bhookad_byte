@@ -1,6 +1,6 @@
 /* Bhookzy storefront — core helpers (API client, storage, modals, toasts). Loaded first. */
 'use strict';
-const BK = (window.BK = { menu: null, S: {}, actions: {}, idx: { p: new Map(), r: new Map(), c: new Map(), v: new Map() } });
+const BK = (window.BK = { menu: null, user: null, addresses: [], S: {}, actions: {}, idx: { p: new Map(), r: new Map(), c: new Map(), v: new Map() } });
 const $ = (id) => document.getElementById(id);
 BK.esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const esc = BK.esc;
@@ -16,6 +16,8 @@ BK.store = {
 };
 const KEYS = { cart: 'bkz_cart_v2', profile: 'bkz_profile_v2', orders: 'bkz_orders_v2', zone: 'bkz_zone_v2', coupon: 'bkz_coupon_v2' };
 BK.KEYS = KEYS;
+BK.cartKey = () => (BK.user ? `bkz_cart_u_${BK.user.id}` : KEYS.cart);
+BK.couponKey = () => (BK.user ? `bkz_coupon_u_${BK.user.id}` : KEYS.coupon);
 
 /* ---------- API ---------- */
 async function api(path, { method = 'GET', body, signal } = {}) {
@@ -30,6 +32,9 @@ async function api(path, { method = 'GET', body, signal } = {}) {
   try { data = await res.json(); } catch (_) { /* empty body */ }
   if (!res.ok) {
     const er = (data && data.error) || {};
+    if (res.status === 401 && !path.startsWith('/auth/') && BK.onUnauthenticated) {
+      BK.onUnauthenticated(er.message);
+    }
     throw Object.assign(new Error(er.message || (res.status === 429 ? 'Too many attempts. Please wait a minute and try again.' : 'Something went wrong. Please try again.')), { status: res.status, code: er.code || 'ERROR', details: er.details });
   }
   return data;
@@ -83,7 +88,15 @@ function closeModal(id) {
   if (i >= 0) { const [m] = modalStack.splice(i, 1); try { m.prev && m.prev.focus && m.prev.focus({ preventScroll: true }); } catch (_) { /* noop */ } }
   if (!modalStack.length && !BK.drawerOpen) document.body.classList.remove('overflow-hidden');
 }
-BK.openModal = openModal; BK.closeModal = closeModal;
+function closeAllModals() {
+  while (modalStack.length) {
+    const m = modalStack.pop();
+    const el = $(m.id);
+    if (el) el.classList.add('hidden');
+  }
+  if (!BK.drawerOpen) document.body.classList.remove('overflow-hidden');
+}
+BK.openModal = openModal; BK.closeModal = closeModal; BK.closeAllModals = closeAllModals;
 document.addEventListener('keydown', (e) => {
   if (!modalStack.length) { if (e.key === 'Escape' && BK.drawerOpen && window.closeMobileCartDrawer) closeMobileCartDrawer(); return; }
   const top = modalStack[modalStack.length - 1];

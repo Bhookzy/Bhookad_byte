@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const H = require('./helpers');
 
 let S; let c;
-before(async () => { await H.resetDb(); S = await H.startServer(); c = H.client(S.base); });
+before(async () => { await H.resetDb(); S = await H.startServer(); c = await H.customerClient(S.base); });
 after(async () => { await S.close(); await H.db.close(); });
 
 test('public menu: 3 restaurants, 270 dishes, no private cost data', async () => {
@@ -27,7 +27,7 @@ test('menu supports ETag revalidation', async () => {
 });
 
 test('quote: coupon + delivery fee are computed on the server', async () => {
-  const { body } = await H.orderPayload(S.base, { name: 'Crispy Veg Classic Burger', qty: 1, coupon: 'ranchi20' });
+  const { body } = await H.orderPayload(c, { name: 'Crispy Veg Classic Burger', qty: 1, coupon: 'ranchi20' });
   let r = await c.post('/api/quote', body);
   assert.equal(r.data.quote.subtotal, 69);
   assert.equal(r.data.quote.delivery_fee, 20);          // below ₹149
@@ -35,20 +35,20 @@ test('quote: coupon + delivery fee are computed on the server', async () => {
   assert.match(r.data.quote.coupon_error, /minimum/i);
   assert.equal(r.data.quote.total, 89);
 
-  const big = await H.orderPayload(S.base, { name: 'Creamy Malai Soya Chaap', qty: 1, coupon: 'RANCHI20' });
+  const big = await H.orderPayload(c, { name: 'Creamy Malai Soya Chaap', qty: 1, coupon: 'RANCHI20' });
   r = await c.post('/api/quote', big.body);
   assert.equal(r.data.quote.subtotal, 229);
   assert.equal(r.data.quote.delivery_fee, 0);
   assert.equal(r.data.quote.coupon_discount, 20);
   assert.equal(r.data.quote.total, 209);
 
-  const pct = await H.orderPayload(S.base, { name: 'Creamy Malai Soya Chaap', qty: 2, coupon: 'BHOOKZY15' });
+  const pct = await H.orderPayload(c, { name: 'Creamy Malai Soya Chaap', qty: 2, coupon: 'BHOOKZY15' });
   r = await c.post('/api/quote', pct.body);
   assert.equal(r.data.quote.coupon_discount, 60);       // 15% of 458 = 68.7, capped at ₹60
 });
 
 test('order: saved with server totals, WhatsApp link to 919110062453, awaiting confirmation', async () => {
-  const { body } = await H.orderPayload(S.base, { name: 'Creamy Malai Soya Chaap', qty: 2, coupon: 'RANCHI20', addons: 1 });
+  const { body } = await H.orderPayload(c, { name: 'Creamy Malai Soya Chaap', qty: 2, coupon: 'RANCHI20', addons: 1 });
   const r = await c.post('/api/orders', { ...body, expected_total: 478 });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   const o = r.data.order;
@@ -74,7 +74,7 @@ test('order: saved with server totals, WhatsApp link to 919110062453, awaiting c
 });
 
 test('UPI order is NOT marked paid and message asks for payment details', async () => {
-  const { body } = await H.orderPayload(S.base, { name: 'Veg Steam Momos', qty: 1, payment: 'upi_whatsapp', phone: '9123456780' });
+  const { body } = await H.orderPayload(c, { name: 'Veg Steam Momos', qty: 1, payment: 'upi_whatsapp', phone: '9123456780' });
   const r = await c.post('/api/orders', body);
   assert.equal(r.status, 201);
   assert.equal(r.data.order.payment.status, 'pending');
@@ -82,7 +82,7 @@ test('UPI order is NOT marked paid and message asks for payment details', async 
 });
 
 test('idempotency: same key returns the same order, never a second one', async () => {
-  const { body } = await H.orderPayload(S.base, { name: 'Paneer Tikka', phone: '9000000001' });
+  const { body } = await H.orderPayload(c, { name: 'Paneer Tikka', phone: '9000000001' });
   const a = await c.post('/api/orders', body);
   const b = await c.post('/api/orders', body);
   assert.equal(a.status, 201); assert.equal(b.status, 200);
@@ -93,7 +93,7 @@ test('idempotency: same key returns the same order, never a second one', async (
 });
 
 test('idempotency: concurrent identical submissions create one order', async () => {
-  const { body } = await H.orderPayload(S.base, { name: 'Masala Dosa', phone: '9000000002' });
+  const { body } = await H.orderPayload(c, { name: 'Masala Dosa', phone: '9000000002' });
   const rs = await Promise.all(Array.from({ length: 5 }, () => c.post('/api/orders', body)));
   assert.ok(rs.every((r) => r.status === 200 || r.status === 201));
   assert.equal(new Set(rs.map((r) => r.data.order.order_id)).size, 1);
@@ -102,7 +102,7 @@ test('idempotency: concurrent identical submissions create one order', async () 
 });
 
 test('accidental duplicate (new key, same basket, same phone within minutes) is flagged, not duplicated', async () => {
-  const { body } = await H.orderPayload(S.base, { name: 'Veg Burger', phone: '9000000003' }).catch(() => H.orderPayload(S.base, { name: 'Crispy Veg Classic Burger', phone: '9000000003' }));
+  const { body } = await H.orderPayload(c, { name: 'Veg Burger', phone: '9000000003' }).catch(() => H.orderPayload(c, { name: 'Crispy Veg Classic Burger', phone: '9000000003' }));
   const a = await c.post('/api/orders', body);
   const b = await c.post('/api/orders', { ...body, idempotency_key: H.key() });
   assert.equal(a.status, 201);
@@ -111,7 +111,7 @@ test('accidental duplicate (new key, same basket, same phone within minutes) is 
 });
 
 test('tampering: wrong expected total is rejected with the fresh quote', async () => {
-  const { body } = await H.orderPayload(S.base, { name: 'Creamy Malai Soya Chaap', phone: '9000000004' });
+  const { body } = await H.orderPayload(c, { name: 'Creamy Malai Soya Chaap', phone: '9000000004' });
   const r = await c.post('/api/orders', { ...body, expected_total: 1 });
   assert.equal(r.status, 409);
   assert.equal(r.data.error.code, 'PRICE_CHANGED');
@@ -119,7 +119,7 @@ test('tampering: wrong expected total is rejected with the fresh quote', async (
 });
 
 test('tampering: client-supplied prices / cost fields are ignored', async () => {
-  const { body, product } = await H.orderPayload(S.base, { name: 'Creamy Malai Soya Chaap', phone: '9000000005' });
+  const { body, product } = await H.orderPayload(c, { name: 'Creamy Malai Soya Chaap', phone: '9000000005' });
   body.items[0].unit_price = 1; body.items[0].price = 1; body.total = 1; body.subtotal = 1; body.delivery_fee = 0;
   const r = await c.post('/api/orders', body);
   assert.equal(r.status, 201);
@@ -127,7 +127,7 @@ test('tampering: client-supplied prices / cost fields are ignored', async () => 
 });
 
 test('tampering: product from another restaurant / unknown variant / add-on of another dish', async () => {
-  const a = await H.orderPayload(S.base, { name: 'Creamy Malai Soya Chaap' });
+  const a = await H.orderPayload(c, { name: 'Creamy Malai Soya Chaap' });
   const other = a.menu.restaurants.find((r) => r.id !== a.product.restaurant_id);
   let r = await c.post('/api/orders', { ...a.body, restaurant_id: other.id });
   assert.equal(r.status, 400); assert.equal(r.data.error.code, 'ITEM_INVALID');
@@ -139,7 +139,7 @@ test('tampering: product from another restaurant / unknown variant / add-on of a
 });
 
 test('validation: empty cart, bad phone, missing address, bad qty, bad payment', async () => {
-  const { body } = await H.orderPayload(S.base);
+  const { body } = await H.orderPayload(c);
   let r = await c.post('/api/orders', { ...body, items: [] });
   assert.equal(r.status, 400);
   r = await c.post('/api/orders', { ...body, idempotency_key: H.key(), customer: { name: 'Rahul', phone: '12345' } });
@@ -159,14 +159,14 @@ test('validation: empty cart, bad phone, missing address, bad qty, bad payment',
 });
 
 test('invalid coupon blocks the order with a clear message', async () => {
-  const { body } = await H.orderPayload(S.base, { name: 'Creamy Malai Soya Chaap', coupon: 'NOPE123', phone: '9000000006' });
+  const { body } = await H.orderPayload(c, { name: 'Creamy Malai Soya Chaap', coupon: 'NOPE123', phone: '9000000006' });
   const r = await c.post('/api/orders', body);
   assert.equal(r.status, 400); assert.equal(r.data.error.code, 'COUPON_INVALID');
 });
 
 test('out-of-stock / disabled dishes cannot be ordered', async () => {
-  const { body, product } = await H.orderPayload(S.base, { name: 'Pasta', phone: '9000000007' }).catch(() => ({}));
-  const a = await H.orderPayload(S.base, { name: 'Crispy Veg Classic Burger', phone: '9000000007' });
+  const { body, product } = await H.orderPayload(c, { name: 'Pasta', phone: '9000000007' }).catch(() => ({}));
+  const a = await H.orderPayload(c, { name: 'Crispy Veg Classic Burger', phone: '9000000007' });
   await H.db.query('UPDATE product_availability SET in_stock = FALSE WHERE product_id = $1', [a.product.id]);
   let r = await c.post('/api/orders', a.body);
   assert.equal(r.status, 409); assert.equal(r.data.error.code, 'ITEM_UNAVAILABLE');
@@ -178,7 +178,7 @@ test('out-of-stock / disabled dishes cannot be ordered', async () => {
 });
 
 test('closed restaurant / temporary closure / ordering disabled block orders', async () => {
-  const a = await H.orderPayload(S.base, { name: 'Crispy Veg Classic Burger', phone: '9000000008' });
+  const a = await H.orderPayload(c, { name: 'Crispy Veg Classic Burger', phone: '9000000008' });
   await H.db.query('UPDATE restaurants SET online_ordering_enabled = FALSE WHERE id = $1', [a.product.restaurant_id]);
   let r = await c.post('/api/orders', a.body);
   assert.equal(r.status, 409); assert.equal(r.data.error.code, 'ORDERING_DISABLED');
@@ -198,7 +198,7 @@ test('closed restaurant / temporary closure / ordering disabled block orders', a
 });
 
 test('tracking: needs the device token or the phone used; mismatch looks like "not found"', async () => {
-  const { body } = await H.orderPayload(S.base, { name: 'Creamy Malai Soya Chaap', phone: '9000000009' });
+  const { body } = await H.orderPayload(c, { name: 'Creamy Malai Soya Chaap', phone: '9000000009' });
   const o = (await c.post('/api/orders', body)).data;
   let r = await c.post('/api/orders/track', { order_id: o.order.order_id, phone: '9000000009' });
   assert.equal(r.status, 200); assert.equal(r.data.order.status_label, 'Awaiting Owner Confirmation');

@@ -26,7 +26,10 @@ const PUBLIC_CSP = {
 const ADMIN_CSP = { ...PUBLIC_CSP, 'script-src': ["'self'"] };       // admin dashboard: no inline scripts at all
 
 function baseUrl(req) {
-  return config.publicUrl || `${req.protocol}://${req.get('host')}`;
+  if (config.publicUrl) return config.publicUrl;
+  const fwdHost = config.trustProxy ? req.get('x-forwarded-host') : '';
+  const host = fwdHost ? fwdHost.split(',')[0].trim() : req.get('host');
+  return `${req.protocol}://${host}`;
 }
 
 function createApp() {
@@ -46,7 +49,8 @@ function createApp() {
       referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     })(req, res, next);
   });
-  app.use(express.json({ limit: '100kb' }));
+  const jsonParser = express.json({ limit: '100kb' });
+  app.use((req, res, next) => (req._body ? next() : jsonParser(req, res, next)));
   app.use(cookieParser());
 
   if (config.logLevel === 'debug' || config.logLevel === 'info') {
@@ -60,8 +64,12 @@ function createApp() {
   }
 
   // ---- API
+  const { attachCustomer } = require('./middleware/customerAuth');
   const publicRoutes = require('./routes/public');
   app.use('/api/admin', require('./admin'));
+  app.use('/api', attachCustomer);
+  app.use('/api/auth', require('./routes/customerAuth'));
+  app.use('/api/account', require('./routes/account'));
   app.use('/api', publicRoutes);
   app.use('/api', notFoundApi);
   app.use('/media', require('./routes/media'));
@@ -101,7 +109,7 @@ function createApp() {
       if (!tpl || mtime !== tplMtime) { tpl = fs.readFileSync(file, 'utf8'); tplMtime = mtime; pageCache.clear(); }
       const base = baseUrl(req);
       const hit = pageCache.get(base);
-      if (hit && Date.now() - hit.at < 60_000) return res.set('Cache-Control', 'no-cache').type('html').send(hit.html);
+      if (hit && Date.now() - hit.at < 60_000) return res.set('Cache-Control', 'private, no-cache').type('html').send(hit.html);
       const s = await getSettings();
       const jsonLd = {
         '@context': 'https://schema.org', '@type': 'Restaurant', name: s.business.name, url: base, telephone: `+91${s.business.phone}`,
@@ -117,7 +125,7 @@ function createApp() {
         .replace(/\{\{OG_IMAGE\}\}/g, esc(/^https:\/\//.test(s.branding.hero_image || '') ? s.branding.hero_image : base + (s.branding.logo_url || '/logo.jpg')))
         .replace('{{JSON_LD}}', JSON.stringify(jsonLd).replace(/</g, '\\u003c'));
       pageCache.set(base, { at: Date.now(), html });
-      res.set('Cache-Control', 'no-cache').type('html').send(html);
+      res.set('Cache-Control', 'private, no-cache').type('html').send(html);
     } catch (e) { next(e); }
   });
   app.use(express.static(PUBLIC_DIR, { index: false, dotfiles: 'ignore' }));
