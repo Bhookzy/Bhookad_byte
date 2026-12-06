@@ -66,11 +66,20 @@ function renderBrand() {
   if (s.branding.hero_image) $('heroImg').src = BK.img(s.branding.hero_image, 450);
   const pb = $('promoBanner'); pb.textContent = s.branding.banner_text || ''; pb.classList.toggle('hidden', !(s.branding.banner_enabled && s.branding.banner_text));
   const anyOpen = BK.menu.restaurants.some((r) => r.orderable) && !s.service.temporarily_closed && s.service.accepting_orders;
-  $('heroLive').textContent = anyOpen ? `LIVE ${fmt12(s.hours.open)} – ${fmt12(s.hours.close)}` : `OPENS ${fmt12(s.hours.open)}`;
+  const enforceHours = !!s.service.enforce_hours;
+  $('heroLive').textContent = enforceHours
+    ? (anyOpen ? `LIVE ${fmt12(s.hours.open)} – ${fmt12(s.hours.close)}` : `OPENS ${fmt12(s.hours.open)}`)
+    : (anyOpen ? 'OPEN NOW • TAKING ORDERS' : 'CURRENTLY CLOSED');
+  const dot = $('heroLiveDot');
+  if (dot) dot.className = anyOpen ? 'w-1.5 h-1.5 rounded-full bg-emerald-400 live-pulse' : 'w-1.5 h-1.5 rounded-full bg-rose-400';
   const banner = $('storeBanner'); let msg = '';
   if (s.service.temporarily_closed) msg = s.service.closed_message || 'We are temporarily closed.';
   else if (!s.service.accepting_orders) msg = 'We are not accepting new orders right now.';
-  else if (!anyOpen && BK.menu.restaurants.length) msg = `Kitchens are closed right now. You can browse and build your bag — orders open at ${fmt12(s.hours.open)}.`;
+  else if (!anyOpen && BK.menu.restaurants.length) {
+    msg = enforceHours
+      ? `Kitchens are closed right now. You can browse and build your bag — orders open at ${fmt12(s.hours.open)}.`
+      : 'Kitchens are closed right now. You can browse the menu and check back soon!';
+  }
   banner.textContent = msg; banner.classList.toggle('hidden', !msg);
   $('footerText').innerHTML = `<strong class="text-bhookzy-charcoal">${esc(s.business.name)}.com</strong> • ${esc(s.footer.text || '')}`;
   const em = $('footerEmail'); em.textContent = s.business.email; em.href = 'mailto:' + s.business.email;

@@ -5,7 +5,7 @@ const db = require('../db');
 const { asyncH, parse, cleanText, notFound } = require('../lib/util');
 const O = require('../lib/orders');
 const { assertRestaurantAccess, audit } = require('../middleware/auth');
-const { getSettings } = require('../lib/settings');
+const { getSettings, storeStatus } = require('../lib/settings');
 const { invoiceHtml } = require('../lib/invoice');
 
 const router = express.Router();
@@ -35,7 +35,8 @@ router.get('/poll', asyncH(async (req, res) => {
        FROM orders o WHERE TRUE ${sc}`, params)).rows[0];
   const latest = agg.new_count ? (await db.query(
     `SELECT o.id, o.order_code, o.customer_name, o.total, o.restaurant_name FROM orders o WHERE o.id > $1 ${sc} ORDER BY o.id DESC LIMIT 5`, params)).rows : [];
-  res.json({ ...agg, latest });
+  const settings = await getSettings();
+  res.json({ ...agg, latest, store: storeStatus(settings) });
 }));
 
 router.get('/:id', asyncH(async (req, res) => {

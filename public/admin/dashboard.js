@@ -53,6 +53,28 @@ A.DEFS = `<details class="bg-white rounded-2xl border border-bhookzy-border p-4 
   <div><dt class="font-extrabold text-bhookzy-charcoal">Cancelled value</dt><dd>Value of cancelled orders — shown separately and excluded from sales.</dd></div>
   <div><dt class="font-extrabold text-bhookzy-charcoal">Average order value</dt><dd>Value of active (non-cancelled) orders ÷ number of active orders.</dd></div></dl></details>`;
 
+A.renderDashStoreCard = () => {
+  const el = $('#dashStoreCard'); if (!el) return;
+  const st = A.state.store;
+  if (!A.isOwner() || !st) { el.innerHTML = ''; el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  el.innerHTML = st.open
+    ? `<div class="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-3 h-3 rounded-full bg-emerald-500 shrink-0"></span>
+          <div class="min-w-0"><div class="font-display text-sm font-extrabold text-emerald-950">Store System is ON</div><div class="text-xs text-emerald-800">Website is open and accepting customer orders right now.</div></div>
+        </div>
+        <button type="button" data-act="toggle-store" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-sm shrink-0">Close Store</button>
+      </div>`
+    : `<div class="rounded-2xl border border-rose-200 bg-rose-50/90 p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-3 h-3 rounded-full bg-rose-500 shrink-0"></span>
+          <div class="min-w-0"><div class="font-display text-sm font-extrabold text-rose-950">Store System is CLOSED</div><div class="text-xs text-rose-800 truncate">${esc(st.closed_message || 'Customers cannot place orders right now.')}</div></div>
+        </div>
+        <button type="button" data-act="toggle-store" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm shrink-0">Turn ON Store</button>
+      </div>`;
+};
+
 A.pages.dashboard = {
   async render(root) {
     const f = A.state.f; const q = qs(f, { granularity: f.gran });
@@ -80,10 +102,11 @@ A.pages.dashboard = {
     const empty = s.orders_total === 0 ? `<div class="mb-4 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">No orders in this period yet — figures will appear as soon as customers order.</div>` : '';
     const live = A.card('🛎️ Orders needing attention', queue.rows.length ? `<div class="divide-y divide-bhookzy-border/70">${queue.rows.map((o) => `<a href="#/orders?open=${o.id}" class="flex items-center justify-between gap-2 py-2 hover:bg-[#FAF8F5] -mx-2 px-2 rounded-lg"><span class="min-w-0"><span class="font-extrabold text-sm">${esc(o.order_code)}</span> <span class="text-xs text-gray-500">${esc(o.customer_name)} • ${esc(o.restaurant_name)}</span><span class="block text-[11px] text-gray-500 truncate">${esc(o.items_summary || '')}</span></span><span class="text-right shrink-0">${A.statusBadge(o.status)}<span class="block text-xs font-extrabold mt-0.5">${inr(o.total)}</span></span></a>`).join('')}</div>` : A.empty('✅', 'Nothing waiting — you are all caught up.'), `<a href="#/orders" class="text-xs font-extrabold text-bhookzy-crimson">All orders ➔</a>`);
     const rest = d.by_restaurant.length > 1 ? A.card('By restaurant', `<div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead><tr class="text-gray-500"><th class="py-1">Restaurant</th><th class="text-right">Orders</th><th class="text-right">Delivered</th><th class="text-right">Delivered sales</th><th class="text-right" title="Estimated, not profit">Est. margin</th></tr></thead><tbody>${d.by_restaurant.map((r) => `<tr class="border-t border-bhookzy-border/60"><td class="py-1.5 font-bold">${esc(r.name)}</td><td class="text-right">${num0(r.orders)}</td><td class="text-right">${num0(r.delivered_orders)}</td><td class="text-right font-bold">${inr0(r.delivered_sales)}</td><td class="text-right">${inr0(r.est_margin)}</td></tr>`).join('')}</tbody></table></div>`) : '';
-    root.innerHTML = hdr.replace('mb-3', 'mb-2') + (await Promise.resolve(bar0)) + empty + ord + money + tot
+    root.innerHTML = '<div id="dashStoreCard" class="hidden mb-3"></div>' + hdr.replace('mb-3', 'mb-2') + (await Promise.resolve(bar0)) + empty + ord + money + tot
       + `<div class="grid lg:grid-cols-2 gap-3 mb-3">${chartBox('chSales', 'Order value vs delivered sales') }${chartBox('chOrders', 'Orders received')}</div>`
       + `<div class="grid lg:grid-cols-2 gap-3 mb-3">${chartBox('chPay', 'Orders by payment method', 'h-40')}${chartBox('chTop', 'Top dishes (units sold)', 'h-64')}</div>`
       + `<div class="grid lg:grid-cols-2 gap-3 mb-3">${live}${rest || A.card('Payment methods', payTable(d.payment_mix))}</div>` + A.DEFS;
+    A.renderDashStoreCard();
     if (typeof Chart === 'undefined') return;
     destroyCharts();
     const labels = d.series.map((x) => bucketLabel(x.bucket, d.granularity));

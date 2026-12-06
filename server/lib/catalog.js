@@ -43,7 +43,11 @@ async function loadRestaurants({ includeInactive = false, ids = null } = {}) {
   });
 }
 
-function publicRestaurant(r) {
+function publicRestaurant(r, svc) {
+  const manualMode = svc && !svc.enforce_hours;
+  const statusText = manualMode
+    ? (r.orderable.ok ? 'Open now' : (r.orderable.code === 'ORDERING_DISABLED' ? 'Ordering paused' : r.orderable.code === 'DELIVERY_UNAVAILABLE' ? 'Delivery unavailable' : 'Closed'))
+    : r.status.text;
   return {
     id: r.id, slug: r.slug, name: r.name, description: r.description, cuisine_text: r.cuisine_text,
     logo_url: r.logo_url, cover_url: r.cover_url, address: r.address, phone: r.phone,
@@ -52,7 +56,9 @@ function publicRestaurant(r) {
     prep_time_min: r.prep_time_min, est_delivery_min: r.est_delivery_min, est_delivery_max: r.est_delivery_max,
     online_ordering_enabled: r.online_ordering_enabled, is_featured: r.is_featured, sort_order: r.sort_order,
     rating: r.rating, rating_count_text: r.rating_count_text, item_count: r.item_count,
-    open_now: r.status.open, status_text: r.status.text, hours_text: r.hours_text,
+    open_now: manualMode ? r.orderable.ok : r.status.open,
+    status_text: statusText,
+    hours_text: manualMode ? '' : r.hours_text,
     orderable: r.orderable.ok, blocked_reason: r.orderable.ok ? null : r.orderable.message,
   };
 }
@@ -105,7 +111,7 @@ async function loadPublicMenu() {
 
   return {
     version: settings.menu_version,
-    restaurants: restaurants.map(publicRestaurant),
+    restaurants: restaurants.map((r) => publicRestaurant(r, settings.service)),
     categories: cats,
     products,
     zones,

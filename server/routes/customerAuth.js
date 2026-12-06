@@ -7,7 +7,7 @@ const { asyncH, parse, HttpError, conflict, sha256 } = require('../lib/util');
 const { text, phone, normalisePhone } = require('../lib/schemas');
 const { hashPassword, verifyPassword, dummyVerify, passwordProblem } = require('../lib/security');
 const { getSettings } = require('../lib/settings');
-const { originCheck } = require('../middleware/auth');
+const { originCheck, attachAdmin } = require('../middleware/auth');
 const {
   createCustomerSession, destroyCustomerSession, requireCustomer,
 } = require('../middleware/customerAuth');
@@ -45,16 +45,20 @@ const loginSchema = z.object({
   password: z.string().min(1, 'Password is required').max(200),
 });
 
-router.get('/branding', asyncH(async (req, res) => {
+router.get('/branding', attachAdmin, asyncH(async (req, res) => {
   const s = await getSettings();
   res.json({
     business: { name: s.business.name, tagline: s.business.tagline, service_area_text: s.business.service_area_text },
     branding: { logo_url: s.branding.logo_url, hero_title: s.branding.hero_title },
+    ...(req.admin ? { admin: { role: req.admin.role, full_name: req.admin.full_name } } : {}),
   });
 }));
 
-router.get('/me', requireCustomer, asyncH(async (req, res) => {
-  res.json({ user: customerMeView(req.customer) });
+router.get('/me', requireCustomer, attachAdmin, asyncH(async (req, res) => {
+  res.json({
+    user: customerMeView(req.customer),
+    ...(req.admin ? { admin: { role: req.admin.role, full_name: req.admin.full_name } } : {}),
+  });
 }));
 
 router.post('/signup', signupLimit, asyncH(async (req, res) => {

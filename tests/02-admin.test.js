@@ -367,6 +367,19 @@ test('coupons: create, enforce limits/expiry, edit, delete; settings change What
   assert.equal((await owner.put('/api/admin/settings/payment', { cod_enabled: true, upi_whatsapp_enabled: true, upi_id: 'bhookzy@upi' })).status, 200);
   assert.ok(!JSON.stringify((await pub.get('/api/menu')).data).includes('bhookzy@upi'));
   assert.equal((await owner.put('/api/admin/settings/branding', { logo_url: 'javascript:alert(1)', hero_title: 'Hi there', hero_bullets: [], hero_image: '', banner_enabled: false, banner_text: '' })).status, 400);
+
+  // store on/close toggle
+  r = await owner.patch('/api/admin/store-status', { open: false, closed_message: 'Closed for maintenance' });
+  assert.equal(r.status, 200); assert.equal(r.data.store.open, false);
+  let menu = (await pub.get('/api/menu')).data;
+  assert.equal(menu.settings.service.temporarily_closed, true);
+  assert.equal(menu.restaurants.every((x) => !x.open_now && !x.orderable), true);
+  assert.equal((await pub.post('/api/orders', (await H.orderPayload(pub, { name: 'Masala Dosa', phone: nextPhone() })).body)).status, 409);
+  r = await owner.patch('/api/admin/store-status', { open: true });
+  assert.equal(r.status, 200); assert.equal(r.data.store.open, true);
+  menu = (await pub.get('/api/menu')).data;
+  assert.equal(menu.settings.service.temporarily_closed, false);
+  assert.equal(menu.restaurants.every((x) => x.open_now && x.orderable), true);
 });
 
 test('zones: charge/threshold per area are honoured', async () => {
@@ -430,6 +443,7 @@ test('restaurant manager is confined to their restaurant and cannot reach owner-
   }
   assert.equal((await mgr.post('/api/admin/restaurants', { name: 'Hack' })).status, 403);
   assert.equal((await mgr.put(`/api/admin/restaurants/${mp.id}`, { name: 'Hack' })).status, 403);
+  assert.equal((await mgr.patch('/api/admin/store-status', { open: false })).status, 403);
   const exp = await mgr.get('/api/admin/reports/export?type=orders&format=csv&range=today');
   assert.equal(exp.status, 200); assert.ok(!exp.data.includes('Chaap Di Hatti'), 'export is scoped too');
 

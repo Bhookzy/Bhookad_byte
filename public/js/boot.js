@@ -8,6 +8,7 @@ BK.enterApp = async function enterApp() {
   $('mobileBottomNav').classList.remove('hidden');
 
   BK.syncOnline();
+  BK.syncAdminEntry && BK.syncAdminEntry();
   BK.loadCart();
   BK.applyUserDefaultsToForm();
   BK.fillFormInputs();
@@ -51,9 +52,11 @@ BK.boot = async function boot() {
   try {
     const r = await BK.api('/auth/me');
     BK.user = r.user;
+    BK.admin = r.admin || null;
     await BK.enterApp();
   } catch (e) {
     BK.user = null;
+    BK.admin = null;
     BK.showAuthGate();
   }
 };

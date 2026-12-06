@@ -116,7 +116,7 @@ A.actions['nav-open'] = () => { $('#sidebar').classList.remove('-translate-x-ful
 A.actions['nav-close'] = () => { $('#sidebar').classList.add('-translate-x-full'); $('#navBackdrop').classList.add('hidden'); };
 
 /* ---------------- auth views ---------------- */
-A.onSignedOut = (msg) => { A.user = null; A.stopPolling(); A.cleanup && A.cleanup(); A.cleanup = null; $('#appView').classList.add('hidden'); $('#loginView').classList.remove('hidden'); const er = $('#loginError'); if (msg) { er.textContent = msg; er.classList.remove('hidden'); } else er.classList.add('hidden'); document.title = 'Sign in · Bhookzy Admin'; };
+A.onSignedOut = (msg) => { A.user = null; A.state.store = null; const sb = $('#storeToggleBtn'); if (sb) sb.classList.add('hidden'); A.stopPolling(); A.cleanup && A.cleanup(); A.cleanup = null; $('#appView').classList.add('hidden'); $('#loginView').classList.remove('hidden'); const er = $('#loginError'); if (msg) { er.textContent = msg; er.classList.remove('hidden'); } else er.classList.add('hidden'); document.title = 'Sign in · Bhookzy Admin'; };
 A.submits.login = async (f) => {
   const er = $('#loginError'); er.classList.add('hidden'); const btn = $('button[type=submit]', f); btn.disabled = true;
   try { const r = await A.api('/auth/login', { method: 'POST', body: A.formData(f) }); f.reset(); A.start(r.user); }
@@ -157,8 +157,65 @@ A.start = (user) => {
   $('#loginError').classList.add('hidden'); A.renderNav(); A.setSound(A.store.get('bkz_admin_sound', false)); A.startPolling(); A.route();
 };
 
-/* ---------------- live order polling + optional sound ---------------- */
+/* ---------------- store on/close system + live order polling + optional sound ---------------- */
 let pollTimer = null; let lastMax = null; let audioCtx = null;
+A.state.store = null;
+A.renderStoreBtn = () => {
+  const b = $('#storeToggleBtn'); if (!b) return;
+  const st = A.state.store;
+  if (!A.isOwner() || !st) { b.classList.add('hidden'); return; }
+  b.classList.remove('hidden');
+  b.setAttribute('aria-pressed', String(!!st.open));
+  if (st.open) {
+    b.className = 'px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-all flex items-center gap-1.5 shrink-0 bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100';
+    b.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>Store ON</span>';
+    b.title = 'Store is ON (accepting orders). Click to close.';
+  } else {
+    b.className = 'px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-all flex items-center gap-1.5 shrink-0 bg-rose-50 border-rose-300 text-rose-800 hover:bg-rose-100';
+    b.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>Store CLOSED</span>';
+    b.title = 'Store is CLOSED. Click to turn ON.';
+  }
+};
+A.setStoreState = (store) => {
+  if (!store) return;
+  A.state.store = store;
+  A.renderStoreBtn();
+  if (A.renderDashStoreCard) A.renderDashStoreCard();
+};
+A.setStoreOpen = async (open, closedMessage) => {
+  const b = $('#storeToggleBtn'); if (b) b.disabled = true;
+  try {
+    const r = await A.api('/store-status', {
+      method: 'PATCH',
+      body: { open, ...(closedMessage !== undefined ? { closed_message: closedMessage } : {}) },
+    });
+    A.setStoreState(r.store);
+    if (A.onStoreChange) A.onStoreChange(r);
+    A.toast(open ? 'Store is now ON — customers can place orders' : 'Store is now CLOSED');
+    return true;
+  } catch (e) { A.fail(e); return false; } finally { if (b) b.disabled = false; }
+};
+let closeStoreModal = null;
+A.actions['toggle-store'] = async () => {
+  if (!A.isOwner()) return;
+  const st = A.state.store;
+  if (!st || !st.open) { await A.setStoreOpen(true); return; }
+  closeStoreModal = A.modal({
+    title: 'Close store ordering?',
+    body: `<form data-submit="confirm-close-store" class="space-y-3">
+      <p class="text-sm text-gray-600 leading-relaxed">Customers can still browse the menu, but cannot place new orders until you turn the store back ON.</p>
+      ${A.field('Message shown to customers', 'closed_message', st.closed_message || '', { max: 200, placeholder: 'We are temporarily closed. Please check back soon!' })}
+      <div class="flex gap-2 pt-1">${A.btn('Cancel', { act: 'close-modal', kind: 'ghost', cls: 'flex-1' })}${A.btn('Close Store Now', { type: 'submit', kind: 'danger', cls: 'flex-1' })}</div>
+    </form>`,
+  });
+};
+A.submits['confirm-close-store'] = async (f) => {
+  const d = A.formData(f);
+  const btn = $('button[type=submit]', f); btn.disabled = true;
+  const ok = await A.setStoreOpen(false, d.closed_message);
+  btn.disabled = false;
+  if (ok && closeStoreModal) { closeStoreModal.close(); closeStoreModal = null; }
+};
 A.setSound = (on) => { A.state.sound = on; A.store.set('bkz_admin_sound', on); const b = $('#soundBtn'); b.textContent = on ? '🔔 Sound on' : '🔕 Sound off'; b.setAttribute('aria-pressed', String(on)); };
 A.actions['toggle-sound'] = () => { const on = !A.state.sound; A.setSound(on); if (on) { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); A.beep(); } catch (_) { /* unsupported */ } } };
 A.beep = () => { if (!A.state.sound) return; try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); [880, 1175].forEach((f, i) => { const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.frequency.value = f; o.connect(g); g.connect(audioCtx.destination); const t = audioCtx.currentTime + i * 0.2; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18); o.start(t); o.stop(t + 0.2); }); } catch (_) { /* needs a user gesture first */ } };
@@ -166,6 +223,7 @@ async function pollOnce() {
   if (!A.user || document.hidden) return;
   try {
     const r = await A.api(`/orders/poll?since_id=${lastMax == null ? 0 : lastMax}`);
+    if (r.store) A.setStoreState(r.store);
     const first = lastMax == null; lastMax = r.max_id;
     const chip = $('#newOrdersChip'); chip.classList.toggle('hidden', !r.pending_count); chip.textContent = `${r.pending_count} new order${r.pending_count === 1 ? '' : 's'}`;
     const bd = $('[data-badge="orders"]'); if (bd) { bd.classList.toggle('hidden', !r.pending_count); bd.textContent = r.pending_count; }

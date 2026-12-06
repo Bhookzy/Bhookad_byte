@@ -32,6 +32,8 @@ async function loadAuthBranding() {
       $('authBrandTagline').textContent = b.business.tagline || '';
     }
     if (b.branding && b.branding.logo_url) $('authBrandLogo').src = b.branding.logo_url;
+    BK.admin = b.admin || null;
+    BK.syncAdminEntry && BK.syncAdminEntry();
   } catch (_) { /* keep defaults */ }
 }
 
@@ -621,3 +623,35 @@ function setBottomNavTab(tab) {
   else if (tab === 'orders') openCustomerAccountModal('orders');
   else openCustomerAccountModal('profile');
 }
+
+/* =========================================================================
+ * Admin Entry (visible only when signed into an admin session, plus discreet trigger)
+ * ========================================================================= */
+function syncAdminEntry() {
+  const isAdm = !!BK.admin;
+  const hdr = $('headerAdminLink');
+  if (hdr) { hdr.classList.toggle('hidden', !isAdm); hdr.classList.toggle('inline-flex', isAdm); }
+  const acc = $('accAdminLink');
+  if (acc) acc.classList.toggle('hidden', !isAdm);
+  const auth = $('authAdminLink');
+  if (auth) auth.classList.toggle('hidden', !isAdm);
+}
+BK.syncAdminEntry = syncAdminEntry;
+
+(() => {
+  let taps = 0; let timer = null;
+  const openAdmin = () => { location.href = '/admin'; };
+  ['brandLogo', 'authBrandLogo'].forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('click', (e) => {
+      taps += 1;
+      clearTimeout(timer);
+      if (taps >= 5) { taps = 0; e.preventDefault(); e.stopPropagation(); openAdmin(); return; }
+      timer = setTimeout(() => { taps = 0; }, 2200);
+    });
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') { e.preventDefault(); openAdmin(); }
+  });
+})();

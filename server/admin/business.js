@@ -6,7 +6,7 @@ const config = require('../config');
 const { asyncH, parse, notFound, conflict, forbidden, badRequest, cleanText } = require('../lib/util');
 const { z, text, optText, money, optMoney, id, bool, imageUrl, timeStr, dateOnly, waNumber } = require('../lib/schemas');
 const { requireOwner, audit } = require('../middleware/auth');
-const { getSettings, saveGroup, DEFAULTS, bumpMenuVersion } = require('../lib/settings');
+const { getSettings, storeStatus, saveGroup, DEFAULTS, bumpMenuVersion } = require('../lib/settings');
 const { createAdmin } = require('../lib/admins');
 const { hashPassword, passwordProblem } = require('../lib/security');
 
@@ -135,7 +135,28 @@ router.put('/settings/:group', asyncH(async (req, res) => {
   await saveGroup(group, value, req.admin.id);
   await afterChange(req);
   await audit(req, 'settings_update', 'settings', group);
-  res.json({ ok: true, settings: { [group]: (await getSettings({ fresh: true }))[group] } });
+  const fresh = await getSettings({ fresh: true });
+  res.json({ ok: true, settings: { [group]: fresh[group] }, store: storeStatus(fresh) });
+}));
+
+router.patch('/store-status', asyncH(async (req, res) => {
+  const b = parse(z.object({
+    open: z.boolean(),
+    closed_message: optText(200).optional(),
+  }), req.body);
+  const cur = (await getSettings({ fresh: true })).service;
+  const next = {
+    ...cur,
+    accepting_orders: b.open ? true : cur.accepting_orders,
+    temporarily_closed: !b.open,
+    ...(b.open ? { enforce_hours: false } : {}),
+    ...(b.closed_message ? { closed_message: b.closed_message } : {}),
+  };
+  await saveGroup('service', next, req.admin.id);
+  await afterChange(req);
+  await audit(req, 'store_status', 'settings', 'service', { open: b.open });
+  const fresh = await getSettings({ fresh: true });
+  res.json({ ok: true, store: storeStatus(fresh), service: fresh.service });
 }));
 
 // ---------------------------------------------------------------------------------------------------------

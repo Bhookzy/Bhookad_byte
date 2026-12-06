@@ -24,6 +24,10 @@ test('protected routes reject anonymous requests with 401; branding is safe', as
   assert.equal(brand.status, 200);
   assert.ok(brand.data.business.name);
   assert.ok(!('products' in brand.data) && !('restaurants' in brand.data));
+  assert.ok(!('admin' in brand.data), 'anonymous visitor must not see admin metadata');
+  const ownerBrand = await owner.get('/api/auth/branding');
+  assert.equal(ownerBrand.status, 200);
+  assert.equal(ownerBrand.data.admin.role, 'owner');
 
   for (const path of ['/api/auth/me', '/api/menu', '/api/menu/version', '/api/account/profile', '/api/account/addresses', '/api/account/orders']) {
     const r = await anon.get(path);

@@ -27,7 +27,7 @@ const DEFAULTS = {
     accepting_orders: true,
     temporarily_closed: false,
     closed_message: 'We are temporarily closed. Please check back soon!',
-    enforce_hours: true,
+    enforce_hours: false,
     default_delivery_charge: 20,
     default_free_delivery_threshold: 149,
     min_order_value: 0,
@@ -40,7 +40,7 @@ const PUBLIC_KEYS = {
   business: ['name', 'tagline', 'phone', 'email', 'address', 'service_area_text'],
   whatsapp: ['order_number', 'support_number'],
   branding: null, social: null, footer: null, hours: null,
-  service: ['accepting_orders', 'temporarily_closed', 'closed_message', 'default_delivery_charge', 'default_free_delivery_threshold', 'min_order_value', 'delivery_info'],
+  service: ['accepting_orders', 'temporarily_closed', 'closed_message', 'enforce_hours', 'default_delivery_charge', 'default_free_delivery_threshold', 'min_order_value', 'delivery_info'],
   payment: ['cod_enabled', 'upi_whatsapp_enabled'],   // upi_id is NOT public: the owner shares it manually on WhatsApp
 };
 
@@ -93,4 +93,15 @@ async function bumpMenuVersion(client = db) {
 
 function invalidate() { cache = null; }
 
-module.exports = { DEFAULTS, getSettings, publicSettings, saveGroup, bumpMenuVersion, invalidate };
+function storeStatus(all) {
+  const svc = all.service || DEFAULTS.service;
+  return {
+    open: !svc.temporarily_closed && !!svc.accepting_orders,
+    temporarily_closed: !!svc.temporarily_closed,
+    accepting_orders: !!svc.accepting_orders,
+    enforce_hours: !!svc.enforce_hours,
+    closed_message: svc.closed_message || DEFAULTS.service.closed_message,
+  };
+}
+
+module.exports = { DEFAULTS, getSettings, publicSettings, storeStatus, saveGroup, bumpMenuVersion, invalidate };

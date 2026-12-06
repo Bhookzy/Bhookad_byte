@@ -185,9 +185,13 @@ test('closed restaurant / temporary closure / ordering disabled block orders', a
   await H.db.query('UPDATE restaurants SET online_ordering_enabled = TRUE WHERE id = $1', [a.product.restaurant_id]);
 
   await H.db.query(`UPDATE restaurant_hours SET is_closed = TRUE WHERE restaurant_id = $1`, [a.product.restaurant_id]);
+  await H.db.query(`INSERT INTO store_settings(key, value) VALUES ('service', '{"enforce_hours": true}'::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
+  require('../server/lib/settings').invalidate();
   r = await c.post('/api/orders', { ...a.body, idempotency_key: H.key() });
   assert.equal(r.status, 409); assert.equal(r.data.error.code, 'OUTSIDE_HOURS');
+  await H.db.query(`DELETE FROM store_settings WHERE key = 'service'`);
   await H.db.query(`UPDATE restaurant_hours SET is_closed = FALSE WHERE restaurant_id = $1`, [a.product.restaurant_id]);
+  require('../server/lib/settings').invalidate();
 
   await H.db.query(`INSERT INTO store_settings(key, value) VALUES ('service', '{"temporarily_closed": true, "closed_message": "Closed for Diwali"}'::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
   require('../server/lib/settings').invalidate();

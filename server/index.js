@@ -115,7 +115,7 @@ function createApp() {
         '@context': 'https://schema.org', '@type': 'Restaurant', name: s.business.name, url: base, telephone: `+91${s.business.phone}`,
         servesCuisine: ['Indian', 'Vegetarian', 'Chaap', 'Momos'], priceRange: '₹',
         address: { '@type': 'PostalAddress', addressLocality: 'Ranchi', addressRegion: 'Jharkhand', addressCountry: 'IN', streetAddress: s.business.address },
-        openingHours: `${s.hours.open}-${s.hours.close}`.replace(/^/, 'Mo-Su '),
+        ...(s.service.enforce_hours ? { openingHours: `${s.hours.open}-${s.hours.close}`.replace(/^/, 'Mo-Su ') } : {}),
         image: s.branding.hero_image, description: 'Order 100% pure vegetarian food online in Ranchi — tandoori chaap, momos, burgers, rolls & biryani.',
         potentialAction: { '@type': 'OrderAction', target: base + '/' },
       };
