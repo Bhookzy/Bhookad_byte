@@ -448,24 +448,91 @@ async function applyReorder(data) {
   return true;
 }
 BK.applyReorder = applyReorder;
+BK.uploadPaymentProof = async function uploadPaymentProof(orderCode, { file, transactionRef, phone, token } = {}) {
+  let screenshot_url = null;
+  if (file) {
+    if (file.size > 8 * 1024 * 1024) throw new Error('Screenshot is too large (max 8 MB).');
+    const fd = new FormData();
+    fd.append('image', file);
+    const up = await fetch('/api/payments/proof-upload', { method: 'POST', body: fd, credentials: 'same-origin' });
+    const upData = await up.json().catch(() => ({}));
+    if (!up.ok) throw new Error((upData.error && upData.error.message) || 'Could not upload screenshot.');
+    screenshot_url = upData.url;
+  }
+  const res = await BK.api(`/orders/${encodeURIComponent(orderCode)}/payment-proof`, {
+    method: 'POST',
+    body: { transaction_ref: transactionRef || undefined, screenshot_url: screenshot_url || undefined, phone: phone || undefined, token: token || undefined },
+  });
+  return res;
+};
+
 function showOrderSuccess(r) {
   const o = r.order; const waText = (() => { try { return new URL(r.whatsapp_url).searchParams.get('text') || ''; } catch (_) { return ''; } })();
   BK.lastWaText = waText;
+  BK.lastOrderUpi = r.upi || null;
   const lines = o.items.map((i) => `<li class="flex justify-between gap-2"><span class="text-left">${i.qty}× ${esc(i.name)}${i.variant && i.variant !== 'Regular' ? ` (${esc(i.variant)})` : ''}${i.spice ? ` • ${esc(i.spice)}` : ''}${i.addons.length ? ` • +${esc(i.addons.join(', '))}` : ''}</span><span class="font-bold shrink-0">${inr(i.line_total)}</span></li>`).join('');
-  const upi = o.payment.method === 'upi_whatsapp';
+  const upi = o.payment.method === 'upi_whatsapp' ? r.upi : null;
+  const qrImg = upi ? (upi.custom_qr_url || upi.qr_data_url) : '';
+  const upiBox = upi ? `<div class="p-3.5 rounded-2xl bg-blue-50/80 border border-blue-200 text-left space-y-2.5">
+    <div class="flex items-center justify-between gap-2">
+      <div><span class="text-[10px] font-extrabold uppercase text-blue-700 block">Pay Online via UPI</span><span class="font-display text-sm font-extrabold text-bhookzy-charcoal">${inr(o.bill.total)} • UPI: ${esc(upi.number)}</span></div>
+      <button type="button" data-act="copyupi" data-upi="${esc(upi.upi_id)}" class="px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-[10.5px] font-extrabold text-blue-800">📋 Copy UPI</button>
+    </div>
+    <div class="flex flex-col sm:flex-row items-center gap-3 bg-white p-2.5 rounded-xl border border-blue-100">
+      ${qrImg ? `<img src="${esc(qrImg)}" alt="UPI QR Code" width="128" height="128" class="w-32 h-32 rounded-lg object-contain border border-bhookzy-border shrink-0">` : ''}
+      <div class="flex-1 space-y-1.5 text-center sm:text-left min-w-0">
+        <p class="text-[11px] font-bold text-gray-700">Scan QR with GPay, PhonePe, Paytm or BHIM</p>
+        <p class="text-[11px] text-gray-500 font-semibold break-all">UPI ID: <strong class="text-bhookzy-charcoal select-all">${esc(upi.upi_id)}</strong></p>
+        <a href="${esc(upi.upi_link)}" class="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-2xs">📲 Pay ${inr(o.bill.total)} via UPI App</a>
+      </div>
+    </div>
+    ${upi.manual_verification_enabled !== false ? `<form id="upiProofForm" data-order="${esc(o.order_id)}" data-phone="${esc(o.customer.phone)}" data-token="${esc(r.tracking_token || '')}" class="space-y-2 pt-1 border-t border-blue-200/80">
+      <p class="text-[11px] font-extrabold text-blue-950">Submit Payment Screenshot / Transaction ID (UTR)</p>
+      <input type="text" id="proofUtrInput" maxlength="120" placeholder="UPI Transaction ID / UTR (e.g. 412345678901)" class="w-full px-3 py-1.5 rounded-xl bg-white border border-blue-200 text-xs font-semibold">
+      <label class="block text-[11px] font-bold text-gray-700">Payment Screenshot (optional):
+        <input type="file" id="proofFileInput" accept="image/jpeg,image/png,image/webp" class="mt-1 block w-full text-[11px]">
+      </label>
+      <p id="proofStatusMsg" class="hidden text-[11px] font-bold"></p>
+      <button type="submit" id="proofSubmitBtn" class="w-full py-2 rounded-xl bg-bhookzy-charcoal text-amber-300 text-xs font-extrabold">✅ Submit Payment Proof</button>
+    </form>` : ''}
+  </div>` : '';
   $('orderSuccessCard').innerHTML = `
     <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-50 border border-amber-300 flex items-center justify-center text-3xl">🕐</div>
     <div><h3 id="orderSuccessTitle" tabindex="-1" class="font-display text-lg font-extrabold text-bhookzy-charcoal">${r.duplicate ? 'You already placed this order' : 'Order received!'}</h3>
       <span class="inline-block mt-1 px-3 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-extrabold">⏳ Awaiting Owner Confirmation</span></div>
     <div class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border"><span class="block text-[10px] font-extrabold uppercase text-gray-400">Your order reference</span><span class="font-display text-xl font-extrabold text-bhookzy-crimson tracking-wide select-all">${esc(o.order_id)}</span><span class="block text-[11px] text-gray-500">${esc(o.restaurant)} • ${esc(BK.fmtDate(o.created_at))}</span></div>
     <ul class="text-left text-[11.5px] text-gray-700 space-y-1 p-3 rounded-2xl border border-bhookzy-border">${lines}<li class="flex justify-between pt-1.5 mt-1 border-t border-bhookzy-border text-gray-600"><span>Subtotal</span><span>${inr(o.bill.subtotal)}</span></li>${o.bill.coupon_discount ? `<li class="flex justify-between text-bhookzy-veg font-bold"><span>Coupon${o.bill.coupon_code ? ' (' + esc(o.bill.coupon_code) + ')' : ''}</span><span>−${inr(o.bill.coupon_discount)}</span></li>` : ''}<li class="flex justify-between text-gray-600"><span>Delivery</span><span>${o.bill.delivery_fee ? inr(o.bill.delivery_fee) : 'FREE'}</span></li><li class="flex justify-between pt-1.5 mt-1 border-t border-bhookzy-border font-extrabold text-bhookzy-charcoal"><span>Total (${esc(o.payment.method_label)})</span><span>${inr(o.bill.total)}</span></li></ul>
-    <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-left text-[11.5px] text-emerald-950 leading-relaxed"><strong>Next step:</strong> tap the green button to send this order to our WhatsApp. Your order is <strong>not confirmed</strong> until Bhookzy confirms it there${upi ? '. We will share our UPI ID / QR on WhatsApp — payment is marked paid only after we receive it' : ''}.</div>
+    ${upiBox}
+    <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-left text-[11.5px] text-emerald-950 leading-relaxed"><strong>Next step:</strong> ${upi ? 'Complete UPI payment above and submit your UTR/screenshot (or share on WhatsApp). Your order is confirmed once payment is verified.' : 'tap the green button to send this order to our WhatsApp. Your order is <strong>not confirmed</strong> until Bhookzy confirms it there.'}</div>
     <a href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center gap-2 w-full py-3 rounded-2xl bg-[#25D366] hover:brightness-95 text-white font-extrabold text-sm shadow-md">💬 Send Order on WhatsApp</a>
     <p id="waFallbackNote" class="hidden text-[11px] font-bold text-amber-800">WhatsApp did not open automatically. Tap the green button above, or copy the message and send it to +${esc(BK.menu.settings.whatsapp.order_number)}.</p>
     <div class="grid grid-cols-2 gap-2"><button type="button" data-act="copywa" class="py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-extrabold text-xs">📋 Copy Message</button><button type="button" data-act="trackplaced" data-id="${esc(o.order_id)}" class="py-2.5 rounded-xl bg-bhookzy-charcoal text-amber-300 font-extrabold text-xs">📍 Track Order</button></div>
     <button type="button" data-act="closesuccess" class="text-xs font-extrabold text-bhookzy-crimson hover:underline">Continue browsing</button>`;
+  const pf = $('upiProofForm');
+  if (pf) {
+    pf.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const utr = $('proofUtrInput').value.trim();
+      const file = $('proofFileInput').files && $('proofFileInput').files[0];
+      const msg = $('proofStatusMsg'); const btn = $('proofSubmitBtn');
+      if (!utr && !file) { msg.textContent = 'Enter a transaction ID or choose a screenshot.'; msg.className = 'text-[11px] font-bold text-rose-600'; return; }
+      btn.disabled = true; btn.textContent = 'Submitting…';
+      try {
+        await BK.uploadPaymentProof(pf.dataset.order, { file, transactionRef: utr, phone: pf.dataset.phone, token: pf.dataset.token });
+        msg.textContent = '✅ Payment proof submitted! Verification pending — our team will verify and confirm shortly.';
+        msg.className = 'text-[11px] font-bold text-bhookzy-veg';
+        btn.textContent = 'Proof Submitted ✓';
+        if (BK.user && BK.refreshMyOrders) BK.refreshMyOrders(true);
+      } catch (err) {
+        msg.textContent = err.message;
+        msg.className = 'text-[11px] font-bold text-rose-600';
+        btn.disabled = false; btn.textContent = '✅ Submit Payment Proof';
+      }
+    });
+  }
   openModal('orderSuccessModal');
 }
+BK.actions.copyupi = async (el) => { const ok = await BK.copy(el.dataset.upi || '9110062453@upi'); showToast(ok ? 'UPI ID copied' : 'Copy UPI: ' + (el.dataset.upi || '9110062453@upi')); };
 BK.actions.copywa = async () => { const ok = await BK.copy(BK.lastWaText || ''); showToast(ok ? 'Order message copied — paste it in WhatsApp' : 'Could not copy. Please use the WhatsApp button.'); };
 BK.actions.closesuccess = () => closeModal('orderSuccessModal');
 BK.actions.trackplaced = (el) => { closeModal('orderSuccessModal'); openCustomerAccountModal('orders', el.dataset.id); };

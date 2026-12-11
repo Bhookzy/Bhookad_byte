@@ -176,13 +176,22 @@ A.actions['del-rest'] = async (el) => { if (!(await A.confirm({ title: 'Delete r
 let restModal = null;
 A.actions['new-rest'] = () => openRest(null);
 A.actions['edit-rest'] = (el) => openRest(restList.find((x) => String(x.id) === el.dataset.id));
+const contactRow = (val = '') => `<div data-crow class="flex items-center gap-2"><input type="tel" data-f="cphone" value="${esc(val)}" maxlength="20" inputmode="tel" placeholder="10-digit phone or helpline" class="${INP} flex-1"><button type="button" data-act="rm-cphone" class="px-2 py-1.5 text-rose-600 text-xs font-extrabold" aria-label="Remove number">✕</button></div>`;
+A.actions['add-cphone'] = (el) => { $('#contactRows', el.closest('form')).insertAdjacentHTML('beforeend', contactRow('')); };
+A.actions['rm-cphone'] = (el) => { const box = el.closest('#contactRows'); if ($$('[data-crow]', box).length <= 1) { $('[data-f=cphone]', el.closest('[data-crow]')).value = ''; return; } el.closest('[data-crow]').remove(); };
+
 function openRest(r) {
   const hrs = r ? r.hours : DAYS.map((_, d) => ({ day_of_week: d, opens_at: '17:00', closes_at: '22:30', is_closed: false }));
+  const phones = r && Array.isArray(r.contact_numbers) && r.contact_numbers.length ? r.contact_numbers : (r?.phone ? [r.phone] : ['']);
   restModal = A.modal({ title: r ? `Edit ${r.name}` : 'Add restaurant', wide: true, body: `<form data-submit="save-rest" data-id="${r ? r.id : ''}" class="space-y-4"><input type="hidden" name="sort_order" value="${r ? r.sort_order : restList.length * 10 + 10}">
     <div class="grid sm:grid-cols-2 gap-3">${A.field('Restaurant name', 'name', r?.name, { required: true, max: 80 })}${A.field('Cuisine line', 'cuisine_text', r?.cuisine_text, { max: 160, placeholder: 'North Indian • Chinese • Pure Veg' })}</div>
     ${A.textarea('Short description', 'description', r?.description, { rows: 2, max: 600 })}
     <div class="grid sm:grid-cols-2 gap-3">${A.imageField('Logo', 'logo_url', r?.logo_url)}${A.imageField('Cover image', 'cover_url', r?.cover_url)}</div>
-    <div class="grid sm:grid-cols-3 gap-3">${A.field('Area', 'area', r?.area, { max: 80 })}${A.field('Phone', 'phone', r?.phone, { max: 20, inputmode: 'tel' })}${A.field('Address', 'address', r?.address, { max: 240 })}</div>
+    <div class="grid sm:grid-cols-2 gap-3">${A.field('Area', 'area', r?.area, { max: 80 })}${A.field('Address', 'address', r?.address, { max: 240 })}</div>
+    <div class="grid sm:grid-cols-2 gap-3">
+      <div class="space-y-1.5"><div class="flex items-center justify-between"><span class="text-xs font-bold text-gray-700">Contact numbers</span>${A.btn('+ Add number', { act: 'add-cphone', kind: 'ghost' })}</div><div id="contactRows" class="space-y-1.5">${phones.map(contactRow).join('')}</div></div>
+      <div>${A.field('Google Maps link', 'maps_url', r?.maps_url, { type: 'url', max: 500, placeholder: 'https://maps.google.com/?q=...', hint: 'Shown on the restaurant card on the website.' })}</div>
+    </div>
     <section class="p-3 rounded-xl border border-bhookzy-border space-y-2"><h3 class="text-sm font-extrabold">Delivery & ordering</h3><div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${A.field('Min order ₹', 'min_order_value', r?.min_order_value ?? 0, { type: 'number', min: 0 })}${A.field('Delivery charge ₹', 'delivery_charge', r?.delivery_charge ?? '', { type: 'number', min: 0, hint: 'Blank = site default' })}${A.field('Free delivery above ₹', 'free_delivery_above', r?.free_delivery_above ?? '', { type: 'number', min: 0, hint: 'Blank = site default' })}${A.field('Prep time (min)', 'prep_time_min', r?.prep_time_min ?? 20, { type: 'number', min: 0 })}${A.field('Delivery est. from (min)', 'est_delivery_min', r?.est_delivery_min ?? 25, { type: 'number', min: 0 })}${A.field('…to (min)', 'est_delivery_max', r?.est_delivery_max ?? 35, { type: 'number', min: 0 })}</div>
       <div class="flex flex-wrap gap-x-5">${A.check('Delivery available', 'delivery_available', r ? r.delivery_available : true)}${A.check('Accepting online orders', 'online_ordering_enabled', r ? r.online_ordering_enabled : true)}${A.check('Active (shown on website)', 'is_active', r ? r.is_active : true)}${A.check('Featured', 'is_featured', r?.is_featured)}</div></section>
     <section class="p-3 rounded-xl border border-bhookzy-border"><h3 class="text-sm font-extrabold mb-2">Opening hours</h3><div class="space-y-1.5" id="hoursGrid">${[1, 2, 3, 4, 5, 6, 0].map((d) => { const h = hrs.find((x) => x.day_of_week === d); return `<div class="flex items-center gap-2 text-xs" data-hrow data-d="${d}"><span class="w-20 font-bold">${DAYS[d]}</span><label class="flex items-center gap-1"><input type="checkbox" data-f="closed" ${h.is_closed ? 'checked' : ''} class="w-4 h-4 accent-bhookzy-orange"> Closed</label><input type="time" data-f="open" value="${h.opens_at}" class="${INP} !w-auto" aria-label="${DAYS[d]} opens"><span>to</span><input type="time" data-f="close" value="${h.closes_at}" class="${INP} !w-auto" aria-label="${DAYS[d]} closes"></div>`; }).join('')}</div><p class="text-[11px] text-gray-500 mt-1.5">If closing time is earlier than opening time (e.g. 18:00 → 01:00) it means after midnight.</p></section>
@@ -191,9 +200,10 @@ function openRest(r) {
 }
 A.submits['save-rest'] = async (f) => {
   const d = A.formData(f); const id = f.dataset.id; const btn = $('button[type=submit]', f); btn.disabled = true;
+  const contact_numbers = $$('[data-f=cphone]', f).map((el) => el.value.trim()).filter(Boolean);
   const hours = $$('[data-hrow]', f).map((row) => ({ day_of_week: Number(row.dataset.d), opens_at: $('[data-f=open]', row).value || '17:00', closes_at: $('[data-f=close]', row).value || '22:30', is_closed: $('[data-f=closed]', row).checked })).sort((a, b) => a.day_of_week - b.day_of_week);
   try {
-    const r = await A.api(id ? '/restaurants/' + id : '/restaurants', { method: id ? 'PUT' : 'POST', body: d });
+    const r = await A.api(id ? '/restaurants/' + id : '/restaurants', { method: id ? 'PUT' : 'POST', body: { ...d, contact_numbers, phone: contact_numbers[0] || '' } });
     await A.api(`/restaurants/${r.restaurant.id}/hours`, { method: 'PUT', body: { hours } });
     restModal.close(); A.toast('Restaurant saved'); A.restaurantsCache = null; A.route();
   } catch (e) { A.fail(e); } finally { btn.disabled = false; }

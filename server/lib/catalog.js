@@ -50,7 +50,9 @@ function publicRestaurant(r, svc) {
     : r.status.text;
   return {
     id: r.id, slug: r.slug, name: r.name, description: r.description, cuisine_text: r.cuisine_text,
-    logo_url: r.logo_url, cover_url: r.cover_url, address: r.address, phone: r.phone,
+    logo_url: r.logo_url, cover_url: r.cover_url, address: r.address, area: r.area || null, phone: r.phone,
+    contact_numbers: Array.isArray(r.contact_numbers) && r.contact_numbers.length ? r.contact_numbers : (r.phone ? [r.phone] : []),
+    maps_url: r.maps_url || null,
     delivery_available: r.delivery_available, min_order_value: r.min_order_value,
     delivery_charge: r.delivery_charge, free_delivery_above: r.free_delivery_above,
     prep_time_min: r.prep_time_min, est_delivery_min: r.est_delivery_min, est_delivery_max: r.est_delivery_max,

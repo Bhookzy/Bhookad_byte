@@ -6,6 +6,7 @@ const { HttpError, badRequest, notFound, conflict, forbidden, generateOrderCode,
 const { quote, publicQuote } = require('./pricing');
 const { getSettings } = require('./settings');
 const { buildOrderWhatsApp, customerChatLink, PAYMENT_LABEL } = require('./whatsapp');
+const { buildUpiPayload } = require('./upi');
 
 const STATUSES = ['new', 'pending_confirmation', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'delivered', 'cancelled'];
 const FLOW = STATUSES.slice(0, 7);
@@ -34,7 +35,8 @@ function canTransition(from, to, role) {
 // ---------------------------------------------------------------------------------------------------------
 async function loadOrderParts(client, orderId) {
   const order = (await client.query(
-    `SELECT o.*, p.status AS payment_status, p.amount_received, p.paid_at, p.reference AS payment_reference
+    `SELECT o.*, p.status AS payment_status, p.amount_received, p.paid_at, p.reference AS payment_reference,
+            p.screenshot_url AS payment_screenshot_url, p.rejection_reason AS payment_rejection_reason, p.verified_at AS payment_verified_at
        FROM orders o JOIN payments p ON p.order_id = o.id WHERE o.id = $1`, [orderId])).rows[0];
   const items = (await client.query('SELECT * FROM order_items WHERE order_id = $1 ORDER BY id', [orderId])).rows;
   const history = (await client.query('SELECT * FROM order_status_history WHERE order_id = $1 ORDER BY created_at, id', [orderId])).rows;
@@ -168,7 +170,10 @@ async function saveOrderAddressIfNew(client, userId, input, q) {
 async function presentCreated(client, orderId, settings) {
   const { order, items, history } = await loadOrderParts(client, orderId);
   const wa = buildOrderWhatsApp(settings.whatsapp.order_number, order, items);
-  return { order: customerView(order, items, history, wa.url), tracking_token: order.tracking_token, whatsapp_url: wa.url, whatsapp_text: wa.text };
+  const upi = order.payment_method === 'upi_whatsapp'
+    ? await buildUpiPayload(settings.payment, { amount: order.total, orderCode: order.order_code })
+    : null;
+  return { order: customerView(order, items, history, wa.url), tracking_token: order.tracking_token, whatsapp_url: wa.url, whatsapp_text: wa.text, upi };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -204,7 +209,14 @@ function customerView(order, items, history, whatsappUrl) {
       subtotal: order.subtotal, item_discount: order.item_discount, coupon_code: order.coupon_code, coupon_discount: order.coupon_discount,
       delivery_fee: order.delivery_fee, total: order.total,
     },
-    payment: { method: order.payment_method, method_label: PAYMENT_LABEL[order.payment_method], status: order.payment_status },
+    payment: {
+      method: order.payment_method,
+      method_label: PAYMENT_LABEL[order.payment_method],
+      status: order.payment_status,
+      reference: order.payment_reference || null,
+      screenshot_url: order.payment_screenshot_url || null,
+      rejection_reason: order.payment_rejection_reason || null,
+    },
     customer: { name: order.customer_name, phone: order.customer_phone },
     address: { tag: order.address_tag, house: order.address_house, area: order.address_area, landmark: order.address_landmark, instructions: order.delivery_instructions },
     cancel_reason: order.status === 'cancelled' ? order.cancel_reason : null,
@@ -253,7 +265,8 @@ async function listUserOrders(userId, { filter = 'all', limit = 40 } = {}) {
   if (filter === 'active') extra = ` AND o.status NOT IN ('delivered', 'cancelled')`;
   else if (filter === 'past') extra = ` AND o.status IN ('delivered', 'cancelled')`;
   const orders = (await db.query(
-    `SELECT o.*, p.status AS payment_status, p.amount_received, p.paid_at, p.reference AS payment_reference
+    `SELECT o.*, p.status AS payment_status, p.amount_received, p.paid_at, p.reference AS payment_reference,
+            p.screenshot_url AS payment_screenshot_url, p.rejection_reason AS payment_rejection_reason, p.verified_at AS payment_verified_at
        FROM orders o JOIN payments p ON p.order_id = o.id
       WHERE o.user_id = $1${extra}
       ORDER BY o.created_at DESC, o.id DESC
@@ -383,6 +396,12 @@ async function changeStatus(id, { to, note, cancel_reason, collect_cod }, user, 
     if (!canTransition(cur.status, to, user.role)) {
       throw conflict(`Cannot move an order from "${STATUS_LABEL[cur.status]}" to "${STATUS_LABEL[to]}".`, 'BAD_TRANSITION');
     }
+    if (cur.payment_method === 'upi_whatsapp' && !['cancelled', 'pending_confirmation'].includes(to)) {
+      const pay = (await client.query('SELECT status FROM payments WHERE order_id = $1', [id])).rows[0];
+      if (!pay || !['verified', 'paid'].includes(pay.status)) {
+        throw conflict('Verify the customer\'s UPI payment before confirming or advancing this order.', 'PAYMENT_UNVERIFIED');
+      }
+    }
     if (to === 'cancelled' && !(cancel_reason && cancel_reason.trim())) throw badRequest('Please give a reason for cancelling (the customer will see it).', 'REASON_REQUIRED');
     const sets = ['status = $2'];
     if (to === 'confirmed') sets.push('confirmed_at = COALESCE(confirmed_at, now())');
@@ -410,11 +429,14 @@ async function updatePayment(id, { status, reference, notes }, user, scope) {
   return db.tx(async (client) => {
     const o = (await client.query('SELECT id, restaurant_id, total, status FROM orders WHERE id = $1 FOR UPDATE', [id])).rows[0];
     if (!o || (!scope.all && !scope.restaurantIds.includes(o.restaurant_id))) throw notFound('Order not found');
-    if (status === 'paid' && o.status === 'cancelled') throw conflict('This order is cancelled. Mark the payment as refunded or leave it pending.', 'ORDER_CANCELLED');
-    const received = status === 'paid' ? o.total : status === 'pending' || status === 'failed' ? 0 : undefined;
+    if (['paid', 'verified'].includes(status) && o.status === 'cancelled') throw conflict('This order is cancelled. Mark the payment as refunded or leave it pending.', 'ORDER_CANCELLED');
+    const isPaid = ['paid', 'verified'].includes(status);
+    const received = isPaid ? o.total : ['pending', 'verification_pending', 'failed', 'rejected'].includes(status) ? 0 : undefined;
     await client.query(
       `UPDATE payments SET status = $2, amount_received = COALESCE($3, amount_received),
-              paid_at = CASE WHEN $2 = 'paid' THEN COALESCE(paid_at, now()) WHEN $2 IN ('pending','failed') THEN NULL ELSE paid_at END,
+              paid_at = CASE WHEN $2 IN ('paid','verified') THEN COALESCE(paid_at, now()) WHEN $2 IN ('pending','verification_pending','failed','rejected') THEN NULL ELSE paid_at END,
+              verified_by = CASE WHEN $2 IN ('paid','verified','rejected') THEN $6 ELSE verified_by END,
+              verified_at = CASE WHEN $2 IN ('paid','verified','rejected') THEN now() ELSE verified_at END,
               reference = COALESCE($4, reference), notes = COALESCE($5, notes), recorded_by = $6
         WHERE order_id = $1`, [id, status, received ?? null, reference || null, notes || null, user.id]);
     return { id, status };

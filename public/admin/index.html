@@ -14,23 +14,58 @@
 </head>
 <body class="bg-[#F6F3EE] text-bhookzy-charcoal antialiased font-sans">
 
-<!-- ================= Sign-in ================= -->
+<!-- ================= Sign-in / Initial Setup / Forgot Password ================= -->
 <main id="loginView" class="hidden min-h-screen flex items-center justify-center p-4">
   <div class="w-full max-w-sm bg-white rounded-3xl border border-bhookzy-border shadow-lux-card p-6 space-y-5">
     <div class="text-center space-y-1">
       <div class="w-14 h-14 mx-auto rounded-2xl bg-bhookzy-charcoal flex items-center justify-center text-2xl text-amber-300 font-black">B</div>
-      <h1 class="font-display text-xl font-extrabold">Bhookzy Admin</h1>
-      <p class="text-xs text-gray-500">Sign in to manage orders, menu and sales</p>
+      <h1 id="authCardTitle" class="font-display text-xl font-extrabold">Bhookzy Admin</h1>
+      <p id="authCardSub" class="text-xs text-gray-500">Sign in to manage orders, payments, menu and sales</p>
     </div>
+
     <form id="loginForm" data-submit="login" class="space-y-3" autocomplete="on">
-      <label class="block"><span class="text-xs font-bold text-gray-700">Email</span>
-        <input name="email" type="email" required autocomplete="username" class="mt-1 w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange"></label>
+      <label class="block"><span class="text-xs font-bold text-gray-700">Admin ID (Email)</span>
+        <input name="email" type="email" required autocomplete="username" placeholder="admin@bhookzy.com" class="mt-1 w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange"></label>
       <label class="block"><span class="text-xs font-bold text-gray-700">Password</span>
         <input name="password" type="password" required autocomplete="current-password" class="mt-1 w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange"></label>
       <p id="loginError" role="alert" class="hidden text-xs font-bold text-rose-600"></p>
       <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-sm shadow-md">Sign in</button>
+      <div class="flex items-center justify-between text-[11px] pt-1">
+        <a href="/" class="font-bold text-gray-500 hover:text-bhookzy-crimson">← Back to website</a>
+        <button type="button" data-act="show-forgot" class="font-extrabold text-bhookzy-crimson hover:underline">Forgot password?</button>
+      </div>
     </form>
-    <p class="text-[11px] text-gray-400 text-center">Forgot your password? Ask the owner to reset it under Team, or run <code>npm run create-admin</code> on the server.</p>
+
+    <form id="setupForm" data-submit="admin-setup" class="hidden space-y-3" autocomplete="off">
+      <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-950">First-time setup: create your Owner Admin ID, password, and a recovery key for password resets.</div>
+      <label class="block"><span class="text-xs font-bold text-gray-700">Your Name</span>
+        <input name="full_name" type="text" required maxlength="80" placeholder="Owner" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"></label>
+      <label class="block"><span class="text-xs font-bold text-gray-700">Admin ID (Email)</span>
+        <input name="email" type="email" required maxlength="120" placeholder="owner@bhookzy.com" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"></label>
+      <label class="block"><span class="text-xs font-bold text-gray-700">Password <span class="font-normal text-gray-400">(min 10 chars, letters + number)</span></span>
+        <input name="password" type="password" required minlength="10" maxlength="200" autocomplete="new-password" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"></label>
+      <label class="block"><span class="text-xs font-bold text-gray-700">Confirm Password</span>
+        <input name="password2" type="password" required minlength="10" maxlength="200" autocomplete="new-password" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"></label>
+      <label class="block"><span class="text-xs font-bold text-gray-700">Recovery Key <span class="font-normal text-gray-400">(for Forgot Password, min 6 chars)</span></span>
+        <input name="recovery_key" type="password" required minlength="6" maxlength="100" placeholder="Keep this secret & safe" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"></label>
+      <p id="setupError" role="alert" class="hidden text-xs font-bold text-rose-600"></p>
+      <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-sm shadow-md">Create Admin Account ➔</button>
+    </form>
+
+    <form id="forgotForm" data-submit="forgot-pw" class="hidden space-y-3" autocomplete="off">
+      <p class="text-xs text-gray-600">Enter your Admin ID email and Recovery Key to set a new password.</p>
+      <label class="block"><span class="text-xs font-bold text-gray-700">Admin ID (Email)</span>
+        <input name="email" type="email" required maxlength="120" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"></label>
+      <label class="block"><span class="text-xs font-bold text-gray-700">Recovery Key</span>
+        <input name="recovery_key" type="password" required maxlength="200" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"></label>
+      <label class="block"><span class="text-xs font-bold text-gray-700">New Password <span class="font-normal text-gray-400">(min 10 chars, letters + number)</span></span>
+        <input name="new_password" type="password" required minlength="10" maxlength="200" autocomplete="new-password" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"></label>
+      <label class="block"><span class="text-xs font-bold text-gray-700">Confirm New Password</span>
+        <input name="new_password2" type="password" required minlength="10" maxlength="200" autocomplete="new-password" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"></label>
+      <p id="forgotError" role="alert" class="hidden text-xs font-bold text-rose-600"></p>
+      <button type="submit" class="w-full py-3 rounded-xl bg-bhookzy-charcoal text-amber-300 font-extrabold text-sm shadow-md">Reset Password</button>
+      <button type="button" data-act="show-login" class="w-full text-center text-xs font-bold text-gray-500 hover:text-bhookzy-crimson">← Back to Sign in</button>
+    </form>
   </div>
 </main>
 
@@ -72,6 +107,7 @@
 <script src="/admin/core.js?v={{V}}" defer></script>
 <script src="/admin/dashboard.js?v={{V}}" defer></script>
 <script src="/admin/orders.js?v={{V}}" defer></script>
+<script src="/admin/payments.js?v={{V}}" defer></script>
 <script src="/admin/menu.js?v={{V}}" defer></script>
 <script src="/admin/business.js?v={{V}}" defer></script>
 <script src="/admin/boot.js?v={{V}}" defer></script>

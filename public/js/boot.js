@@ -29,7 +29,7 @@ BK.enterApp = async function enterApp() {
   if (slug) { const r = BK.menu.restaurants.find((x) => x.slug === slug); if (r) selectRestaurant(r.id, { scroll: false }); }
   if (!BK.bootDone) {
     BK.bootDone = true;
-    setInterval(() => { if (!document.hidden) BK.refreshMenu(); }, 60000);
+    setInterval(() => { if (!document.hidden) BK.refreshMenu(); }, 20000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) BK.refreshMenu(); });
     document.addEventListener('click', (e) => {
       const d = $('locationDropdown');

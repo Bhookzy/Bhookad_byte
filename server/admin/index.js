@@ -13,6 +13,7 @@ router.use('/auth', require('./auth'));
 router.use(requireAdmin);
 router.use('/dashboard', require('./dashboard'));
 router.use('/orders', require('./orders'));
+router.use('/payments', require('./payments'));
 router.use('/reports', require('./reports'));
 router.use('/restaurants', require('./restaurants'));
 router.use('/menu', require('./menu'));

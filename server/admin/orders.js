@@ -55,7 +55,7 @@ router.patch('/:id/status', asyncH(async (req, res) => {
 
 router.patch('/:id/payment', asyncH(async (req, res) => {
   const id = parse(idParam, req.params.id);
-  const b = parse(z.object({ status: z.enum(['pending', 'paid', 'failed', 'refunded']), reference: z.string().max(120).optional(), notes: z.string().max(300).optional() }), req.body);
+  const b = parse(z.object({ status: z.enum(['pending', 'verification_pending', 'verified', 'paid', 'failed', 'rejected', 'refunded']), reference: z.string().max(120).optional(), notes: z.string().max(300).optional() }), req.body);
   await O.updatePayment(id, { status: b.status, reference: cleanText(b.reference, 120), notes: cleanText(b.notes, 300) }, req.admin, req.scope);
   await audit(req, 'order_payment', 'order', id, { status: b.status });
   res.json({ ok: true, order: await O.getOrderAdmin(id, req.scope) });

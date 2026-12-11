@@ -39,6 +39,12 @@ const config = {
     password: env.BOOTSTRAP_ADMIN_PASSWORD || '',
     name: env.BOOTSTRAP_ADMIN_NAME || 'Owner',
   },
+  adminResetKey: env.ADMIN_RESET_KEY || '',
+  cloudinary: {
+    cloudName: env.CLOUDINARY_CLOUD_NAME || '',
+    apiKey: env.CLOUDINARY_API_KEY || '',
+    apiSecret: env.CLOUDINARY_API_SECRET || '',
+  },
   maxUploadBytes: int(env.MAX_UPLOAD_MB, 4) * 1024 * 1024,
   rateLimitScale: Math.max(1, int(env.RATE_LIMIT_SCALE, 1)),   // tests raise this; leave at 1 in production
   logLevel: env.LOG_LEVEL || (isProd ? 'info' : 'debug'),

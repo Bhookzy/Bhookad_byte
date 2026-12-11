@@ -110,8 +110,20 @@ router.delete('/zones/:id', asyncH(async (req, res) => {
 // ---------------------------------------------------------------------------------------------------------
 const url = z.string().nullish().transform((s) => (s || '').trim()).refine((s) => !s || /^https?:\/\/[^\s"'<>]+$/i.test(s), 'Enter a full link starting with https://');
 const SETTINGS_SCHEMAS = {
-  business: z.object({ name: text(2, 60), tagline: optText(120).transform((s) => s || ''), phone: z.string().transform((s) => s.replace(/\D/g, '').slice(-10)).refine((s) => /^\d{10}$/.test(s), 'Enter a 10-digit phone number'),
-    email: z.string().trim().email().max(120), address: optText(240).transform((s) => s || ''), service_area_text: optText(120).transform((s) => s || '') }),
+  business: z.object({
+    name: text(2, 60),
+    tagline: optText(120).transform((s) => s || ''),
+    phone: z.string().transform((s) => s.replace(/\D/g, '').slice(-10)).refine((s) => /^\d{10}$/.test(s), 'Enter a 10-digit phone number'),
+    contact_numbers: z.array(text(5, 20)).max(6).optional(),
+    email: z.string().trim().email().max(120),
+    address: optText(240).transform((s) => s || ''),
+    maps_url: url,
+    service_area_text: optText(120).transform((s) => s || ''),
+  }).transform((b) => {
+    const nums = [...new Set((b.contact_numbers || []).filter(Boolean))];
+    if (!nums.length && b.phone) nums.push(b.phone);
+    return { ...b, contact_numbers: nums };
+  }),
   whatsapp: z.object({ order_number: waNumber, support_number: waNumber }),
   branding: z.object({ logo_url: imageUrl.transform((s) => s || ''), hero_title: text(2, 100), hero_bullets: z.array(text(1, 80)).max(5), hero_image: imageUrl.transform((s) => s || ''),
     banner_enabled: bool.default(false), banner_text: optText(200).transform((s) => s || '') }),
@@ -120,23 +132,54 @@ const SETTINGS_SCHEMAS = {
   hours: z.object({ open: timeStr, close: timeStr, days: z.array(z.coerce.number().int().min(0).max(6)).max(7) }),
   service: z.object({ accepting_orders: bool, temporarily_closed: bool, closed_message: optText(200).transform((s) => s || ''), enforce_hours: bool,
     default_delivery_charge: money, default_free_delivery_threshold: money, min_order_value: money, delivery_info: optText(300).transform((s) => s || '') }),
-  payment: z.object({ cod_enabled: bool, upi_whatsapp_enabled: bool, upi_id: z.string().trim().max(80).regex(/^([A-Za-z0-9._-]{2,}@[A-Za-z0-9.-]{2,})?$/, 'Enter a valid UPI ID like name@bank').optional().transform((s) => s || '') }),
+  payment: z.object({
+    cod_enabled: bool,
+    upi_whatsapp_enabled: bool,
+    upi_number: z.string().nullish().transform((s) => String(s || '').replace(/\D/g, '').slice(-10)).refine((s) => !s || /^\d{10}$/.test(s), 'Enter a valid 10-digit UPI mobile number').optional().transform((s) => s || '9110062453'),
+    upi_id: z.string().trim().max(80).regex(/^([A-Za-z0-9._-]{2,}@[A-Za-z0-9.-]{2,})?$/, 'Enter a valid UPI ID like name@bank').optional().transform((s) => s || ''),
+    upi_name: optText(60).transform((s) => s || 'Bhookzy'),
+    upi_qr_url: imageUrl.transform((s) => s || ''),
+    manual_verification_enabled: bool.default(true),
+  }),
+  cloudinary: z.object({
+    cloud_name: z.string().trim().max(100).optional().transform((s) => s || ''),
+    api_key: z.string().trim().max(100).optional().transform((s) => s || ''),
+    api_secret: z.string().trim().max(200).optional().transform((s) => s || ''),
+  }),
 };
+
+function safeAdminSettings(s) {
+  const out = {};
+  for (const k of Object.keys(DEFAULTS)) out[k] = s[k];
+  out.cloudinary = {
+    cloud_name: s.cloudinary?.cloud_name || '',
+    api_key: s.cloudinary?.api_key || '',
+    api_secret: '',
+    has_secret: Boolean(s.cloudinary?.api_secret),
+    env_configured: Boolean(config.cloudinary.cloudName && config.cloudinary.apiKey && config.cloudinary.apiSecret),
+  };
+  return out;
+}
 
 router.get('/settings', asyncH(async (req, res) => {
   const s = await getSettings({ fresh: true });
-  const out = {}; for (const k of Object.keys(DEFAULTS)) out[k] = s[k];
-  res.json({ settings: out });
+  res.json({ settings: safeAdminSettings(s) });
 }));
 router.put('/settings/:group', asyncH(async (req, res) => {
   const group = req.params.group;
   if (!SETTINGS_SCHEMAS[group]) throw notFound('Unknown settings section');
-  const value = parse(SETTINGS_SCHEMAS[group], req.body);
+  let value = parse(SETTINGS_SCHEMAS[group], req.body);
+  if (group === 'cloudinary' && !value.api_secret) {
+    const cur = (await getSettings({ fresh: true })).cloudinary || {};
+    if (value.cloud_name && value.api_key && cur.api_secret) {
+      value = { ...value, api_secret: cur.api_secret };
+    }
+  }
   await saveGroup(group, value, req.admin.id);
   await afterChange(req);
   await audit(req, 'settings_update', 'settings', group);
   const fresh = await getSettings({ fresh: true });
-  res.json({ ok: true, settings: { [group]: fresh[group] }, store: storeStatus(fresh) });
+  res.json({ ok: true, settings: { [group]: safeAdminSettings(fresh)[group] }, store: storeStatus(fresh) });
 }));
 
 router.patch('/store-status', asyncH(async (req, res) => {

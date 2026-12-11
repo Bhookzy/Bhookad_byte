@@ -72,10 +72,10 @@ async function summary(scope, opts) {
        COALESCE(sum(o.est_ingredient_cost) FILTER (WHERE o.status = 'delivered'), 0)::int AS delivered_ingredient_cost,
        COALESCE(sum(o.total) FILTER (WHERE o.status <> 'cancelled'), 0)::int            AS active_order_value,
        count(*) FILTER (WHERE o.status <> 'cancelled')::int                             AS active_orders,
-       COALESCE(sum(p.amount_received) FILTER (WHERE p.status = 'paid' AND o.status <> 'cancelled'), 0)::int                          AS collected_revenue,
-       COALESCE(sum(p.amount_received) FILTER (WHERE p.status = 'paid' AND o.status <> 'cancelled' AND p.method = 'cod'), 0)::int      AS cod_collected,
-       COALESCE(sum(p.amount_received) FILTER (WHERE p.status = 'paid' AND o.status <> 'cancelled' AND p.method <> 'cod'), 0)::int     AS online_collected,
-       COALESCE(sum(o.total - p.amount_received) FILTER (WHERE o.status = 'delivered' AND p.status <> 'paid'), 0)::int                 AS outstanding
+       COALESCE(sum(p.amount_received) FILTER (WHERE p.status IN ('paid','verified') AND o.status <> 'cancelled'), 0)::int                          AS collected_revenue,
+       COALESCE(sum(p.amount_received) FILTER (WHERE p.status IN ('paid','verified') AND o.status <> 'cancelled' AND p.method = 'cod'), 0)::int      AS cod_collected,
+       COALESCE(sum(p.amount_received) FILTER (WHERE p.status IN ('paid','verified') AND o.status <> 'cancelled' AND p.method <> 'cod'), 0)::int     AS online_collected,
+       COALESCE(sum(o.total - p.amount_received) FILTER (WHERE o.status = 'delivered' AND p.status NOT IN ('paid','verified')), 0)::int                 AS outstanding
      FROM orders o JOIN payments p ON p.order_id = o.id WHERE ${where}`, params)).rows[0];
 
   const confirmed_value = r.in_progress_value + r.delivered_sales;
@@ -156,7 +156,7 @@ async function paymentMix(scope, opts) {
   const where = baseWhere(scope, opts, params) + ` AND o.status <> 'cancelled'`;
   return (await db.query(
     `SELECT p.method, count(*)::int AS orders, COALESCE(sum(o.total), 0)::int AS value,
-            COALESCE(sum(p.amount_received) FILTER (WHERE p.status = 'paid'), 0)::int AS collected
+            COALESCE(sum(p.amount_received) FILTER (WHERE p.status IN ('paid','verified')), 0)::int AS collected
        FROM orders o JOIN payments p ON p.order_id = o.id WHERE ${where} GROUP BY p.method ORDER BY value DESC`, params)).rows;
 }
 
@@ -199,11 +199,36 @@ async function dailyTable(scope, opts) {
             COALESCE(sum(o.total) FILTER (WHERE o.status = 'cancelled'), 0)::int AS cancelled_value,
             COALESCE(sum(o.coupon_discount) FILTER (WHERE o.status = 'delivered'), 0)::int AS coupon_discounts,
             COALESCE(sum(o.delivery_fee) FILTER (WHERE o.status = 'delivered'), 0)::int AS delivery_charges,
-            COALESCE(sum(p.amount_received) FILTER (WHERE p.status = 'paid' AND o.status <> 'cancelled'), 0)::int AS collected,
-            COALESCE(sum(p.amount_received) FILTER (WHERE p.status = 'paid' AND o.status <> 'cancelled' AND p.method = 'cod'), 0)::int AS cod_collected,
-            COALESCE(sum(p.amount_received) FILTER (WHERE p.status = 'paid' AND o.status <> 'cancelled' AND p.method <> 'cod'), 0)::int AS online_collected,
-            COALESCE(sum(o.total - p.amount_received) FILTER (WHERE o.status = 'delivered' AND p.status <> 'paid'), 0)::int AS outstanding
+            COALESCE(sum(p.amount_received) FILTER (WHERE p.status IN ('paid','verified') AND o.status <> 'cancelled'), 0)::int AS collected,
+            COALESCE(sum(p.amount_received) FILTER (WHERE p.status IN ('paid','verified') AND o.status <> 'cancelled' AND p.method = 'cod'), 0)::int AS cod_collected,
+            COALESCE(sum(p.amount_received) FILTER (WHERE p.status IN ('paid','verified') AND o.status <> 'cancelled' AND p.method <> 'cod'), 0)::int AS online_collected,
+            COALESCE(sum(o.total - p.amount_received) FILTER (WHERE o.status = 'delivered' AND p.status NOT IN ('paid','verified')), 0)::int AS outstanding
        FROM orders o JOIN payments p ON p.order_id = o.id WHERE ${where} GROUP BY 1 ORDER BY 1 DESC`, params)).rows;
 }
 
-module.exports = { resolveRange, summary, customerStats, statusSnapshot, fixedTotals, series, paymentMix, topProducts, byRestaurant, dailyTable, baseWhere };
+async function overviewStats(scope, restaurantId) {
+  const rParams = [];
+  let rWhere = 'is_active' + scopeSql(scope, 'id', rParams);
+  if (restaurantId) { rParams.push(restaurantId); rWhere += ` AND id = $${rParams.length}`; }
+  const totalRestaurants = (await db.query(`SELECT count(*)::int AS n FROM restaurants WHERE ${rWhere}`, rParams)).rows[0].n;
+
+  const dParams = [];
+  let dWhere = 'is_active' + scopeSql(scope, 'restaurant_id', dParams);
+  if (restaurantId) { dParams.push(restaurantId); dWhere += ` AND restaurant_id = $${dParams.length}`; }
+  const totalDishes = (await db.query(`SELECT count(*)::int AS n FROM products WHERE ${dWhere}`, dParams)).rows[0].n;
+
+  const oParams = [];
+  const oWhere = baseWhere(scope, { restaurantId }, oParams);
+  const agg = (await db.query(
+    `SELECT count(*)::int AS total_orders,
+            count(*) FILTER (WHERE o.status IN ${PENDING})::int AS pending_orders,
+            count(*) FILTER (WHERE p.status = 'verification_pending' OR (p.method <> 'cod' AND p.status = 'pending' AND o.status <> 'cancelled'))::int AS pending_verifications,
+            count(*) FILTER (WHERE p.status IN ('paid','verified') AND o.status <> 'cancelled')::int AS verified_payments,
+            COALESCE(sum(p.amount_received) FILTER (WHERE p.status IN ('paid','verified') AND o.status <> 'cancelled'), 0)::int AS total_revenue
+       FROM orders o JOIN payments p ON p.order_id = o.id WHERE ${oWhere}`, oParams,
+  )).rows[0];
+
+  return { total_restaurants: totalRestaurants, total_dishes: totalDishes, ...agg };
+}
+
+module.exports = { resolveRange, summary, customerStats, statusSnapshot, fixedTotals, series, paymentMix, topProducts, byRestaurant, dailyTable, overviewStats, baseWhere };

@@ -3,17 +3,21 @@ const db = require('../db');
 const { hashPassword, passwordProblem } = require('./security');
 const { badRequest } = require('./util');
 
-async function createAdmin({ email, password, name, role = 'owner', restaurantIds = [], createdBy = null }) {
+async function createAdmin({ email, password, name, role = 'owner', restaurantIds = [], createdBy = null, recoveryKey = null }) {
   email = String(email || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw badRequest('Enter a valid e-mail address.', 'VALIDATION');
   const problem = passwordProblem(password);
   if (problem) throw badRequest(problem, 'WEAK_PASSWORD');
+  if (recoveryKey !== null && recoveryKey !== undefined && String(recoveryKey).trim().length < 6) {
+    throw badRequest('Recovery key must be at least 6 characters.', 'VALIDATION');
+  }
   const hash = await hashPassword(password);
+  const recoveryHash = recoveryKey ? await hashPassword(String(recoveryKey).trim()) : null;
   return db.tx(async (c) => {
     const u = (await c.query(
       `INSERT INTO users(kind, email, full_name, password_hash) VALUES ('admin', $1, $2, $3) RETURNING id`,
       [email, String(name || 'Admin').trim().slice(0, 80), hash])).rows[0];
-    await c.query('INSERT INTO admin_users(user_id, role, created_by) VALUES ($1,$2,$3)', [u.id, role, createdBy]);
+    await c.query('INSERT INTO admin_users(user_id, role, created_by, recovery_hash) VALUES ($1,$2,$3,$4)', [u.id, role, createdBy, recoveryHash]);
     if (role === 'manager') for (const rid of restaurantIds) await c.query('INSERT INTO admin_restaurants(admin_user_id, restaurant_id) VALUES ($1,$2)', [u.id, rid]);
     return u.id;
   });

@@ -80,8 +80,16 @@ A.btn = (label, o = {}) => `<button type="${o.type || 'button'}" ${o.act ? `data
 A.badge = (text, tone = 'gray') => { const t = { gray: 'bg-gray-100 text-gray-700', green: 'bg-emerald-100 text-emerald-800', amber: 'bg-amber-100 text-amber-900', red: 'bg-rose-100 text-rose-800', blue: 'bg-blue-100 text-blue-800', violet: 'bg-violet-100 text-violet-800', orange: 'bg-orange-100 text-orange-900' }[tone] || 'bg-gray-100'; return `<span class="inline-block px-2 py-0.5 rounded-full text-[10.5px] font-extrabold whitespace-nowrap ${t}">${esc(text)}</span>`; };
 A.STATUS = { new: ['New Order', 'amber'], pending_confirmation: ['Pending Confirmation', 'amber'], confirmed: ['Confirmed', 'blue'], preparing: ['Preparing', 'orange'], ready_for_pickup: ['Ready for Pickup', 'violet'], out_for_delivery: ['Out for Delivery', 'violet'], delivered: ['Delivered', 'green'], cancelled: ['Cancelled', 'red'] };
 A.statusBadge = (s) => { const [l, t] = A.STATUS[s] || [s, 'gray']; return A.badge(l, t); };
-A.PAY = { cod: 'Cash on Delivery', upi_whatsapp: 'UPI via WhatsApp', razorpay: 'Online (Razorpay)' };
-A.PAYSTATUS = { pending: ['Pending', 'amber'], paid: ['Paid', 'green'], failed: ['Failed', 'red'], refunded: ['Refunded', 'gray'] };
+A.PAY = { cod: 'Cash on Delivery', upi_whatsapp: 'UPI / QR Payment', razorpay: 'Online (Razorpay)' };
+A.PAYSTATUS = {
+  pending: ['Pending', 'amber'],
+  verification_pending: ['Needs Verification', 'blue'],
+  verified: ['Verified', 'green'],
+  paid: ['Verified', 'green'],
+  failed: ['Failed', 'red'],
+  rejected: ['Rejected', 'red'],
+  refunded: ['Refunded', 'gray'],
+};
 A.payBadge = (s) => { const [l, t] = A.PAYSTATUS[s] || [s, 'gray']; return A.badge(l, t); };
 /** Reads a <form> into an object: checkboxes → booleans; empty strings stay '' (server normalises). */
 A.formData = (form) => { const o = {}; $$('input, select, textarea', form).forEach((el) => { if (!el.name) return; if (el.type === 'checkbox') o[el.name] = el.checked; else if (el.type === 'radio') { if (el.checked) o[el.name] = el.value; } else o[el.name] = el.value; }); return o; };
@@ -116,21 +124,67 @@ A.actions['nav-open'] = () => { $('#sidebar').classList.remove('-translate-x-ful
 A.actions['nav-close'] = () => { $('#sidebar').classList.add('-translate-x-full'); $('#navBackdrop').classList.add('hidden'); };
 
 /* ---------------- auth views ---------------- */
-A.onSignedOut = (msg) => { A.user = null; A.state.store = null; const sb = $('#storeToggleBtn'); if (sb) sb.classList.add('hidden'); A.stopPolling(); A.cleanup && A.cleanup(); A.cleanup = null; $('#appView').classList.add('hidden'); $('#loginView').classList.remove('hidden'); const er = $('#loginError'); if (msg) { er.textContent = msg; er.classList.remove('hidden'); } else er.classList.add('hidden'); document.title = 'Sign in · Bhookzy Admin'; };
+A.showAuthView = (mode = 'login') => {
+  $('#loginForm').classList.toggle('hidden', mode !== 'login');
+  $('#setupForm').classList.toggle('hidden', mode !== 'setup');
+  $('#forgotForm').classList.toggle('hidden', mode !== 'forgot');
+  $('#authCardTitle').textContent = mode === 'setup' ? 'Initial Admin Setup' : mode === 'forgot' ? 'Reset Admin Password' : 'Bhookzy Admin';
+  $('#authCardSub').textContent = mode === 'setup'
+    ? 'Create your secure Owner Admin ID and Password'
+    : mode === 'forgot'
+      ? 'Recover access with your Recovery Key'
+      : 'Sign in to manage orders, payments, menu and sales';
+  ['loginError', 'setupError', 'forgotError'].forEach((id) => $('#' + id)?.classList.add('hidden'));
+};
+A.actions['show-forgot'] = () => A.showAuthView('forgot');
+A.actions['show-login'] = () => A.showAuthView('login');
+
+A.onSignedOut = (msg, mode = 'login') => {
+  A.user = null; A.state.store = null; const sb = $('#storeToggleBtn'); if (sb) sb.classList.add('hidden');
+  A.stopPolling(); A.cleanup && A.cleanup(); A.cleanup = null;
+  $('#appView').classList.add('hidden'); $('#loginView').classList.remove('hidden');
+  A.showAuthView(mode);
+  const er = $('#loginError'); if (msg && mode === 'login') { er.textContent = msg; er.classList.remove('hidden'); } else er.classList.add('hidden');
+  document.title = mode === 'setup' ? 'Setup · Bhookzy Admin' : 'Sign in · Bhookzy Admin';
+};
 A.submits.login = async (f) => {
   const er = $('#loginError'); er.classList.add('hidden'); const btn = $('button[type=submit]', f); btn.disabled = true;
   try { const r = await A.api('/auth/login', { method: 'POST', body: A.formData(f) }); f.reset(); A.start(r.user); }
   catch (e) { er.textContent = e.message; er.classList.remove('hidden'); } finally { btn.disabled = false; }
 };
+A.submits['admin-setup'] = async (f) => {
+  const er = $('#setupError'); er.classList.add('hidden');
+  const d = A.formData(f);
+  if (d.password !== d.password2) { er.textContent = 'Passwords do not match.'; er.classList.remove('hidden'); return; }
+  const btn = $('button[type=submit]', f); btn.disabled = true;
+  try {
+    const r = await A.api('/auth/setup', { method: 'POST', body: { full_name: d.full_name, email: d.email, password: d.password, recovery_key: d.recovery_key } });
+    f.reset(); A.toast('Admin account created'); A.start(r.user);
+  } catch (e) { er.textContent = e.message; er.classList.remove('hidden'); } finally { btn.disabled = false; }
+};
+A.submits['forgot-pw'] = async (f) => {
+  const er = $('#forgotError'); er.classList.add('hidden');
+  const d = A.formData(f);
+  if (d.new_password !== d.new_password2) { er.textContent = 'New passwords do not match.'; er.classList.remove('hidden'); return; }
+  const btn = $('button[type=submit]', f); btn.disabled = true;
+  try {
+    const r = await A.api('/auth/forgot-password', { method: 'POST', body: { email: d.email, recovery_key: d.recovery_key, new_password: d.new_password } });
+    f.reset(); A.showAuthView('login'); A.toast(r.message || 'Password reset. Please sign in.');
+  } catch (e) { er.textContent = e.message; er.classList.remove('hidden'); } finally { btn.disabled = false; }
+};
 A.actions.logout = async () => { try { await A.api('/auth/logout', { method: 'POST', body: {} }); } catch (_) { /* ignore */ } location.hash = ''; A.onSignedOut(); };
 A.actions['change-password'] = () => {
-  const m = A.modal({ title: 'Change password', body: `<form data-submit="changepw" class="space-y-3">${A.field('Current password', 'current_password', '', { type: 'password', required: true, attrs: 'autocomplete="current-password"' })}${A.field('New password', 'new_password', '', { type: 'password', required: true, hint: 'At least 10 characters, with letters and a number.', attrs: 'autocomplete="new-password"' })}<p class="err hidden text-xs font-bold text-rose-600"></p>${A.btn('Update password', { type: 'submit' })}</form>` });
+  const m = A.modal({ title: 'Password & Recovery Key', body: `<div class="space-y-5">
+    <form data-submit="changepw" class="space-y-3"><h3 class="text-xs font-extrabold uppercase text-gray-500">Change Password</h3>${A.field('Current password', 'current_password', '', { type: 'password', required: true, attrs: 'autocomplete="current-password"' })}${A.field('New password', 'new_password', '', { type: 'password', required: true, hint: 'At least 10 characters, with letters and a number.', attrs: 'autocomplete="new-password"' })}<p class="err hidden text-xs font-bold text-rose-600"></p>${A.btn('Update password', { type: 'submit' })}</form>
+    <form data-submit="setrecovery" class="space-y-3 pt-4 border-t border-bhookzy-border"><h3 class="text-xs font-extrabold uppercase text-gray-500">Set / Update Recovery Key (for Forgot Password)</h3>${A.field('Current password', 'current_password', '', { type: 'password', required: true })}${A.field('New recovery key', 'recovery_key', '', { type: 'password', required: true, hint: 'Minimum 6 characters. Keep this private.' })}<p class="err hidden text-xs font-bold text-rose-600"></p>${A.btn('Save recovery key', { type: 'submit', kind: 'dark' })}</form>
+  </div>` });
   A.submits.changepw = async (f) => { try { await A.api('/auth/change-password', { method: 'POST', body: A.formData(f) }); m.close(); A.toast('Password updated. Other sessions were signed out.'); } catch (e) { const p = $('.err', f); p.textContent = e.message; p.classList.remove('hidden'); } };
+  A.submits.setrecovery = async (f) => { try { await A.api('/auth/recovery-key', { method: 'POST', body: A.formData(f) }); m.close(); A.toast('Recovery key updated'); } catch (e) { const p = $('.err', f); p.textContent = e.message; p.classList.remove('hidden'); } };
 };
 
 /* ---------------- navigation / router ---------------- */
 A.NAV = [
-  ['dashboard', 'Dashboard', '📊'], ['orders', 'Orders', '🧾'], ['reports', 'Sales & Reports', '💹'], ['menu', 'Menu & Dishes', '🍽️'],
+  ['dashboard', 'Dashboard', '📊'], ['orders', 'Orders', '🧾'], ['payments', 'Payments', '💳'], ['reports', 'Sales & Reports', '💹'], ['menu', 'Menu & Dishes', '🍽️'],
   ['restaurants', 'Restaurants', '🏪', true], ['coupons', 'Coupons', '🎟️', true], ['customers', 'Customers', '👥', true], ['reviews', 'Reviews', '⭐', true],
   ['settings', 'Settings', '⚙️', true], ['team', 'Team', '🔐', true], ['activity', 'Activity Log', '📜', true],
 ];

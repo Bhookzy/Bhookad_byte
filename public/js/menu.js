@@ -82,6 +82,14 @@ function renderBrand() {
   }
   banner.textContent = msg; banner.classList.toggle('hidden', !msg);
   $('footerText').innerHTML = `<strong class="text-bhookzy-charcoal">${esc(s.business.name)}.com</strong> • ${esc(s.footer.text || '')}`;
+  const fc = $('footerContacts');
+  if (fc) {
+    const nums = Array.isArray(s.business.contact_numbers) && s.business.contact_numbers.length ? s.business.contact_numbers : (s.business.phone ? [s.business.phone] : []);
+    const links = nums.map((n) => `<a href="tel:${esc(n)}" class="font-bold text-gray-700 hover:text-bhookzy-crimson">📞 ${esc(n)}</a>`);
+    if (s.business.maps_url) links.push(`<a href="${esc(s.business.maps_url)}" target="_blank" rel="noopener noreferrer" class="font-bold text-bhookzy-crimson hover:underline">📍 Google Maps</a>`);
+    fc.innerHTML = links.join('');
+  }
+  document.querySelectorAll('.upi-num-lbl').forEach((el) => { el.textContent = (s.payment && s.payment.upi_number) || '9110062453'; });
   const em = $('footerEmail'); em.textContent = s.business.email; em.href = 'mailto:' + s.business.email;
   const soc = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube'], ['x', 'X']].filter(([k]) => s.social[k]);
   $('footerSocial').innerHTML = soc.map(([k, label]) => `<a href="${esc(s.social[k])}" target="_blank" rel="noopener noreferrer" class="font-bold text-gray-600 hover:text-bhookzy-crimson">${label}</a>`).join('');
@@ -160,7 +168,12 @@ function renderRestaurants() {
           <span class="text-[9.5px] font-bold text-gray-500">${esc(r.hours_text || '')}</span>
           <button type="button" data-act="rest" data-id="${r.id}" class="px-3 py-1 rounded-xl bg-gradient-to-r ${r.is_featured ? 'from-red-600 to-bhookzy-crimson' : 'from-bhookzy-orange to-bhookzy-crimson'} text-white text-[11px] font-extrabold shadow-2xs hover:brightness-105">View Menu ➔</button>
         </div>
-      </div></article>`;
+      </div>
+      ${(r.address || (r.contact_numbers && r.contact_numbers.length) || r.maps_url) ? `<div class="mt-2 pt-2 border-t border-bhookzy-border/60 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-gray-600">
+        ${r.address ? `<span class="truncate max-w-full">📍 ${esc(r.address)}</span>` : ''}
+        ${(r.contact_numbers || []).map((n) => `<a href="tel:${esc(n)}" class="font-bold text-gray-700 hover:text-bhookzy-crimson">📞 ${esc(n)}</a>`).join('')}
+        ${r.maps_url ? `<a href="${esc(r.maps_url)}" target="_blank" rel="noopener noreferrer" class="font-extrabold text-bhookzy-crimson hover:underline ml-auto">🗺️ Map</a>` : ''}
+      </div>` : ''}</article>`;
   }).join('');
 }
 function renderDeals() {

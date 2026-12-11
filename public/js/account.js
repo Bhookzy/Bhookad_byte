@@ -11,7 +11,15 @@ const STATUS_STYLE = {
   delivered: 'bg-emerald-100 text-emerald-900 border-emerald-300',
   cancelled: 'bg-rose-100 text-rose-900 border-rose-300',
 };
-const PAY_STATUS = { pending: 'Payment pending', paid: 'Paid', failed: 'Payment failed', refunded: 'Refunded' };
+const PAY_STATUS = {
+  pending: 'Pending',
+  verification_pending: 'Verification Pending',
+  verified: 'Verified',
+  paid: 'Verified',
+  failed: 'Failed',
+  rejected: 'Rejected',
+  refunded: 'Refunded',
+};
 
 let myOrders = [];
 let tracked = null;
@@ -283,8 +291,10 @@ function orderCardHtml(o, expanded) {
     <ul class="text-[11px] text-gray-700 space-y-0.5">${items}</ul>
     <div class="flex items-center justify-between text-[11px]">
       <span class="font-extrabold text-bhookzy-charcoal">${inr(o.bill.total)} <span class="font-semibold text-gray-500">• ${esc(o.payment.method_label)}</span></span>
-      <span class="font-bold ${o.payment.status === 'paid' ? 'text-bhookzy-veg' : 'text-gray-500'}">${esc(PAY_STATUS[o.payment.status] || o.payment.status)}</span>
+      <span class="font-bold ${['paid', 'verified'].includes(o.payment.status) ? 'text-bhookzy-veg' : ['rejected', 'failed'].includes(o.payment.status) ? 'text-rose-600' : 'text-amber-700'}">${esc(PAY_STATUS[o.payment.status] || o.payment.status)}</span>
     </div>
+    ${o.payment.reference ? `<p class="text-[10.5px] text-gray-600">Ref: <span class="font-bold">${esc(o.payment.reference)}</span></p>` : ''}
+    ${o.payment.rejection_reason ? `<p class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1">Payment rejected: ${esc(o.payment.rejection_reason)}</p>` : ''}
     ${o.address ? `<p class="text-[10.5px] text-gray-500 truncate">📍 ${esc(o.address.tag)}: ${esc(o.address.house)}, ${esc(o.address.area)}</p>` : ''}
     ${o.cancel_reason ? `<p class="text-[11px] font-bold text-rose-700">Reason: ${esc(o.cancel_reason)}</p>` : ''}
     ${o.awaiting_confirmation ? '<p class="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">Not confirmed yet. If you have not sent the WhatsApp message, tap “Send on WhatsApp”.</p>' : ''}
@@ -689,7 +699,7 @@ BK.syncAdminEntry = syncAdminEntry;
 (() => {
   let taps = 0; let timer = null;
   const openAdmin = () => { location.href = '/admin'; };
-  ['brandLogo', 'authBrandLogo'].forEach((id) => {
+  ['brandLogo', 'authBrandLogo', 'footerText'].forEach((id) => {
     const el = $(id);
     if (!el) return;
     el.addEventListener('click', (e) => {

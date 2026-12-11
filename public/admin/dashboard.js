@@ -80,8 +80,17 @@ A.pages.dashboard = {
     const f = A.state.f; const q = qs(f, { granularity: f.gran });
     const [bar0, d, queue] = await Promise.all([A.filterBar({ extra: `<span class="ml-auto inline-flex rounded-xl border border-bhookzy-border bg-white overflow-hidden text-xs font-bold" role="tablist" aria-label="Chart period">${[['day', 'Daily'], ['week', 'Weekly'], ['month', 'Monthly']].map(([v, l]) => `<button type="button" role="tab" aria-selected="${f.gran === v}" data-act="gran" data-v="${v}" class="px-3 py-2 ${f.gran === v ? 'bg-bhookzy-charcoal text-amber-300' : 'text-gray-600'}">${l}</button>`).join('')}</span>` }),
       A.api('/dashboard?' + q), A.api('/orders?status=active&page_size=8')]);
-    const s = d.summary; const inProg = s.confirmed_orders + s.preparing_orders + s.ready_orders + s.out_for_delivery_orders;
+    const s = d.summary; const ov = d.overview || {}; const inProg = s.confirmed_orders + s.preparing_orders + s.ready_orders + s.out_for_delivery_orders;
     const hdr = `<p class="text-xs text-gray-500 mb-3">Showing <strong>${esc(d.range.label)}</strong> (${esc(d.range.from)}${d.range.from !== d.range.to ? ' → ' + esc(d.range.to) : ''}) • all figures come from real orders in your database.</p>`;
+    const overviewRow = `<div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 mb-3">
+      ${kpi('Restaurants', num0(ov.total_restaurants || 0), { href: '#/restaurants', sub: 'Active kitchens' })}
+      ${kpi('Dishes', num0(ov.total_dishes || 0), { href: '#/menu', sub: 'Active menu items' })}
+      ${kpi('Total orders', num0(ov.total_orders || 0), { href: '#/orders', sub: 'All time' })}
+      ${kpi('Pending orders', num0(ov.pending_orders || 0), { href: '#/orders?status=new', cls: ov.pending_orders ? 'text-bhookzy-crimson' : '', sub: 'Need confirmation' })}
+      ${kpi('Pending verify', num0(ov.pending_verifications || 0), { href: '#/payments?status=verification_pending', cls: ov.pending_verifications ? 'text-blue-700' : '', sub: 'UPI verifications' })}
+      ${kpi('Verified pay', num0(ov.verified_payments || 0), { href: '#/payments?status=verified', cls: 'text-bhookzy-veg', sub: 'Approved payments' })}
+      ${kpi('Total revenue', inr0(ov.total_revenue || 0), { cls: 'text-bhookzy-veg', sub: 'Verified collected' })}
+    </div>`;
     const ord = `<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-3">
       ${kpi('Orders', num0(s.orders_total), { href: '#/orders', sub: 'All placed in period' })}
       ${kpi('Need action', num0(s.pending_orders), { href: '#/orders?status=new', cls: s.pending_orders ? 'text-bhookzy-crimson' : '', sub: 'New / pending confirmation' })}
@@ -102,7 +111,7 @@ A.pages.dashboard = {
     const empty = s.orders_total === 0 ? `<div class="mb-4 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">No orders in this period yet — figures will appear as soon as customers order.</div>` : '';
     const live = A.card('🛎️ Orders needing attention', queue.rows.length ? `<div class="divide-y divide-bhookzy-border/70">${queue.rows.map((o) => `<a href="#/orders?open=${o.id}" class="flex items-center justify-between gap-2 py-2 hover:bg-[#FAF8F5] -mx-2 px-2 rounded-lg"><span class="min-w-0"><span class="font-extrabold text-sm">${esc(o.order_code)}</span> <span class="text-xs text-gray-500">${esc(o.customer_name)} • ${esc(o.restaurant_name)}</span><span class="block text-[11px] text-gray-500 truncate">${esc(o.items_summary || '')}</span></span><span class="text-right shrink-0">${A.statusBadge(o.status)}<span class="block text-xs font-extrabold mt-0.5">${inr(o.total)}</span></span></a>`).join('')}</div>` : A.empty('✅', 'Nothing waiting — you are all caught up.'), `<a href="#/orders" class="text-xs font-extrabold text-bhookzy-crimson">All orders ➔</a>`);
     const rest = d.by_restaurant.length > 1 ? A.card('By restaurant', `<div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead><tr class="text-gray-500"><th class="py-1">Restaurant</th><th class="text-right">Orders</th><th class="text-right">Delivered</th><th class="text-right">Delivered sales</th><th class="text-right" title="Estimated, not profit">Est. margin</th></tr></thead><tbody>${d.by_restaurant.map((r) => `<tr class="border-t border-bhookzy-border/60"><td class="py-1.5 font-bold">${esc(r.name)}</td><td class="text-right">${num0(r.orders)}</td><td class="text-right">${num0(r.delivered_orders)}</td><td class="text-right font-bold">${inr0(r.delivered_sales)}</td><td class="text-right">${inr0(r.est_margin)}</td></tr>`).join('')}</tbody></table></div>`) : '';
-    root.innerHTML = '<div id="dashStoreCard" class="hidden mb-3"></div>' + hdr.replace('mb-3', 'mb-2') + (await Promise.resolve(bar0)) + empty + ord + money + tot
+    root.innerHTML = '<div id="dashStoreCard" class="hidden mb-3"></div>' + overviewRow + hdr.replace('mb-3', 'mb-2') + (await Promise.resolve(bar0)) + empty + ord + money + tot
       + `<div class="grid lg:grid-cols-2 gap-3 mb-3">${chartBox('chSales', 'Order value vs delivered sales') }${chartBox('chOrders', 'Orders received')}</div>`
       + `<div class="grid lg:grid-cols-2 gap-3 mb-3">${chartBox('chPay', 'Orders by payment method', 'h-40')}${chartBox('chTop', 'Top dishes (units sold)', 'h-64')}</div>`
       + `<div class="grid lg:grid-cols-2 gap-3 mb-3">${live}${rest || A.card('Payment methods', payTable(d.payment_mix))}</div>` + A.DEFS;

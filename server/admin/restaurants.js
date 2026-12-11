@@ -8,12 +8,16 @@ const { bumpMenuVersion } = require('../lib/settings');
 
 const router = express.Router();
 
+const mapsUrl = z.string().nullish().transform((s) => (s || '').trim()).refine((s) => !s || (s.length <= 500 && /^https?:\/\/[^\s"'<>]+$/i.test(s)), 'Enter a valid Google Maps link starting with https://');
+
 const schema = z.object({
   name: text(2, 80),
   description: optText(600, true),
   cuisine_text: optText(160),
   logo_url: imageUrl, cover_url: imageUrl,
   address: optText(240), area: optText(80), phone: optText(20),
+  contact_numbers: z.array(text(5, 20)).max(6).optional().default([]),
+  maps_url: mapsUrl.transform((s) => s || null),
   latitude: z.union([z.null(), z.literal(''), z.coerce.number().min(-90).max(90)]).optional().transform((v) => (v === '' || v === undefined ? null : v)),
   longitude: z.union([z.null(), z.literal(''), z.coerce.number().min(-180).max(180)]).optional().transform((v) => (v === '' || v === undefined ? null : v)),
   delivery_available: bool.default(true),
@@ -28,11 +32,18 @@ const schema = z.object({
   sort_order: z.coerce.number().int().min(0).max(9999).default(0),
   rating: z.union([z.null(), z.literal(''), z.coerce.number().min(0).max(5)]).optional().transform((v) => (v === '' || v === undefined ? null : v)),
   rating_count_text: optText(40),
-}).refine((r) => r.est_delivery_max >= r.est_delivery_min, { message: 'Max delivery time must be at least the min', path: ['est_delivery_max'] });
+}).refine((r) => r.est_delivery_max >= r.est_delivery_min, { message: 'Max delivery time must be at least the min', path: ['est_delivery_max'] })
+  .transform((r) => {
+    const nums = [...new Set((r.contact_numbers || []).filter(Boolean))];
+    if (!nums.length && r.phone) nums.push(r.phone);
+    return { ...r, contact_numbers: nums, phone: nums[0] || r.phone || null };
+  });
 
-const COLS = ['name', 'description', 'cuisine_text', 'logo_url', 'cover_url', 'address', 'area', 'phone', 'latitude', 'longitude', 'delivery_available',
+const COLS = ['name', 'description', 'cuisine_text', 'logo_url', 'cover_url', 'address', 'area', 'phone', 'contact_numbers', 'maps_url', 'latitude', 'longitude', 'delivery_available',
   'min_order_value', 'delivery_charge', 'free_delivery_above', 'prep_time_min', 'est_delivery_min', 'est_delivery_max', 'online_ordering_enabled',
   'is_featured', 'is_active', 'sort_order', 'rating', 'rating_count_text'];
+
+const colVal = (b, k) => (k === 'contact_numbers' ? JSON.stringify(b.contact_numbers || []) : b[k]);
 
 const hoursSchema = z.array(z.object({
   day_of_week: z.coerce.number().int().min(0).max(6), opens_at: timeStr, closes_at: timeStr, is_closed: bool.default(false),
@@ -84,7 +95,7 @@ router.post('/', requireOwner, asyncH(async (req, res) => {
   const slug = await uniqueSlug(b.name);
   const r = await db.tx(async (c) => {
     const cols = ['slug', ...COLS];
-    const vals = [slug, ...COLS.map((k) => b[k])];
+    const vals = [slug, ...COLS.map((k) => colVal(b, k))];
     const row = (await c.query(`INSERT INTO restaurants (${cols.join(',')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(',')}) RETURNING *`, vals)).rows[0];
     for (let d = 0; d < 7; d++) await c.query('INSERT INTO restaurant_hours(restaurant_id, day_of_week) VALUES ($1,$2)', [row.id, d]);
     await bumpMenuVersion(c);
@@ -99,7 +110,7 @@ router.put('/:id', requireOwner, asyncH(async (req, res) => {
   const rid = parse(id, req.params.id);
   const b = parse(schema, req.body);
   const sets = COLS.map((k, i) => `${k} = $${i + 2}`).join(', ');
-  const r = (await db.query(`UPDATE restaurants SET ${sets} WHERE id = $1 RETURNING *`, [rid, ...COLS.map((k) => b[k])])).rows[0];
+  const r = (await db.query(`UPDATE restaurants SET ${sets} WHERE id = $1 RETURNING *`, [rid, ...COLS.map((k) => colVal(b, k))])).rows[0];
   if (!r) throw notFound('Restaurant not found');
   await bumpMenuVersion(); req.app.locals.invalidateMenuCache();
   await audit(req, 'restaurant_update', 'restaurant', rid, { name: r.name });

@@ -7,8 +7,10 @@ const DEFAULTS = {
     name: 'Bhookzy',
     tagline: 'Har Bite Mein Swaad, Har Order Mein Bharosa.',
     phone: '9110062453',
+    contact_numbers: ['9110062453'],
     email: 'support@bhookzy.com',
     address: 'Kanke Road & Morabadi, Ranchi, Jharkhand',
+    maps_url: '',
     service_area_text: 'Kanke Road, Morabadi, Ranchi',
   },
   whatsapp: { order_number: '919110062453', support_number: '919110062453' },
@@ -33,15 +35,24 @@ const DEFAULTS = {
     min_order_value: 0,
     delivery_info: 'Express delivery within 3 KM of Kanke Road & Morabadi. FREE delivery on orders ₹149+, ₹20 below ₹149.',
   },
-  payment: { cod_enabled: true, upi_whatsapp_enabled: true, upi_id: '' },
+  payment: {
+    cod_enabled: true,
+    upi_whatsapp_enabled: true,
+    upi_number: '9110062453',
+    upi_id: '9110062453@upi',
+    upi_name: 'Bhookzy',
+    upi_qr_url: '',
+    manual_verification_enabled: true,
+  },
+  cloudinary: { cloud_name: '', api_key: '', api_secret: '' },
 };
 
 const PUBLIC_KEYS = {
-  business: ['name', 'tagline', 'phone', 'email', 'address', 'service_area_text'],
+  business: ['name', 'tagline', 'phone', 'contact_numbers', 'email', 'address', 'maps_url', 'service_area_text'],
   whatsapp: ['order_number', 'support_number'],
   branding: null, social: null, footer: null, hours: null,
   service: ['accepting_orders', 'temporarily_closed', 'closed_message', 'enforce_hours', 'default_delivery_charge', 'default_free_delivery_threshold', 'min_order_value', 'delivery_info'],
-  payment: ['cod_enabled', 'upi_whatsapp_enabled'],   // upi_id is NOT public: the owner shares it manually on WhatsApp
+  payment: ['cod_enabled', 'upi_whatsapp_enabled', 'upi_number', 'upi_name', 'upi_qr_url', 'manual_verification_enabled'],   // upi_id stays off /api/menu; served at checkout
 };
 
 let cache = null; let cachedAt = 0;

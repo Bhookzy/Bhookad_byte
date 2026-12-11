@@ -1,13 +1,18 @@
 'use strict';
 const express = require('express');
+const crypto = require('crypto');
+const multer = require('multer');
 const { z } = require('zod');
 const db = require('../db');
-const { asyncH, parse } = require('../lib/util');
-const { text, optText, id, phone } = require('../lib/schemas');
+const config = require('../config');
+const { asyncH, parse, badRequest, notFound, conflict } = require('../lib/util');
+const { text, optText, id, phone, imageUrl } = require('../lib/schemas');
 const { getSettings, publicSettings } = require('../lib/settings');
 const { loadPublicMenu } = require('../lib/catalog');
 const { quote, publicQuote } = require('../lib/pricing');
 const { createOrder, trackOrder, lookupDeviceOrders } = require('../lib/orders');
+const { buildUpiPayload } = require('../lib/upi');
+const { saveImage } = require('../lib/media');
 const { originCheck } = require('../middleware/auth');
 const { attachCustomer } = require('../middleware/customerAuth');
 const { rateLimit } = require('../middleware/rateLimit');
@@ -47,6 +52,13 @@ const quoteLimit = rateLimit({ windowMs: 60_000, max: 90, name: 'quote' });
 const orderLimit = rateLimit({ windowMs: 10 * 60_000, max: 15, name: 'order', message: 'Too many order attempts. Please wait a few minutes.' });
 const trackLimit = rateLimit({ windowMs: 10 * 60_000, max: 40, name: 'track' });
 const reviewLimit = rateLimit({ windowMs: 60 * 60_000, max: 8, name: 'review' });
+const proofLimit = rateLimit({ windowMs: 60 * 60_000, max: 25, name: 'payment_proof' });
+const proofUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.maxUploadBytes, files: 1 } });
+
+const safeEq = (a, b) => {
+  const x = Buffer.from(String(a || '')); const y = Buffer.from(String(b || ''));
+  return x.length > 0 && x.length === y.length && crypto.timingSafeEqual(x, y);
+};
 
 // ---- health ------------------------------------------------------------------------------------------------
 router.get('/health', asyncH(async (req, res) => {
@@ -95,7 +107,69 @@ router.post('/orders', orderLimit, asyncH(async (req, res) => {
   const result = await createOrder(body, { userId: req.customer ? req.customer.id : null });
   res.status(result.replay || result.duplicate ? 200 : 201).json({
     order: result.order, tracking_token: result.tracking_token, whatsapp_url: result.whatsapp_url,
+    upi: result.upi || null,
     replay: !!result.replay, duplicate: !!result.duplicate,
+  });
+}));
+
+router.get('/payment/upi', quoteLimit, asyncH(async (req, res) => {
+  const s = await getSettings();
+  if (!s.payment.upi_whatsapp_enabled) throw conflict('UPI payments are currently disabled.', 'PAYMENT_DISABLED');
+  const amount = Math.max(0, Math.min(1_000_000, Number(req.query.amount) || 0));
+  const orderCode = String(req.query.order_id || '').trim().slice(0, 20);
+  res.set('Cache-Control', 'no-store');
+  res.json({ upi: await buildUpiPayload(s.payment, { amount, orderCode }) });
+}));
+
+router.post('/payments/proof-upload', proofLimit, proofUpload.single('image'), asyncH(async (req, res) => {
+  if (!req.file) throw badRequest('Choose a payment screenshot to upload.', 'NO_FILE');
+  const img = await saveImage(req.file.buffer, req.customer ? req.customer.id : null);
+  res.status(201).json({ url: img.url, thumb_url: img.thumb_url || `${img.url}/thumb` });
+}));
+
+router.post('/orders/:orderCode/payment-proof', proofLimit, asyncH(async (req, res) => {
+  const code = String(req.params.orderCode || '').trim().toUpperCase();
+  const body = parse(z.object({
+    transaction_ref: optText(120),
+    screenshot_url: imageUrl,
+    phone: phone.optional(),
+    token: z.string().max(100).optional(),
+  }), req.body);
+  if (!body.transaction_ref && !body.screenshot_url) {
+    throw badRequest('Enter your UPI transaction / UTR reference or upload a payment screenshot.', 'VALIDATION');
+  }
+  const row = (await db.query(
+    `SELECT o.id, o.user_id, o.customer_phone, o.tracking_token, o.status, o.payment_method, p.status AS payment_status
+       FROM orders o JOIN payments p ON p.order_id = o.id WHERE o.order_code = $1`,
+    [code],
+  )).rows[0];
+  if (!row) throw notFound('Order not found.');
+  const userOwns = req.customer && row.user_id === req.customer.id;
+  const tokenOk = body.token && safeEq(body.token, row.tracking_token);
+  const phoneOk = body.phone && safeEq(body.phone, row.customer_phone);
+  if (!userOwns && !tokenOk && !phoneOk) throw notFound('Order not found.');
+  if (row.status === 'cancelled') throw conflict('This order is cancelled.', 'ORDER_CANCELLED');
+  if (['verified', 'paid'].includes(row.payment_status)) {
+    throw conflict('Payment for this order is already verified.', 'ALREADY_VERIFIED');
+  }
+  await db.tx(async (c) => {
+    await c.query(
+      `UPDATE payments
+          SET status = 'verification_pending',
+              reference = COALESCE($2, reference),
+              screenshot_url = COALESCE($3, screenshot_url),
+              rejection_reason = NULL
+        WHERE order_id = $1`,
+      [row.id, body.transaction_ref || null, body.screenshot_url || null],
+    );
+    await c.query(
+      `INSERT INTO order_status_history(order_id, from_status, to_status, note) VALUES ($1,$2,$2,$3)`,
+      [row.id, row.status, `Customer submitted UPI payment proof${body.transaction_ref ? ` (Ref: ${body.transaction_ref})` : ''}`],
+    );
+  });
+  res.json({
+    ok: true,
+    payment: { status: 'verification_pending', reference: body.transaction_ref || null, screenshot_url: body.screenshot_url || null },
   });
 }));
 

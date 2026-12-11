@@ -184,6 +184,7 @@ test('sales analytics reconcile: gross = pending + in-progress + delivered + can
 
   const r = await owner.get('/api/admin/dashboard?range=today');
   assert.equal(r.status, 200);
+  assert.ok(r.data.overview && r.data.overview.total_restaurants >= 3 && r.data.overview.total_dishes >= 270);
   const s = r.data.summary;
   assert.equal(s.orders_total, 5);
   assert.equal(s.delivered_sales, 209 + 458);
@@ -459,4 +460,45 @@ test('restaurant manager is confined to their restaurant and cannot reach owner-
 test('audit log records admin actions', async () => {
   const a = (await owner.get('/api/admin/activity')).data.activity;
   assert.ok(a.some((x) => x.action === 'order_status') && a.some((x) => x.action === 'product_create'));
+});
+
+test('admin setup lock, forgot-password recovery, UPI verification flow, and restaurant maps/contacts', async () => {
+  // Setup is locked because an admin already exists
+  assert.equal((await H.client(S.base).get('/api/admin/auth/setup-status')).data.needs_setup, false);
+  assert.equal((await H.client(S.base).post('/api/admin/auth/setup', { full_name: 'Hacker', email: 'hack@bhookzy.test', password: 'HackPass1234', recovery_key: 'mysecret1' })).status, 403);
+
+  // Recovery key + forgot password
+  assert.equal((await owner.post('/api/admin/auth/recovery-key', { current_password: 'Bhookzy-Test-2026', recovery_key: 'RecoverKey99' })).status, 200);
+  assert.equal((await H.client(S.base).post('/api/admin/auth/forgot-password', { email: 'owner@bhookzy.test', recovery_key: 'WrongKey', new_password: 'NewOwnerPass123' })).status, 401);
+  assert.equal((await H.client(S.base).post('/api/admin/auth/forgot-password', { email: 'owner@bhookzy.test', recovery_key: 'RecoverKey99', new_password: 'NewOwnerPass123' })).status, 200);
+  owner = await H.adminClient(S.base, 'owner@bhookzy.test', 'NewOwnerPass123');
+
+  // Restaurant contact numbers & Google Maps link
+  const rests = (await owner.get('/api/admin/restaurants')).data.restaurants;
+  const r0 = rests[0];
+  let ur = await owner.put(`/api/admin/restaurants/${r0.id}`, { ...r0, contact_numbers: ['9110062453', '9876543210'], maps_url: 'https://maps.google.com/?q=Kanke+Road+Ranchi' });
+  assert.equal(ur.status, 200);
+  const pubRest = (await pub.get('/api/menu')).data.restaurants.find((x) => x.id === r0.id);
+  assert.deepEqual(pubRest.contact_numbers, ['9110062453', '9876543210']);
+  assert.equal(pubRest.maps_url, 'https://maps.google.com/?q=Kanke+Road+Ranchi');
+
+  // UPI order: returns QR & 9110062453, blocks confirmation until payment is verified, then auto-confirms
+  const upiOrdPayload = await H.orderPayload(pub, { name: 'Veg Steam Momos', payment: 'upi_whatsapp', phone: nextPhone() });
+  const upiRes = await pub.post('/api/orders', upiOrdPayload.body);
+  assert.equal(upiRes.status, 201);
+  assert.equal(upiRes.data.upi.number, '9110062453');
+  assert.ok(upiRes.data.upi.qr_data_url.startsWith('data:image/png;base64,'));
+  const upiOid = (await H.db.query('SELECT id FROM orders WHERE order_code = $1', [upiRes.data.order.order_id])).rows[0].id;
+  assert.equal((await owner.patch(`/api/admin/orders/${upiOid}/status`, { to: 'confirmed' })).status, 409);
+
+  const proof = await pub.post(`/api/orders/${upiRes.data.order.order_id}/payment-proof`, { transaction_ref: 'UTR412345678901', token: upiRes.data.tracking_token });
+  assert.equal(proof.status, 200); assert.equal(proof.data.payment.status, 'verification_pending');
+
+  const pays = (await owner.get('/api/admin/payments?status=verification_pending')).data;
+  assert.ok(pays.rows.some((x) => x.order_id === upiOid && x.reference === 'UTR412345678901'));
+
+  const ver = await owner.patch(`/api/admin/payments/${upiOid}/verify`, { action: 'approve' });
+  assert.equal(ver.status, 200);
+  assert.equal(ver.data.order.payment_status, 'verified');
+  assert.equal(ver.data.order.status, 'confirmed');
 });
