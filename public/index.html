@@ -32,16 +32,8 @@
 
     <a href="#menuSectionAnchor" class="sr-only-bk focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:bg-white focus:px-3 focus:py-2 focus:rounded-lg">Skip to menu</a>
 
-    <!-- Auth Boot Splash (shown while checking session) -->
-    <div id="authBootSplash" class="fixed inset-0 z-50 luxury-website-bg flex items-center justify-center p-6">
-        <div class="text-center space-y-3">
-            <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-bhookzy-crimson to-bhookzy-orange text-white flex items-center justify-center text-2xl font-black shadow-lg">🍽️</div>
-            <p class="font-display text-sm font-extrabold text-bhookzy-charcoal">Loading your account…</p>
-        </div>
-    </div>
-
-    <!-- Auth Gate (Sign In / Sign Up required before accessing app, browsing food, or ordering) -->
-    <div id="authGate" class="hidden fixed inset-0 z-50 overflow-y-auto luxury-website-bg p-4">
+    <!-- Sign In / Create Account Modal (opened from header, bottom nav, or checkout) -->
+    <div id="authModal" role="dialog" aria-modal="true" aria-label="Sign in or create account" class="hidden fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs p-4" onclick="if(event.target===this) closeAuthModal()">
         <div class="min-h-full flex items-center justify-center">
         <div class="bg-white rounded-3xl max-w-md w-full my-auto border border-bhookzy-border shadow-2xl overflow-hidden animate-pop">
             <div class="bg-gradient-to-r from-[#8B151E] via-[#C82333] to-[#FF5A00] text-white p-5 space-y-2">
@@ -52,13 +44,13 @@
                             <span style="display:none" class="text-base font-black text-amber-200">B</span>
                         </div>
                         <div class="min-w-0">
-                            <h1 id="authBrandName" class="font-display text-xl font-extrabold tracking-tight leading-none truncate">Bhookzy</h1>
+                            <h2 id="authBrandName" class="font-display text-xl font-extrabold tracking-tight leading-none truncate">Bhookzy</h2>
                             <p id="authBrandTagline" class="text-[11px] text-amber-100 font-semibold truncate mt-0.5">Har Bite Mein Swaad, Har Order Mein Bharosa.</p>
                         </div>
                     </div>
-                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-300/50 text-emerald-100 text-[10px] font-extrabold shrink-0">100% Pure Veg</span>
+                    <button type="button" onclick="closeAuthModal()" aria-label="Close" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 text-white font-bold text-xs flex items-center justify-center shrink-0">✕</button>
                 </div>
-                <p class="text-xs text-amber-50/95 leading-snug pt-1">Sign in or create an account to browse the menu, save delivery addresses, and track your orders.</p>
+                <p class="text-xs text-amber-50/95 leading-snug pt-1">Sign in or create an account to save delivery addresses, track orders, and reorder in one tap.</p>
             </div>
 
             <div class="p-5 space-y-4">
@@ -81,7 +73,7 @@
                             <button type="button" onclick="togglePassVis('loginPassInput', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-extrabold text-gray-500 hover:text-bhookzy-crimson px-1.5 py-1">Show</button>
                         </div>
                     </div>
-                    <button type="submit" id="loginSubmitBtn" class="w-full py-3 rounded-2xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange hover:brightness-105 text-white font-extrabold text-xs sm:text-sm shadow-md transition-all">Sign In &amp; Browse Menu ➔</button>
+                    <button type="submit" id="loginSubmitBtn" class="w-full py-3 rounded-2xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange hover:brightness-105 text-white font-extrabold text-xs sm:text-sm shadow-md transition-all">Sign In ➔</button>
                     <p class="text-center text-[11px] text-gray-500">New here? <button type="button" onclick="switchAuthTab('signup')" class="font-extrabold text-bhookzy-crimson hover:underline">Create an account</button></p>
                 </form>
 
@@ -111,9 +103,22 @@
                         <label for="signupPass2Input" class="block text-[11px] font-extrabold text-gray-700 mb-1">Confirm Password</label>
                         <input type="password" id="signupPass2Input" required autocomplete="new-password" minlength="8" maxlength="200" placeholder="Re-enter password" class="w-full px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange focus:bg-white">
                     </div>
-                    <button type="submit" id="signupSubmitBtn" class="w-full py-3 rounded-2xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange hover:brightness-105 text-white font-extrabold text-xs sm:text-sm shadow-md transition-all">Create Account &amp; Start Ordering ➔</button>
+                    <button type="submit" id="signupSubmitBtn" class="w-full py-3 rounded-2xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange hover:brightness-105 text-white font-extrabold text-xs sm:text-sm shadow-md transition-all">Create Account ➔</button>
                     <p class="text-center text-[11px] text-gray-500">Already have an account? <button type="button" onclick="switchAuthTab('login')" class="font-extrabold text-bhookzy-crimson hover:underline">Sign in</button></p>
                 </form>
+
+                <details id="guestTrackDetails" class="pt-2 border-t border-bhookzy-border text-xs">
+                    <summary class="cursor-pointer font-extrabold text-gray-600 hover:text-bhookzy-crimson">📍 Track a guest order by Order ID &amp; Phone</summary>
+                    <form id="guestTrackForm" onsubmit="handleGuestTrackSubmit(event)" class="mt-2.5 space-y-2">
+                        <div class="grid grid-cols-2 gap-2">
+                            <input type="text" id="guestTrackIdInput" required maxlength="20" autocapitalize="characters" placeholder="BKZ-123456" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold uppercase">
+                            <input type="tel" id="guestTrackPhoneInput" required inputmode="numeric" maxlength="10" placeholder="10-digit phone" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
+                        </div>
+                        <button type="submit" class="w-full py-2 rounded-xl bg-bhookzy-charcoal text-amber-300 font-extrabold text-xs">Track Order</button>
+                        <div id="guestTrackResult" class="hidden"></div>
+                    </form>
+                </details>
+
                 <a href="/admin" id="authAdminLink" class="hidden block text-center text-[11px] font-extrabold text-bhookzy-charcoal hover:text-bhookzy-crimson pt-1">⚙️ Open Admin Panel ➔</a>
             </div>
         </div>
@@ -127,7 +132,7 @@
     <div id="storeBanner" role="status" class="hidden bg-amber-100 text-amber-950 text-center py-1.5 px-4 text-xs font-extrabold tracking-wide z-50 border-b border-amber-300"></div>
 
     <!-- 1. UPDATED APP-STYLE HEADER (Menu + Brand & Tagline + Bell + Cart) -->
-    <header id="appHeader" class="hidden sticky top-0 z-40 w-full max-w-full bg-white/95 backdrop-blur-md border-b border-bhookzy-border shrink-0">
+    <header id="appHeader" class="sticky top-0 z-40 w-full max-w-full bg-white/95 backdrop-blur-md border-b border-bhookzy-border shrink-0">
         <div class="max-w-[1600px] w-full mx-auto px-3 sm:px-5 pt-2 pb-2.5 space-y-2">
 
             <!-- Row 1: Hamburger Menu | Bhookzy Logo + Tagline | Notification Bell & Cart -->
@@ -210,12 +215,12 @@
                     <button
                         type="button"
                         id="headerLoginBtn"
-                        onclick="openCustomerAccountModal()"
-                        title="My Orders & Tracking"
-                        class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-extrabold text-xs transition-all active:scale-95"
+                        onclick="handleAccountHeaderClick()"
+                        title="Sign In / My Orders"
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-extrabold text-xs transition-all active:scale-95"
                     >
                         <span id="headerAvatarCircle" class="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-black shrink-0">👤</span>
-                        <span id="headerLoginLabel">My Orders</span>
+                        <span id="headerLoginLabel">Sign In</span>
                     </button>
                 </div>
             </div>
@@ -277,7 +282,7 @@
     </header>
 
     <!-- 2. Split Workspace (~72% App Feed + Full Menu | ~28% Live Bag on Desktop) -->
-    <div id="appWorkspace" class="hidden flex-1 max-w-[1600px] w-full min-w-0 mx-auto px-3 sm:px-5 py-2.5 flex flex-col lg:flex-row gap-4 lg:overflow-hidden">
+    <div id="appWorkspace" class="flex-1 max-w-[1600px] w-full min-w-0 mx-auto px-3 sm:px-5 py-2.5 flex flex-col lg:flex-row gap-4 lg:overflow-hidden">
 
         <main id="menuScrollPane" class="w-full min-w-0 lg:w-[72%] lg:h-full lg:overflow-y-auto lg:pr-1.5 pb-28 lg:pb-8 space-y-3.5">
 
@@ -490,6 +495,81 @@
                 </div>
             </section>
 
+            <!-- SECTION H: Login & Sign Up Section inside Website -->
+            <section id="websiteAuthSection" aria-labelledby="websiteAuthHeading" class="bg-white rounded-2xl border border-bhookzy-border shadow-lux-card overflow-hidden">
+                <div id="inlineGuestAuthBox" class="grid grid-cols-1 md:grid-cols-5">
+                    <div class="md:col-span-2 bg-gradient-to-br from-[#8B151E] via-[#C82333] to-[#FF5A00] text-white p-4 sm:p-5 flex flex-col justify-between gap-3">
+                        <div class="space-y-1.5">
+                            <span class="inline-block px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-extrabold text-amber-200">BHOOKZY ACCOUNT</span>
+                            <h2 id="websiteAuthHeading" class="font-display text-base sm:text-lg font-extrabold leading-tight">Sign In or Create Account</h2>
+                            <p class="text-[11px] text-amber-50/90 leading-relaxed">Save delivery addresses, track orders live, and reorder your favourites in one tap.</p>
+                        </div>
+                        <ul class="space-y-1 text-[11px] font-bold text-amber-50">
+                            <li>✅ Save Home, Hostel &amp; Office addresses</li>
+                            <li>✅ Live order status &amp; order history</li>
+                            <li>✅ One-tap reorder anytime</li>
+                        </ul>
+                    </div>
+                    <div class="md:col-span-3 p-4 sm:p-5 space-y-3">
+                        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border" role="tablist">
+                            <button type="button" id="inlineTabLogin" role="tab" aria-selected="true" onclick="switchInlineAuthTab('login')" class="py-2 rounded-xl bg-white text-bhookzy-crimson shadow-2xs font-extrabold text-xs transition-all">Sign In</button>
+                            <button type="button" id="inlineTabSignup" role="tab" aria-selected="false" onclick="switchInlineAuthTab('signup')" class="py-2 rounded-xl text-gray-600 font-bold text-xs transition-all">Create Account</button>
+                        </div>
+
+                        <div id="inlineAuthErrorBox" role="alert" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700"></div>
+
+                        <form id="inlineLoginForm" onsubmit="handleAuthLogin(event, 'inline')" class="space-y-2.5">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <input type="text" id="inlineLoginIdent" required autocomplete="username" maxlength="120" placeholder="Email or 10-digit mobile" aria-label="Email or 10-digit mobile number" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange focus:bg-white">
+                                <div class="relative">
+                                    <input type="password" id="inlineLoginPass" required autocomplete="current-password" maxlength="200" placeholder="Password" aria-label="Password" class="w-full px-3 py-2 pr-12 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange focus:bg-white">
+                                    <button type="button" onclick="togglePassVis('inlineLoginPass', this)" class="absolute right-2 top-1/2 -translate-y-1/2 text-[10.5px] font-extrabold text-gray-500 hover:text-bhookzy-crimson px-1">Show</button>
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <button type="submit" id="inlineLoginSubmitBtn" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange hover:brightness-105 text-white font-extrabold text-xs shadow-sm">Sign In ➔</button>
+                                <span class="text-[11px] text-gray-500">New here? <button type="button" onclick="switchInlineAuthTab('signup')" class="font-extrabold text-bhookzy-crimson hover:underline">Create an account</button></span>
+                            </div>
+                        </form>
+
+                        <form id="inlineSignupForm" onsubmit="handleAuthSignup(event, 'inline')" class="hidden space-y-2.5">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <input type="text" id="inlineSignupName" required autocomplete="name" maxlength="80" placeholder="Full Name *" aria-label="Full Name" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange focus:bg-white">
+                                <input type="email" id="inlineSignupEmail" required autocomplete="email" maxlength="120" placeholder="Email Address *" aria-label="Email Address" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange focus:bg-white">
+                                <input type="tel" id="inlineSignupPhone" required autocomplete="tel-national" inputmode="numeric" maxlength="10" placeholder="10-Digit Mobile *" aria-label="Mobile Number" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange focus:bg-white">
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div class="relative">
+                                    <input type="password" id="inlineSignupPass" required autocomplete="new-password" minlength="8" maxlength="200" placeholder="Password (min 8, letters + number)" aria-label="Password" class="w-full px-3 py-2 pr-12 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange focus:bg-white">
+                                    <button type="button" onclick="togglePassVis('inlineSignupPass', this)" class="absolute right-2 top-1/2 -translate-y-1/2 text-[10.5px] font-extrabold text-gray-500 hover:text-bhookzy-crimson px-1">Show</button>
+                                </div>
+                                <input type="password" id="inlineSignupPass2" required autocomplete="new-password" minlength="8" maxlength="200" placeholder="Confirm Password *" aria-label="Confirm Password" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange focus:bg-white">
+                            </div>
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <button type="submit" id="inlineSignupSubmitBtn" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange hover:brightness-105 text-white font-extrabold text-xs shadow-sm">Create Account ➔</button>
+                                <span class="text-[11px] text-gray-500">Already have an account? <button type="button" onclick="switchInlineAuthTab('login')" class="font-extrabold text-bhookzy-crimson hover:underline">Sign in</button></span>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <div id="inlineSignedInBox" class="hidden p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 bg-[#FAF8F5]">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span id="inlineUserAvatar" class="w-10 h-10 rounded-full bg-gradient-to-br from-bhookzy-crimson to-bhookzy-orange text-white flex items-center justify-center text-sm font-black shrink-0">👤</span>
+                        <div class="min-w-0">
+                            <h3 id="inlineUserName" class="font-display text-sm font-extrabold text-bhookzy-charcoal truncate">Welcome back!</h3>
+                            <p id="inlineUserSub" class="text-[11px] text-gray-500 font-semibold truncate"></p>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" onclick="openCustomerAccountModal('orders')" class="px-3 py-1.5 rounded-xl bg-white border border-bhookzy-border hover:border-bhookzy-orange text-xs font-extrabold text-bhookzy-charcoal">📦 My Orders</button>
+                        <button type="button" onclick="openCustomerAccountModal('addresses')" class="px-3 py-1.5 rounded-xl bg-white border border-bhookzy-border hover:border-bhookzy-orange text-xs font-extrabold text-bhookzy-charcoal">📍 Addresses</button>
+                        <button type="button" onclick="openCustomerAccountModal('profile')" class="px-3 py-1.5 rounded-xl bg-white border border-bhookzy-border hover:border-bhookzy-orange text-xs font-extrabold text-bhookzy-charcoal">👤 Profile</button>
+                        <button type="button" onclick="logoutCustomerAccount()" class="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-xs font-extrabold">Sign Out</button>
+                    </div>
+                </div>
+            </section>
+
             <!-- Footer -->
             <footer class="mt-4 pt-3 pb-4 border-t border-bhookzy-border flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500">
                 <div id="footerText"><strong class="text-bhookzy-charcoal">Bhookzy.com</strong> • Har Bite Mein Swaad, Har Order Mein Bharosa • Kanke Road &amp; Morabadi, Ranchi</div>
@@ -597,10 +677,13 @@
                         <input type="text" id="deskCustLandmark" oninput="syncCustomerForm('landmark', this.value)" placeholder="Nearby Landmark (e.g. Near Gate 2)" class="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange">
                         <input type="text" id="deskCustAreaText" maxlength="80" oninput="syncCustomerForm('areaText', this.value)" placeholder="Type your area / gali *" class="hidden w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange">
                         <input type="text" id="deskCustInstr" maxlength="200" oninput="syncCustomerForm('instructions', this.value)" placeholder="Delivery instructions (optional) — e.g. call on arrival" class="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold focus:outline-none focus:border-bhookzy-orange">
-                        <label class="flex items-center gap-2 text-[11px] font-bold text-gray-600 cursor-pointer pt-0.5">
+                        <label id="deskSaveAddrWrap" class="hidden flex items-center gap-2 text-[11px] font-bold text-gray-600 cursor-pointer pt-0.5">
                             <input type="checkbox" id="deskSaveAddrCheck" checked onchange="syncSaveAddrCheck(this.checked)" class="w-3.5 h-3.5 accent-bhookzy-veg">
                             Save this delivery address to my account
                         </label>
+                        <div id="deskGuestAuthHint" class="text-[11px] text-gray-500 pt-0.5">
+                            Have an account? <button type="button" onclick="openAuthModal('login')" class="font-extrabold text-bhookzy-crimson hover:underline">Sign in</button> to use saved addresses.
+                        </div>
                     </div>
                 </div>
 
@@ -670,7 +753,7 @@
     </div>
 
     <!-- 4. UPDATED APP-STYLE BOTTOM NAVIGATION BAR (Home, Restaurants, Offers, Orders, Account) -->
-    <nav id="mobileBottomNav" class="hidden lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-bhookzy-border px-2 py-1.5 grid grid-cols-5 text-center shadow-lg">
+    <nav id="mobileBottomNav" class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-bhookzy-border px-2 py-1.5 grid grid-cols-5 text-center shadow-lg">
         <button type="button" onclick="setBottomNavTab('home')" id="bnav-home" class="flex flex-col items-center justify-center text-bhookzy-crimson font-extrabold text-[10px]">
             <span class="text-base leading-none mb-0.5">🏠</span>
             <span>Home</span>
@@ -689,7 +772,7 @@
         </button>
         <button type="button" onclick="setBottomNavTab('account')" id="bnav-account" class="flex flex-col items-center justify-center text-gray-500 font-bold text-[10px]">
             <span class="text-base leading-none mb-0.5">👤</span>
-            <span id="bottomAccountLabel">Account</span>
+            <span id="bottomAccountLabel">Sign In</span>
         </button>
     </nav>
 
@@ -765,10 +848,13 @@
                 <input type="text" id="mobCustLandmark" oninput="syncCustomerForm('landmark', this.value)" placeholder="Nearby Landmark / Delivery Note" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
                 <input type="text" id="mobCustAreaText" maxlength="80" oninput="syncCustomerForm('areaText', this.value)" placeholder="Type your area / gali *" class="hidden w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
                 <input type="text" id="mobCustInstr" maxlength="200" oninput="syncCustomerForm('instructions', this.value)" placeholder="Delivery instructions (optional) — e.g. call on arrival" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
-                <label class="flex items-center gap-2 text-xs font-bold text-gray-600 cursor-pointer pt-0.5">
+                <label id="mobSaveAddrWrap" class="hidden flex items-center gap-2 text-xs font-bold text-gray-600 cursor-pointer pt-0.5">
                     <input type="checkbox" id="mobSaveAddrCheck" checked onchange="syncSaveAddrCheck(this.checked)" class="w-4 h-4 accent-bhookzy-veg">
                     Save this delivery address to my account
                 </label>
+                <div id="mobGuestAuthHint" class="text-[11px] text-gray-500 pt-0.5">
+                    Have an account? <button type="button" onclick="openAuthModal('login')" class="font-extrabold text-bhookzy-crimson hover:underline">Sign in</button> to use saved addresses.
+                </div>
             </div>
 
             <div id="mobStep3Pane" class="hidden space-y-3">

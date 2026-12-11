@@ -29,16 +29,13 @@ test('protected routes reject anonymous requests with 401; branding is safe', as
   assert.equal(ownerBrand.status, 200);
   assert.equal(ownerBrand.data.admin.role, 'owner');
 
-  for (const path of ['/api/auth/me', '/api/menu', '/api/menu/version', '/api/account/profile', '/api/account/addresses', '/api/account/orders']) {
+  assert.equal((await anon.get('/api/menu')).status, 200, 'public menu loads without login');
+
+  for (const path of ['/api/auth/me', '/api/account/profile', '/api/account/addresses', '/api/account/orders']) {
     const r = await anon.get(path);
     assert.equal(r.status, 401, `GET ${path} should be 401`);
   }
   for (const [method, path] of [
-    ['post', '/api/quote'],
-    ['post', '/api/orders'],
-    ['post', '/api/orders/track'],
-    ['post', '/api/orders/lookup'],
-    ['post', '/api/reviews'],
     ['patch', '/api/account/profile'],
     ['post', '/api/account/addresses'],
     ['post', '/api/account/orders/BKZ-123456/reorder'],
@@ -46,6 +43,7 @@ test('protected routes reject anonymous requests with 401; branding is safe', as
     const r = await anon[method](path, {});
     assert.equal(r.status, 401, `${method.toUpperCase()} ${path} should be 401`);
   }
+  assert.equal((await anon.post('/api/orders/track', { order_id: 'BKZ-123456' })).status, 404);
 });
 
 test('signup validates inputs, hashes password with scrypt, sets HttpOnly SameSite=Strict cookie', async () => {

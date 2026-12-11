@@ -43,8 +43,12 @@ function applySavedAddress(a) {
   renderSavedAddressPickers();
 }
 function renderSavedAddressPickers() {
-  const list = BK.addresses || [];
+  const list = BK.user ? (BK.addresses || []) : [];
   ['desk', 'mob'].forEach((pre) => {
+    const saveWrap = $(`${pre}SaveAddrWrap`);
+    const guestHint = $(`${pre}GuestAuthHint`);
+    if (saveWrap) saveWrap.classList.toggle('hidden', !BK.user);
+    if (guestHint) guestHint.classList.toggle('hidden', !!BK.user);
     const wrap = $(`${pre}SavedAddrWrap`);
     const box = $(`${pre}SavedAddrList`);
     if (!wrap || !box) return;
@@ -402,10 +406,11 @@ function onOrderError(e) {
 }
 function onOrderPlaced(r) {
   orderKey = null;
+  BK.lastOrderToken = r.tracking_token || null;
   BK.cart = { restaurant_id: null, lines: [] }; BK.coupon = null; BK.quote = null; couponMsg('', true); S.deskStep = 1; S.mobStep = 1;
   closeMobileCartDrawer(); afterCartChange(); renderAccountLabels && renderAccountLabels();
-  if (BK.refreshAddresses) BK.refreshAddresses(true);
-  if (BK.refreshMyOrders) BK.refreshMyOrders(true);
+  if (BK.user && BK.refreshAddresses) BK.refreshAddresses(true);
+  if (BK.user && BK.refreshMyOrders) BK.refreshMyOrders(true);
   showOrderSuccess(r);
   let opened = null; try { opened = window.open(r.whatsapp_url, '_blank', 'noopener'); } catch (_) { opened = null; }
   if (!opened) { const b = $('waFallbackNote'); if (b) b.classList.remove('hidden'); }

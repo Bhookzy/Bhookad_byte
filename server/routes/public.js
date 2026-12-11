@@ -9,7 +9,7 @@ const { loadPublicMenu } = require('../lib/catalog');
 const { quote, publicQuote } = require('../lib/pricing');
 const { createOrder, trackOrder, lookupDeviceOrders } = require('../lib/orders');
 const { originCheck } = require('../middleware/auth');
-const { requireCustomer } = require('../middleware/customerAuth');
+const { attachCustomer } = require('../middleware/customerAuth');
 const { rateLimit } = require('../middleware/rateLimit');
 
 const router = express.Router();
@@ -54,9 +54,10 @@ router.get('/health', asyncH(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// All food browsing, quoting, ordering, tracking, and review routes require a signed-in customer.
+// Customer session is optional on storefront routes: visitors can browse, quote, and order without a startup login gate,
+// while signed-in customers automatically get user-linked orders, saved addresses, and per-account coupon tracking.
 router.use(originCheck);
-router.use(requireCustomer);
+router.use(attachCustomer);
 
 // ---- menu (cached briefly; admin edits clear the cache so changes are instant) --------------------------------
 let menuCache = { at: 0, body: null, etag: null };
@@ -85,13 +86,13 @@ router.get('/menu/version', asyncH(async (req, res) => {
 // ---- quote & orders ------------------------------------------------------------------------------------------
 router.post('/quote', quoteLimit, asyncH(async (req, res) => {
   const body = parse(quoteSchema, req.body);
-  const q = await quote(db, { ...body, userId: req.customer.id });
+  const q = await quote(db, { ...body, userId: req.customer ? req.customer.id : null });
   res.json({ quote: publicQuote(q) });
 }));
 
 router.post('/orders', orderLimit, asyncH(async (req, res) => {
   const body = parse(orderSchema, req.body);
-  const result = await createOrder(body, { userId: req.customer.id });
+  const result = await createOrder(body, { userId: req.customer ? req.customer.id : null });
   res.status(result.replay || result.duplicate ? 200 : 201).json({
     order: result.order, tracking_token: result.tracking_token, whatsapp_url: result.whatsapp_url,
     replay: !!result.replay, duplicate: !!result.duplicate,
@@ -101,13 +102,13 @@ router.post('/orders', orderLimit, asyncH(async (req, res) => {
 router.post('/orders/track', trackLimit, asyncH(async (req, res) => {
   const body = parse(z.object({ order_id: z.string().min(6).max(20), phone: phone.optional(), token: z.string().max(100).optional() }), req.body);
   res.set('Cache-Control', 'no-store');
-  res.json({ order: await trackOrder({ ...body, userId: req.customer.id }) });
+  res.json({ order: await trackOrder({ ...body, userId: req.customer ? req.customer.id : null }) });
 }));
 
 router.post('/orders/lookup', trackLimit, asyncH(async (req, res) => {
   const body = parse(z.object({ orders: z.array(z.object({ order_id: z.string().max(20), token: z.string().max(100) })).max(20) }), req.body);
   res.set('Cache-Control', 'no-store');
-  res.json({ orders: await lookupDeviceOrders(body.orders, { userId: req.customer.id }) });
+  res.json({ orders: await lookupDeviceOrders(body.orders, { userId: req.customer ? req.customer.id : null }) });
 }));
 
 // ---- reviews -------------------------------------------------------------------------------------------------

@@ -22,7 +22,7 @@ let currentAccTab = 'orders';
 let editAddrTag = 'Home';
 
 /* =========================================================================
- * Auth Gate (Sign In / Sign Up)
+ * Auth Modal & Inline Website Auth Section (Sign In / Sign Up)
  * ========================================================================= */
 async function loadAuthBranding() {
   try {
@@ -36,28 +36,50 @@ async function loadAuthBranding() {
     BK.syncAdminEntry && BK.syncAdminEntry();
   } catch (_) { /* keep defaults */ }
 }
+BK.loadAuthBranding = loadAuthBranding;
 
-function showAuthError(msg) {
-  const box = $('authErrorBox');
+const authUi = (mode) => (mode === 'inline'
+  ? {
+    err: 'inlineAuthErrorBox', loginForm: 'inlineLoginForm', signupForm: 'inlineSignupForm',
+    tabLogin: 'inlineTabLogin', tabSignup: 'inlineTabSignup',
+    loginIdent: 'inlineLoginIdent', loginPass: 'inlineLoginPass', loginBtn: 'inlineLoginSubmitBtn',
+    signupName: 'inlineSignupName', signupEmail: 'inlineSignupEmail', signupPhone: 'inlineSignupPhone',
+    signupPass: 'inlineSignupPass', signupPass2: 'inlineSignupPass2', signupBtn: 'inlineSignupSubmitBtn',
+  }
+  : {
+    err: 'authErrorBox', loginForm: 'authLoginForm', signupForm: 'authSignupForm',
+    tabLogin: 'authTabLogin', tabSignup: 'authTabSignup',
+    loginIdent: 'loginIdentInput', loginPass: 'loginPassInput', loginBtn: 'loginSubmitBtn',
+    signupName: 'signupNameInput', signupEmail: 'signupEmailInput', signupPhone: 'signupPhoneInput',
+    signupPass: 'signupPassInput', signupPass2: 'signupPass2Input', signupBtn: 'signupSubmitBtn',
+  });
+
+function showAuthError(msg, mode = 'modal') {
+  const box = $(authUi(mode).err);
   if (!box) return;
   box.textContent = msg || '';
   box.classList.toggle('hidden', !msg);
 }
 
-function switchAuthTab(tab) {
+function switchAuthBox(mode, tab, focus = true) {
+  const u = authUi(mode);
   const isLogin = tab !== 'signup';
-  showAuthError('');
-  $('authLoginForm').classList.toggle('hidden', !isLogin);
-  $('authSignupForm').classList.toggle('hidden', isLogin);
-  $('authTabLogin').className = `py-2 rounded-xl text-xs transition-all ${isLogin ? 'bg-white text-bhookzy-crimson shadow-2xs font-extrabold' : 'text-gray-600 font-bold'}`;
-  $('authTabSignup').className = `py-2 rounded-xl text-xs transition-all ${!isLogin ? 'bg-white text-bhookzy-crimson shadow-2xs font-extrabold' : 'text-gray-600 font-bold'}`;
-  $('authTabLogin').setAttribute('aria-selected', String(isLogin));
-  $('authTabSignup').setAttribute('aria-selected', String(!isLogin));
-  setTimeout(() => {
-    const first = $(isLogin ? 'loginIdentInput' : 'signupNameInput');
-    if (first) first.focus();
-  }, 20);
+  showAuthError('', mode);
+  $(u.loginForm).classList.toggle('hidden', !isLogin);
+  $(u.signupForm).classList.toggle('hidden', isLogin);
+  $(u.tabLogin).className = `py-2 rounded-xl text-xs transition-all ${isLogin ? 'bg-white text-bhookzy-crimson shadow-2xs font-extrabold' : 'text-gray-600 font-bold'}`;
+  $(u.tabSignup).className = `py-2 rounded-xl text-xs transition-all ${!isLogin ? 'bg-white text-bhookzy-crimson shadow-2xs font-extrabold' : 'text-gray-600 font-bold'}`;
+  $(u.tabLogin).setAttribute('aria-selected', String(isLogin));
+  $(u.tabSignup).setAttribute('aria-selected', String(!isLogin));
+  if (focus) {
+    setTimeout(() => {
+      const first = $(isLogin ? u.loginIdent : u.signupName);
+      if (first) first.focus();
+    }, 20);
+  }
 }
+function switchAuthTab(tab) { switchAuthBox('modal', tab, true); }
+function switchInlineAuthTab(tab) { switchAuthBox('inline', tab, true); }
 
 function togglePassVis(inputId, btn) {
   const el = $(inputId);
@@ -67,112 +89,144 @@ function togglePassVis(inputId, btn) {
   if (btn) btn.textContent = show ? 'Hide' : 'Show';
 }
 
-function showAuthGate(message) {
-  clearInterval(pollTimer);
-  BK.closeAllModals && BK.closeAllModals();
-  if (BK.drawerOpen && window.closeMobileCartDrawer) closeMobileCartDrawer();
-  $('authBootSplash').classList.add('hidden');
-  $('appHeader').classList.add('hidden');
-  $('appWorkspace').classList.add('hidden');
-  $('mobileBottomNav').classList.add('hidden');
-  $('mobileBottomBar').classList.add('hidden');
-  $('authGate').classList.remove('hidden');
-  showAuthError(message || '');
+function openAuthModal(tab = 'login', message = '') {
+  switchAuthBox('modal', tab, false);
+  showAuthError(message || '', 'modal');
+  if ($('guestTrackResult')) $('guestTrackResult').classList.add('hidden');
   loadAuthBranding();
+  openModal('authModal');
 }
-BK.showAuthGate = showAuthGate;
+function closeAuthModal() { closeModal('authModal'); }
+function handleAccountHeaderClick() {
+  if (BK.user) openCustomerAccountModal();
+  else openAuthModal('login');
+}
+
 BK.onUnauthenticated = (msg) => {
   if (!BK.user) return;
   BK.user = null;
   BK.addresses = [];
   myOrders = [];
-  showAuthGate(msg || 'Your session has ended. Please sign in again.');
+  closeCustomerAccountModal();
+  renderAccountLabels();
+  renderWebsiteAuthSection();
+  BK.renderSavedAddressPickers && BK.renderSavedAddressPickers();
+  openAuthModal('login', msg || 'Your session has ended. Please sign in again.');
 };
 
-async function handleAuthLogin(e) {
+async function onCustomerAuthSuccess(user, message) {
+  BK.user = user;
+  closeAuthModal();
+  if (BK.applyUserDefaultsToForm) BK.applyUserDefaultsToForm();
+  if (BK.fillFormInputs) BK.fillFormInputs();
+  renderAccountLabels();
+  renderWebsiteAuthSection();
+  BK.syncAdminEntry && BK.syncAdminEntry();
+  if (BK.refreshAddresses) await BK.refreshAddresses(true);
+  BK.renderSavedAddressPickers && BK.renderSavedAddressPickers();
+  if (window.scheduleQuote) scheduleQuote();
+  showToast(message || `Welcome, ${user.full_name.split(/\s+/)[0]}!`);
+}
+
+async function handleAuthLogin(e, mode = 'modal') {
   e.preventDefault();
-  showAuthError('');
-  const identifier = $('loginIdentInput').value.trim();
-  const password = $('loginPassInput').value;
-  if (!identifier || !password) return showAuthError('Enter your email/mobile number and password.');
-  const btn = $('loginSubmitBtn');
+  const u = authUi(mode);
+  showAuthError('', mode);
+  const identifier = $(u.loginIdent).value.trim();
+  const password = $(u.loginPass).value;
+  if (!identifier || !password) return showAuthError('Enter your email/mobile number and password.', mode);
+  const btn = $(u.loginBtn);
   btn.disabled = true;
   btn.textContent = 'Signing in…';
   try {
     const r = await BK.api('/auth/login', { method: 'POST', body: { identifier, password } });
-    BK.user = r.user;
-    $('loginPassInput').value = '';
-    await BK.enterApp();
-    showToast(`Welcome back, ${r.user.full_name.split(/\s+/)[0]}!`);
+    $(u.loginPass).value = '';
+    await onCustomerAuthSuccess(r.user, `Welcome back, ${r.user.full_name.split(/\s+/)[0]}!`);
   } catch (err) {
-    showAuthError(err.message);
+    showAuthError(err.message, mode);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Sign In & Browse Menu ➔';
+    btn.textContent = 'Sign In ➔';
   }
 }
 
-async function handleAuthSignup(e) {
+async function handleAuthSignup(e, mode = 'modal') {
   e.preventDefault();
-  showAuthError('');
-  const full_name = $('signupNameInput').value.trim();
-  const email = $('signupEmailInput').value.trim();
-  const phone = BK.onlyDigits($('signupPhoneInput').value).slice(-10);
-  const password = $('signupPassInput').value;
-  const pass2 = $('signupPass2Input').value;
-  if (full_name.length < 2) return showAuthError('Please enter your full name (at least 2 characters).');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showAuthError('Please enter a valid email address.');
-  if (!/^[6-9]\d{9}$/.test(phone)) return showAuthError('Enter a valid 10-digit Indian mobile number.');
+  const u = authUi(mode);
+  showAuthError('', mode);
+  const full_name = $(u.signupName).value.trim();
+  const email = $(u.signupEmail).value.trim();
+  const phone = BK.onlyDigits($(u.signupPhone).value).slice(-10);
+  const password = $(u.signupPass).value;
+  const pass2 = $(u.signupPass2).value;
+  if (full_name.length < 2) return showAuthError('Please enter your full name (at least 2 characters).', mode);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showAuthError('Please enter a valid email address.', mode);
+  if (!/^[6-9]\d{9}$/.test(phone)) return showAuthError('Enter a valid 10-digit Indian mobile number.', mode);
   if (password.length < 8 || !/[a-z]/i.test(password) || !/\d/.test(password)) {
-    return showAuthError('Password must be at least 8 characters and include letters and a number.');
+    return showAuthError('Password must be at least 8 characters and include letters and a number.', mode);
   }
-  if (password !== pass2) return showAuthError('Passwords do not match.');
+  if (password !== pass2) return showAuthError('Passwords do not match.', mode);
 
-  const btn = $('signupSubmitBtn');
+  const btn = $(u.signupBtn);
   btn.disabled = true;
   btn.textContent = 'Creating account…';
   try {
     const r = await BK.api('/auth/signup', { method: 'POST', body: { full_name, email, phone, password } });
-    BK.user = r.user;
-    $('signupPassInput').value = '';
-    $('signupPass2Input').value = '';
-    await BK.enterApp();
-    showToast(`Welcome, ${r.user.full_name.split(/\s+/)[0]}!`);
+    $(u.signupPass).value = '';
+    $(u.signupPass2).value = '';
+    await onCustomerAuthSuccess(r.user, `Welcome, ${r.user.full_name.split(/\s+/)[0]}!`);
   } catch (err) {
-    showAuthError(err.message);
+    showAuthError(err.message, mode);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Create Account & Start Ordering ➔';
+    btn.textContent = 'Create Account ➔';
   }
 }
 
 /* =========================================================================
- * Account Header Labels & Sign Out
+ * Account Header Labels, Inline Section & Sign Out
  * ========================================================================= */
 function renderAccountLabels() {
   const u = BK.user;
   const first = u && u.full_name ? u.full_name.trim().split(/\s+/)[0] : '';
-  $('headerLoginLabel').textContent = first ? first.slice(0, 12) : 'Account';
+  $('headerLoginLabel').textContent = first ? first.slice(0, 12) : 'Sign In';
   $('headerAvatarCircle').textContent = first ? first[0].toUpperCase() : '👤';
-  $('bottomAccountLabel').textContent = first ? first.slice(0, 8) : 'Account';
+  $('bottomAccountLabel').textContent = first ? first.slice(0, 8) : 'Sign In';
   if ($('accHeaderName')) $('accHeaderName').textContent = u ? u.full_name : 'My Account';
   if ($('accHeaderSub')) $('accHeaderSub').textContent = u ? `${u.email} • +91 ${u.phone}` : '';
   if ($('accModalAvatar')) $('accModalAvatar').textContent = first ? first[0].toUpperCase() : '👤';
 }
 
+function renderWebsiteAuthSection() {
+  const guestBox = $('inlineGuestAuthBox');
+  const userBox = $('inlineSignedInBox');
+  if (!guestBox || !userBox) return;
+  const u = BK.user;
+  guestBox.classList.toggle('hidden', !!u);
+  userBox.classList.toggle('hidden', !u);
+  if (u) {
+    const first = (u.full_name || 'Customer').trim()[0].toUpperCase();
+    if ($('inlineUserAvatar')) $('inlineUserAvatar').textContent = first;
+    if ($('inlineUserName')) $('inlineUserName').textContent = `Signed in as ${u.full_name}`;
+    if ($('inlineUserSub')) $('inlineUserSub').textContent = `${u.email} • +91 ${u.phone}`;
+  }
+}
+BK.renderWebsiteAuthSection = renderWebsiteAuthSection;
+
 async function logoutCustomerAccount() {
-  if (!(await BK.confirm({ title: 'Sign out?', text: 'You will need to sign in again to browse the menu or place orders.', ok: 'Sign Out' }))) return;
+  if (!(await BK.confirm({ title: 'Sign out?', text: 'You can keep browsing as a guest, or sign in again anytime.', ok: 'Sign Out' }))) return;
   try { await BK.api('/auth/logout', { method: 'POST' }); } catch (_) { /* ignore */ }
   BK.user = null;
   BK.addresses = [];
-  BK.cart = { restaurant_id: null, lines: [] };
-  BK.coupon = null;
-  BK.quote = null;
   Object.assign(BK.form, { tag: 'Home', name: '', phone: '', house: '', landmark: '', instructions: '', selectedAddressId: null });
   myOrders = [];
   tracked = null;
-  switchAuthTab('login');
-  showAuthGate('');
+  closeCustomerAccountModal();
+  if (BK.fillFormInputs) BK.fillFormInputs();
+  renderAccountLabels();
+  renderWebsiteAuthSection();
+  BK.renderSavedAddressPickers && BK.renderSavedAddressPickers();
+  loadAuthBranding();
   showToast('Signed out');
 }
 
@@ -199,6 +253,17 @@ function openCustomerAccountModal(tab = 'orders', focusId = null) {
     focusId = tab;
     tab = 'orders';
   }
+  if (!BK.user) {
+    openAuthModal('login');
+    const det = $('guestTrackDetails');
+    if (det) det.open = true;
+    if (typeof focusId === 'string' && /^BKZ-/.test(focusId) && $('guestTrackIdInput')) {
+      $('guestTrackIdInput').value = focusId;
+      if (BK.form && BK.form.phone && $('guestTrackPhoneInput')) $('guestTrackPhoneInput').value = BK.form.phone;
+      if (BK.lastOrderToken) lookupGuestOrder({ order_id: focusId, token: BK.lastOrderToken });
+    }
+    return;
+  }
   focusOrder = typeof focusId === 'string' ? focusId : null;
   tracked = null;
   if ($('trackMsg')) $('trackMsg').classList.add('hidden');
@@ -215,7 +280,28 @@ function closeCustomerAccountModal() {
   clearInterval(pollTimer);
   closeModal('customerAccountModal');
 }
-BK.modalClosers = Object.assign(BK.modalClosers || {}, { customerAccountModal: closeCustomerAccountModal });
+BK.modalClosers = Object.assign(BK.modalClosers || {}, { customerAccountModal: closeCustomerAccountModal, authModal: closeAuthModal });
+
+async function lookupGuestOrder(payload) {
+  const box = $('guestTrackResult');
+  if (!box) return;
+  box.classList.remove('hidden');
+  box.innerHTML = '<p class="text-[11px] text-gray-500">Checking order…</p>';
+  try {
+    const r = await BK.api('/orders/track', { method: 'POST', body: payload });
+    box.innerHTML = orderCardHtml(r.order, true);
+  } catch (er) {
+    box.innerHTML = `<p class="text-[11px] font-bold text-rose-600">${esc(er.status === 404 ? 'No order found with those details.' : er.message)}</p>`;
+  }
+}
+
+async function handleGuestTrackSubmit(e) {
+  e.preventDefault();
+  const id = $('guestTrackIdInput').value.trim().toUpperCase();
+  const phone = BK.onlyDigits($('guestTrackPhoneInput').value).slice(-10);
+  if (!/^BKZ-\d{6}$/.test(id)) return lookupGuestOrder({ order_id: id, phone });
+  await lookupGuestOrder({ order_id: id, phone });
+}
 
 /* =========================================================================
  * Orders, Live Tracking & Reorder
@@ -621,7 +707,8 @@ function setBottomNavTab(tab) {
   else if (tab === 'restaurants') scrollToRestaurants();
   else if (tab === 'offers') openOffersModal();
   else if (tab === 'orders') openCustomerAccountModal('orders');
-  else openCustomerAccountModal('profile');
+  else if (BK.user) openCustomerAccountModal('profile');
+  else openAuthModal('login');
 }
 
 /* =========================================================================

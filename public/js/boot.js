@@ -1,18 +1,13 @@
-/* Bhookzy storefront — start-up & auth gate lifecycle. */
+/* Bhookzy storefront — start-up & session lifecycle (storefront opens immediately without a login gate). */
 'use strict';
 BK.enterApp = async function enterApp() {
-  $('authBootSplash').classList.add('hidden');
-  $('authGate').classList.add('hidden');
-  $('appHeader').classList.remove('hidden');
-  $('appWorkspace').classList.remove('hidden');
-  $('mobileBottomNav').classList.remove('hidden');
-
   BK.syncOnline();
   BK.syncAdminEntry && BK.syncAdminEntry();
   BK.loadCart();
   BK.applyUserDefaultsToForm();
   BK.fillFormInputs();
   renderAccountLabels();
+  BK.renderWebsiteAuthSection && BK.renderWebsiteAuthSection();
 
   try {
     await loadMenu();
@@ -22,12 +17,13 @@ BK.enterApp = async function enterApp() {
     return;
   }
 
-  await BK.refreshAddresses(true);
+  if (BK.user) await BK.refreshAddresses(true);
   pruneCart();
   saveCart();
   renderAll();
   renderCart();
   renderAccountLabels();
+  BK.renderWebsiteAuthSection && BK.renderWebsiteAuthSection();
   BK.renderSavedAddressPickers && BK.renderSavedAddressPickers();
   scheduleQuote();
 
@@ -35,8 +31,8 @@ BK.enterApp = async function enterApp() {
   if (slug) { const r = BK.menu.restaurants.find((x) => x.slug === slug); if (r) selectRestaurant(r.id, { scroll: false }); }
   if (!BK.bootDone) {
     BK.bootDone = true;
-    setInterval(() => { if (!document.hidden && BK.user) BK.refreshMenu(); }, 60000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && BK.user) BK.refreshMenu(); });
+    setInterval(() => { if (!document.hidden) BK.refreshMenu(); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) BK.refreshMenu(); });
     document.addEventListener('click', (e) => {
       const d = $('locationDropdown');
       if (d && !d.classList.contains('hidden') && !e.target.closest('#locationDropdown, #locationBtn')) {
@@ -53,11 +49,11 @@ BK.boot = async function boot() {
     const r = await BK.api('/auth/me');
     BK.user = r.user;
     BK.admin = r.admin || null;
-    await BK.enterApp();
   } catch (e) {
     BK.user = null;
     BK.admin = null;
-    BK.showAuthGate();
+    BK.loadAuthBranding && BK.loadAuthBranding();
   }
+  await BK.enterApp();
 };
 BK.boot();
