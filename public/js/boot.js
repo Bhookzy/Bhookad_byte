@@ -7,7 +7,6 @@ BK.enterApp = async function enterApp() {
   BK.applyUserDefaultsToForm();
   BK.fillFormInputs();
   renderAccountLabels();
-  BK.renderWebsiteAuthSection && BK.renderWebsiteAuthSection();
 
   try {
     await loadMenu();
@@ -23,7 +22,6 @@ BK.enterApp = async function enterApp() {
   renderAll();
   renderCart();
   renderAccountLabels();
-  BK.renderWebsiteAuthSection && BK.renderWebsiteAuthSection();
   BK.renderSavedAddressPickers && BK.renderSavedAddressPickers();
   scheduleQuote();
 
