@@ -19,7 +19,7 @@ async function boot() {
   booted = true;
   try {
     if (config.autoMigrate) {
-      await require('../server/scripts/migrate').migrate({ quiet: true });
+      await require('../server/scripts/migrate').migrate();
     }
     // Seed once if the database is empty (same logic as start() in server/index.js)
     if (config.autoSeed) {

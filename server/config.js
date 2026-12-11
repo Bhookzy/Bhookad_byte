@@ -7,7 +7,9 @@ const isProd = env.NODE_ENV === 'production';
 
 function bool(v, d = false) {
   if (v === undefined || v === '') return d;
-  return ['1', 'true', 'yes', 'on'].includes(String(v).toLowerCase());
+  const clean = String(v).split('#')[0].trim().toLowerCase();
+  if (clean === '') return d;
+  return ['1', 'true', 'yes', 'on'].includes(clean);
 }
 function int(v, d) {
   const n = parseInt(v, 10);
