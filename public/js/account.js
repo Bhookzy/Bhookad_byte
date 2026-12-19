@@ -139,7 +139,7 @@ async function handleAuthLogin(e) {
     $('loginPassInput').value = '';
     await onCustomerAuthSuccess(r.user, `Welcome back, ${r.user.full_name.split(/\s+/)[0]}!`);
   } catch (err) {
-    if (err.status === 401 && identifier.includes('@')) {
+    if ((err.status === 401 || err.status === 429) && identifier.includes('@')) {
       try {
         const adm = await BK.api('/admin/auth/login', { method: 'POST', body: { email: identifier, password } });
         $('loginPassInput').value = '';

@@ -138,6 +138,13 @@ A.showAuthView = (mode = 'login') => {
 };
 A.actions['show-forgot'] = () => A.showAuthView('forgot');
 A.actions['show-login'] = () => A.showAuthView('login');
+A.actions['toggle-pw'] = (el) => {
+  const inp = el.parentElement && $('input', el.parentElement);
+  if (!inp) return;
+  const show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  el.textContent = show ? 'Hide' : 'Show';
+};
 
 A.onSignedOut = (msg, mode = 'login') => {
   A.user = null; A.state.store = null; const sb = $('#storeToggleBtn'); if (sb) sb.classList.add('hidden');

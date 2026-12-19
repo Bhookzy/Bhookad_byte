@@ -28,9 +28,12 @@
 
     <form id="loginForm" data-submit="login" class="space-y-3" autocomplete="on">
       <label class="block"><span class="text-xs font-bold text-gray-700">Admin ID (Email)</span>
-        <input name="email" type="email" required autocomplete="username" placeholder="Enter Admin ID (Gmail)" class="mt-1 w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange"></label>
+        <input name="email" type="email" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Enter Admin ID (Gmail)" class="mt-1 w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange"></label>
       <label class="block"><span class="text-xs font-bold text-gray-700">Password</span>
-        <input name="password" type="password" required autocomplete="current-password" class="mt-1 w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange"></label>
+        <div class="relative mt-1">
+          <input name="password" type="password" required autocomplete="current-password" class="w-full px-3 py-2.5 pr-14 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange">
+          <button type="button" data-act="toggle-pw" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-extrabold text-gray-500 hover:text-bhookzy-crimson px-1.5 py-1">Show</button>
+        </div></label>
       <p id="loginError" role="alert" class="hidden text-xs font-bold text-rose-600"></p>
       <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-sm shadow-md">Sign in</button>
       <div class="flex items-center justify-between text-[11px] pt-1">
@@ -58,11 +61,17 @@
     <form id="forgotForm" data-submit="forgot-pw" class="hidden space-y-3" autocomplete="off">
       <p class="text-xs text-gray-600">Enter your Admin ID email and Recovery Key to set a new password.</p>
       <label class="block"><span class="text-xs font-bold text-gray-700">Admin ID (Email)</span>
-        <input name="email" type="email" required maxlength="120" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"></label>
+        <input name="email" type="email" required autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="120" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"></label>
       <label class="block"><span class="text-xs font-bold text-gray-700">Recovery Key</span>
-        <input name="recovery_key" type="password" required maxlength="200" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"></label>
+        <div class="relative mt-1">
+          <input name="recovery_key" type="password" required maxlength="200" class="w-full px-3 py-2 pr-14 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold">
+          <button type="button" data-act="toggle-pw" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-extrabold text-gray-500 hover:text-bhookzy-crimson px-1.5 py-1">Show</button>
+        </div></label>
       <label class="block"><span class="text-xs font-bold text-gray-700">New Password <span class="font-normal text-gray-400">(min 10 chars, letters + number)</span></span>
-        <input name="new_password" type="password" required minlength="10" maxlength="200" autocomplete="new-password" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"></label>
+        <div class="relative mt-1">
+          <input name="new_password" type="password" required minlength="10" maxlength="200" autocomplete="new-password" class="w-full px-3 py-2 pr-14 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold">
+          <button type="button" data-act="toggle-pw" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-extrabold text-gray-500 hover:text-bhookzy-crimson px-1.5 py-1">Show</button>
+        </div></label>
       <label class="block"><span class="text-xs font-bold text-gray-700">Confirm New Password</span>
         <input name="new_password2" type="password" required minlength="10" maxlength="200" autocomplete="new-password" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"></label>
       <p id="forgotError" role="alert" class="hidden text-xs font-bold text-rose-600"></p>
