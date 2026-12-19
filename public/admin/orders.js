@@ -54,8 +54,13 @@ async function changeStatus(id, body) { const r = await A.api(`/orders/${id}/sta
 
 /* ---------------- detail drawer ---------------- */
 let drawer = null;
+let approvedPartners = [];
 async function openOrder(id) {
-  try { const r = await A.api('/orders/' + id); curOrder = r.order; } catch (e) { return A.fail(e); }
+  try {
+    const [r, pr] = await Promise.all([A.api('/orders/' + id), A.api('/partners?status=approved').catch(() => ({ rows: [] }))]);
+    curOrder = r.order;
+    approvedPartners = pr.rows || [];
+  } catch (e) { return A.fail(e); }
   if (drawer) { try { drawer.close(); } catch (_) { /* closed */ } }
   drawer = A.modal({ title: curOrder.order_code, side: true, body: '', onClose: () => { drawer = null; curOrder = null; if (A.state.page === 'orders') loadList(true); } }); paint();
 }
@@ -92,6 +97,11 @@ function paint() {
         <form data-submit="save-payment" class="space-y-2 pt-2 border-t border-bhookzy-border/70">
           <div class="grid grid-cols-2 gap-2">${A.select('Status', 'status', [['pending', 'Pending'], ['verification_pending', 'Needs Verification'], ['verified', 'Verified'], ['paid', 'Paid (money received)'], ['rejected', 'Rejected'], ['failed', 'Failed'], ['refunded', 'Refunded']], o.payment_status)}${A.field('Reference / note', 'reference', o.payment_reference || '', { placeholder: 'UPI txn ID, “cash to rider”…', max: 120 })}</div>
           ${A.btn('Save payment', { type: 'submit', kind: 'dark' })}</form></div></section>
+    <section><h3 class="text-[11px] font-extrabold uppercase text-gray-500 mb-1">🛵 Delivery Partner</h3>
+      <div class="p-3 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-2">
+        <div class="text-xs text-gray-700">${o.delivery_partner_id ? `Assigned: <strong>${esc(o.partner_name || 'Partner')}</strong> (${esc(o.partner_code || '')}${o.partner_phone ? ` · ${esc(o.partner_phone)}` : ''}) · Share: <strong>${Number(o.partner_commission_rate || 75)}%</strong> of ${inr(o.delivery_fee)} delivery fee${o.status === 'delivered' ? ` = <strong>${inr(o.partner_earning)}</strong>` : ''}` : '<span class="text-gray-500">No delivery partner assigned yet.</span>'}</div>
+        ${o.status !== 'cancelled' ? `<form data-submit="assign-partner" class="flex gap-2 items-center"><select name="partner_id" class="flex-1 ${A.cls.input.replace('mt-1 ', '')}"><option value="">— Unassigned —</option>${approvedPartners.map((p) => `<option value="${p.id}" ${Number(o.delivery_partner_id) === Number(p.id) ? 'selected' : ''}>${esc(p.full_name)} (${esc(p.partner_code)} · ${esc(p.vehicle_type)})</option>`).join('')}</select>${A.btn('Assign', { type: 'submit', kind: 'dark' })}</form>` : ''}
+      </div></section>
     <section><h3 class="text-[11px] font-extrabold uppercase text-gray-500 mb-1">Internal notes <span class="normal-case font-semibold text-gray-400">(customer cannot see)</span></h3>
       ${o.internal_notes ? `<pre class="whitespace-pre-wrap font-sans text-xs p-2.5 rounded-xl bg-amber-50 border border-amber-200 mb-2">${esc(o.internal_notes)}</pre>` : ''}
       <form data-submit="add-note" class="flex gap-2"><input name="note" maxlength="500" required placeholder="Add a note…" class="flex-1 ${A.cls.input.replace('mt-1 ', '')}">${A.btn('Add', { type: 'submit', kind: 'dark' })}</form></section>
@@ -115,5 +125,6 @@ A.actions['cancel-order'] = async () => {
 };
 A.submits['save-payment'] = async (f) => { const o = curOrder; try { const r = await A.api(`/orders/${o.id}/payment`, { method: 'PATCH', body: A.formData(f) }); curOrder = r.order; paint(); A.toast('Payment updated'); } catch (e) { A.fail(e); } };
 A.submits['add-note'] = async (f) => { const o = curOrder; try { const r = await A.api(`/orders/${o.id}/notes`, { method: 'POST', body: A.formData(f) }); curOrder = r.order; paint(); A.toast('Note added'); } catch (e) { A.fail(e); } };
+A.submits['assign-partner'] = async (f) => { const o = curOrder; if (!o) return; const d = A.formData(f); try { await A.api('/partners/assign-order', { method: 'POST', body: { order_id: o.id, partner_id: d.partner_id ? Number(d.partner_id) : null } }); await A.reloadCurOrder(o.id); A.toast(d.partner_id ? 'Delivery partner assigned' : 'Delivery partner removed'); } catch (e) { A.fail(e); } };
 A.openOrder = openOrder;
 A.reloadCurOrder = async (id) => { if (curOrder && curOrder.id === id) { try { curOrder = (await A.api('/orders/' + id)).order; paint(); } catch (_) { /* ignore */ } } };

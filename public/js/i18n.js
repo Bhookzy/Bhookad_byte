@@ -81,6 +81,9 @@
       lang_pill_mob: 'हिं',
       no_og_tag: '🙏 No Onion/Garlic',
       with_og_tag: '🧄 Onion & Garlic',
+      partner_join_title: '🛵 Delivery Partner Program – Join Our Network',
+      partner_join_sub: 'Earn 75% of delivery charges · Register & Dashboard',
+      partner_join_btn: 'Join →',
     },
     hi: {
       deliver_to: 'डिलीवरी स्थान',
@@ -160,6 +163,9 @@
       lang_pill_mob: 'EN',
       no_og_tag: '🙏 बिना लहसुन-प्याज़',
       with_og_tag: '🧄 लहसुन-प्याज़ सहित',
+      partner_join_title: '🛵 डिलीवरी पार्टनर प्रोग्राम – हमारे नेटवर्क से जुड़ें',
+      partner_join_sub: 'डिलीवरी चार्ज का 75% कमाएँ · रजिस्टर और डैशबोर्ड',
+      partner_join_btn: 'जुड़ें →',
     },
   };
 

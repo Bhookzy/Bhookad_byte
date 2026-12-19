@@ -192,7 +192,7 @@ A.actions['change-password'] = () => {
 /* ---------------- navigation / router ---------------- */
 A.NAV = [
   ['dashboard', 'Dashboard', '📊'], ['orders', 'Orders', '🧾'], ['payments', 'Payments', '💳'], ['reports', 'Sales & Reports', '💹'], ['menu', 'Menu & Dishes', '🍽️'],
-  ['restaurants', 'Restaurants', '🏪', true], ['coupons', 'Coupons', '🎟️', true], ['customers', 'Customers', '👥', true], ['reviews', 'Reviews', '⭐', true],
+  ['restaurants', 'Restaurants', '🏪', true], ['coupons', 'Coupons', '🎟️', true], ['customers', 'Customers', '👥', true], ['partners', 'Delivery Partners', '🛵', true], ['reviews', 'Reviews', '⭐', true],
   ['settings', 'Settings', '⚙️', true], ['team', 'Team', '🔐', true], ['activity', 'Activity Log', '📜', true],
 ];
 A.isOwner = () => A.user && A.user.role === 'owner';

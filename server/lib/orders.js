@@ -36,8 +36,12 @@ function canTransition(from, to, role) {
 async function loadOrderParts(client, orderId) {
   const order = (await client.query(
     `SELECT o.*, p.status AS payment_status, p.amount_received, p.paid_at, p.reference AS payment_reference,
-            p.screenshot_url AS payment_screenshot_url, p.rejection_reason AS payment_rejection_reason, p.verified_at AS payment_verified_at
-       FROM orders o JOIN payments p ON p.order_id = o.id WHERE o.id = $1`, [orderId])).rows[0];
+            p.screenshot_url AS payment_screenshot_url, p.rejection_reason AS payment_rejection_reason, p.verified_at AS payment_verified_at,
+            dp.full_name AS partner_name, dp.partner_code AS partner_code, dp.phone AS partner_phone
+       FROM orders o
+       JOIN payments p ON p.order_id = o.id
+       LEFT JOIN delivery_partners dp ON dp.id = o.delivery_partner_id
+      WHERE o.id = $1`, [orderId])).rows[0];
   const items = (await client.query('SELECT * FROM order_items WHERE order_id = $1 ORDER BY id', [orderId])).rows;
   const history = (await client.query('SELECT * FROM order_status_history WHERE order_id = $1 ORDER BY created_at, id', [orderId])).rows;
   return { order, items, history };
@@ -404,21 +408,34 @@ async function changeStatus(id, { to, note, cancel_reason, collect_cod }, user, 
     }
     if (to === 'cancelled' && !(cancel_reason && cancel_reason.trim())) throw badRequest('Please give a reason for cancelling (the customer will see it).', 'REASON_REQUIRED');
     const sets = ['status = $2'];
+    const params = [id, to];
     if (to === 'confirmed') sets.push('confirmed_at = COALESCE(confirmed_at, now())');
-    if (to === 'delivered') sets.push('delivered_at = now()');
-    if (to === 'cancelled') sets.push('cancelled_at = now()', 'cancel_reason = $3');
+    if (to === 'delivered') {
+      sets.push('delivered_at = now()');
+      if (cur.delivery_partner_id) {
+        const st = await getSettings();
+        const rate = cur.partner_commission_rate != null ? Number(cur.partner_commission_rate) : Number(st.partner_program?.commission_pct ?? 75);
+        const earning = Math.round(((cur.delivery_fee || 0) * rate) / 100);
+        params.push(rate, earning);
+        sets.push(`partner_commission_rate = $${params.length - 1}`, `partner_earning = $${params.length}`);
+      }
+    }
+    if (to === 'cancelled') {
+      params.push(cancel_reason.trim());
+      sets.push('cancelled_at = now()', `cancel_reason = $${params.length}`, 'partner_earning = 0');
+    }
     if (cur.status === 'cancelled') sets.push('cancelled_at = NULL', 'cancel_reason = NULL');
-    await client.query(`UPDATE orders SET ${sets.join(', ')} WHERE id = $1`, to === 'cancelled' ? [id, to, cancel_reason.trim()] : [id, to]);
+    await client.query(`UPDATE orders SET ${sets.join(', ')} WHERE id = $1`, params);
     await client.query(
       'INSERT INTO order_status_history(order_id, from_status, to_status, changed_by, note) VALUES ($1,$2,$3,$4,$5)',
-      [id, cur.status, to, user.id, (to === 'cancelled' ? cancel_reason : note) || null]);
+      [id, cur.status, to, user && user.id ? user.id : null, (to === 'cancelled' ? cancel_reason : note) || null]);
     // Cash is only recorded when the owner explicitly says it was collected — never automatically.
     if (to === 'delivered' && collect_cod) {
       const pay = (await client.query('SELECT * FROM payments WHERE order_id = $1 FOR UPDATE', [id])).rows[0];
       if (pay.method === 'cod' && pay.status !== 'paid') {
         await client.query(
           `UPDATE payments SET status='paid', amount_received = amount_due, paid_at = now(), recorded_by = $2, reference = COALESCE(reference,'Cash collected on delivery') WHERE order_id = $1`,
-          [id, user.id]);
+          [id, user && user.id ? user.id : null]);
       }
     }
     return { id, from: cur.status, to };

@@ -3,6 +3,7 @@ const config = require('../config');
 
 const ADMIN_COOKIE = 'bkz_admin';
 const CUST_COOKIE = 'bkz_cust';
+const PARTNER_COOKIE = 'bkz_partner';
 const FB_COOKIE = '__session';
 
 function cookieOptions() {
@@ -10,7 +11,7 @@ function cookieOptions() {
 }
 
 function parseFbSession(raw) {
-  const out = { admin: null, customer: null };
+  const out = { admin: null, customer: null, partner: null };
   if (!raw || typeof raw !== 'string') return out;
   for (const part of raw.split('&')) {
     const eq = part.indexOf('=');
@@ -19,6 +20,7 @@ function parseFbSession(raw) {
     const v = part.slice(eq + 1);
     if (k === 'a' && v) out.admin = decodeURIComponent(v);
     if (k === 'c' && v) out.customer = decodeURIComponent(v);
+    if (k === 'p' && v) out.partner = decodeURIComponent(v);
   }
   return out;
 }
@@ -27,7 +29,14 @@ function encodeFbSession(obj) {
   const parts = [];
   if (obj.admin) parts.push(`a=${encodeURIComponent(obj.admin)}`);
   if (obj.customer) parts.push(`c=${encodeURIComponent(obj.customer)}`);
+  if (obj.partner) parts.push(`p=${encodeURIComponent(obj.partner)}`);
   return parts.join('&');
+}
+
+function cookieName(kind) {
+  if (kind === 'admin') return ADMIN_COOKIE;
+  if (kind === 'partner') return PARTNER_COOKIE;
+  return CUST_COOKIE;
 }
 
 function getSessionToken(req, kind) {
@@ -36,8 +45,7 @@ function getSessionToken(req, kind) {
     const parsed = parseFbSession(req.cookies[FB_COOKIE]);
     return parsed[kind] || null;
   }
-  const name = kind === 'admin' ? ADMIN_COOKIE : CUST_COOKIE;
-  return req.cookies[name] || null;
+  return req.cookies[cookieName(kind)] || null;
 }
 
 function setSessionCookie(req, res, kind, token, maxAgeMs) {
@@ -48,8 +56,7 @@ function setSessionCookie(req, res, kind, token, maxAgeMs) {
     res.cookie(FB_COOKIE, encoded, { ...cookieOptions(), maxAge: maxAgeMs });
     return;
   }
-  const name = kind === 'admin' ? ADMIN_COOKIE : CUST_COOKIE;
-  res.cookie(name, token, { ...cookieOptions(), maxAge: maxAgeMs });
+  res.cookie(cookieName(kind), token, { ...cookieOptions(), maxAge: maxAgeMs });
 }
 
 function clearSessionCookie(req, res, kind) {
@@ -64,13 +71,13 @@ function clearSessionCookie(req, res, kind) {
     }
     return;
   }
-  const name = kind === 'admin' ? ADMIN_COOKIE : CUST_COOKIE;
-  res.clearCookie(name, cookieOptions());
+  res.clearCookie(cookieName(kind), cookieOptions());
 }
 
 module.exports = {
   ADMIN_COOKIE,
   CUST_COOKIE,
+  PARTNER_COOKIE,
   FB_COOKIE,
   cookieOptions,
   getSessionToken,

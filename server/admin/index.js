@@ -17,6 +17,7 @@ router.use('/payments', require('./payments'));
 router.use('/reports', require('./reports'));
 router.use('/restaurants', require('./restaurants'));
 router.use('/menu', require('./menu'));
+router.use('/partners', require('./partners'));
 router.use('/', require('./business'));    // owner-only: coupons, zones, settings, customers, reviews, team
 
 module.exports = router;

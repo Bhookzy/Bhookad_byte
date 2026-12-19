@@ -40,7 +40,8 @@ function createApp() {
   app.use((req, res, next) => { req.id = crypto.randomBytes(5).toString('hex'); next(); });
   app.use(compression());
   app.use((req, res, next) => {
-    const isAdmin = req.path === '/admin' || req.path.startsWith('/admin/') || req.path.startsWith('/api/admin');
+    const isAdmin = req.path === '/admin' || req.path.startsWith('/admin/') || req.path.startsWith('/api/admin')
+      || req.path === '/partner' || req.path.startsWith('/partner/') || req.path.startsWith('/api/partner');
     return helmet({
       contentSecurityPolicy: { useDefaults: false, directives: isAdmin ? ADMIN_CSP : PUBLIC_CSP },
       hsts: config.isProd ? { maxAge: 15552000, includeSubDomains: true } : false,
@@ -67,6 +68,7 @@ function createApp() {
   const { attachCustomer } = require('./middleware/customerAuth');
   const publicRoutes = require('./routes/public');
   app.use('/api/admin', require('./admin'));
+  app.use('/api/partner', require('./routes/partner'));
   app.use('/api', attachCustomer);
   app.use('/api/auth', require('./routes/customerAuth'));
   app.use('/api/account', require('./routes/account'));
@@ -97,6 +99,15 @@ function createApp() {
   app.get(['/admin', '/admin/'], sendAdmin);
   app.use('/admin', express.static(path.join(PUBLIC_DIR, 'admin'), { index: false }));
   app.get(/^\/admin\/.*/, sendAdmin);
+
+  // delivery partner portal single-page app
+  const partnerHtml = () => fs.readFileSync(path.join(PUBLIC_DIR, 'partner', 'index.html'), 'utf8').replace(/\{\{V\}\}/g, BUILD_ID);
+  const sendPartner = (req, res) => {
+    res.set({ 'Cache-Control': 'no-store' }).type('html').send(partnerHtml());
+  };
+  app.get(['/partner', '/partner/'], sendPartner);
+  app.use('/partner', express.static(path.join(PUBLIC_DIR, 'partner'), { index: false }));
+  app.get(/^\/partner\/.*/, sendPartner);
 
   // storefront
   let tpl = null; let tplMtime = 0;

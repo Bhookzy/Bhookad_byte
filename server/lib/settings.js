@@ -45,6 +45,23 @@ const DEFAULTS = {
     manual_verification_enabled: true,
   },
   cloudinary: { cloud_name: '', api_key: '', api_secret: '' },
+  partner_program: {
+    commission_pct: 75,
+    min_withdrawal: 100,
+    advance_notice_days: 7,
+    policy_version: '1.0',
+    policy_updated_at: '2026-12-19T00:00:00.000Z',
+    policy_notice: 'Default 75% share of collected delivery charges. Advance notice is shared with registered partners before any rate change.',
+    terms_text: [
+      '1. Commission Policy: Delivery Partner receives the configured percentage (default 75%) of eligible delivery charges collected by the company. The remaining share (default 25%) is retained by the company. Commission is NOT calculated on product purchase value.',
+      '2. Registration & Verification: Partners must submit genuine personal, identity (Aadhaar/PAN), photo, driving licence, vehicle, and bank/UPI details. Accounts activate after Admin verification.',
+      '3. Company Rights & Policies: The company may update policies, commission rates, or operational terms with advance notice to partners (except urgent legal/security actions) and may accept, reject, suspend, or terminate accounts for valid operational or policy reasons.',
+      '4. Partner Responsibilities: Maintain valid licences & vehicle documents, deliver orders responsibly, and never engage in fraud, fake deliveries, or misuse of customer data.',
+      '5. Payments & Wallet: Earnings credit on successfully delivered orders based on delivery charges only. Approved withdrawals settle via Bank/UPI.',
+      '6. Data Privacy: Sensitive documents (Aadhaar, PAN, Licence) are stored privately for verification and compliance only and are never shown to customers or the public.',
+      '7. Acceptance: By registering, the partner confirms they have read, understood, and accepted these Terms & Conditions.',
+    ].join('\n\n'),
+  },
 };
 
 const PUBLIC_KEYS = {
