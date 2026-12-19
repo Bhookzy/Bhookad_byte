@@ -1,0 +1,573 @@
+'use strict';
+const crypto = require('crypto');
+const express = require('express');
+const multer = require('multer');
+const sharp = require('sharp');
+const { z } = require('zod');
+const db = require('../db');
+const config = require('../config');
+const { asyncH, parse, HttpError, badRequest, notFound, conflict, forbidden, sha256, slugify } = require('../lib/util');
+const { text, optText, phone, normalisePhone, bool, money } = require('../lib/schemas');
+const { hashPassword, verifyPassword, dummyVerify, passwordProblem } = require('../lib/security');
+const { sniff, saveImage } = require('../lib/media');
+const { getSettings, bumpMenuVersion } = require('../lib/settings');
+const { changeStatus } = require('../lib/orders');
+const { originCheck } = require('../middleware/auth');
+const {
+  createRestaurantPartnerSession,
+  destroyRestaurantPartnerSession,
+  attachRestaurantPartner,
+  requireRestaurantPartner,
+  requireApprovedRestaurantPartner,
+} = require('../middleware/restaurantPartnerAuth');
+const { getSessionToken, setSessionCookie, clearSessionCookie } = require('../lib/sessionCookie');
+const { rateLimit } = require('../middleware/rateLimit');
+
+const router = express.Router();
+router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+router.use(originCheck);
+
+const registerLimit = rateLimit({ windowMs: 15 * 60_000, max: 15, name: 'rest_partner_register', message: 'Too many registration attempts. Please wait 15 minutes.' });
+const loginLimit = rateLimit({ windowMs: 15 * 60_000, max: 25, name: 'rest_partner_login', message: 'Too many sign-in attempts. Please wait 15 minutes.' });
+const MAX_FAILS_PER_ACCOUNT = 5;
+const MAX_FAILS_PER_IP = 25;
+
+const DOC_TYPES = ['restaurant_photo', 'owner_photo', 'fssai', 'pan', 'aadhaar'];
+const kycUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: config.maxUploadBytes, files: 5 },
+});
+const dishUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: config.maxUploadBytes, files: 1 },
+});
+
+const mapsUrl = z.string().nullish().transform((s) => (s || '').trim()).refine((s) => !s || (s.length <= 500 && /^https?:\/\/[^\s"'<>]+$/i.test(s)), 'Enter a valid Google Maps link starting with https://');
+
+const restPartnerView = (p, docTypes = []) => ({
+  id: p.id,
+  partner_code: p.partner_code,
+  owner_name: p.owner_name,
+  restaurant_name: p.restaurant_name,
+  phone: p.phone,
+  email: p.email,
+  address: p.address,
+  city_area: p.city_area,
+  description: p.description || null,
+  cuisine_text: p.cuisine_text || null,
+  maps_url: p.maps_url || null,
+  fssai_number: p.fssai_number,
+  gst_number: p.gst_number || null,
+  pan_number: p.pan_number,
+  aadhaar_masked: p.aadhaar_masked,
+  bank_account_holder: p.bank_account_holder || null,
+  bank_account_number: p.bank_account_number || null,
+  bank_ifsc: p.bank_ifsc || null,
+  upi_id: p.upi_id || null,
+  restaurant_id: p.restaurant_id || null,
+  is_online: !!p.is_online,
+  last_seen_online_at: p.last_seen_online_at || null,
+  status: p.status,
+  rejection_reason: p.rejection_reason || null,
+  terms_accepted_at: p.terms_accepted_at,
+  terms_version: p.terms_version,
+  verified_at: p.verified_at,
+  last_login_at: p.last_login_at,
+  created_at: p.created_at,
+  documents: docTypes,
+});
+
+const registerSchema = z.object({
+  owner_name: text(2, 80),
+  restaurant_name: text(2, 80),
+  phone,
+  email: z.string().trim().toLowerCase().email('Enter a valid email address').max(120),
+  password: z.string().max(200),
+  address: text(10, 300),
+  city_area: text(2, 80),
+  description: optText(400, true),
+  cuisine_text: optText(160),
+  maps_url: mapsUrl.transform((s) => s || null),
+  fssai_number: z.string().transform((s) => String(s || '').replace(/\D/g, '')).refine((d) => /^\d{14}$/.test(d), 'Enter a valid 14-digit FSSAI registration/licence number'),
+  gst_number: optText(20),
+  pan_number: z.string().trim().toUpperCase().regex(/^[A-Z]{5}\d{4}[A-Z]$/, 'Enter a valid 10-character PAN number (e.g. ABCDE1234F)'),
+  aadhaar_number: z.string().transform((s) => String(s || '').replace(/\D/g, '')).refine((d) => /^\d{12}$/.test(d), 'Enter a valid 12-digit Owner Aadhaar number'),
+  bank_account_holder: optText(80),
+  bank_account_number: z.string().nullish().transform((s) => (s ? s.replace(/\s+/g, '') : null)).refine((v) => !v || /^\d{9,20}$/.test(v), 'Enter a valid 9-20 digit Bank Account number'),
+  bank_ifsc: z.string().nullish().transform((s) => (s ? s.trim().toUpperCase() : null)).refine((v) => !v || /^[A-Z]{4}0[A-Z0-9]{6}$/.test(v), 'Enter a valid 11-character IFSC code'),
+  upi_id: z.string().nullish().transform((s) => (s ? s.trim().toLowerCase() : null)).refine((v) => !v || /^[a-z0-9._-]{2,64}@[a-z]{2,32}$/.test(v), 'Enter a valid UPI ID (e.g. kitchen@upi)'),
+  terms_accepted: bool.refine((v) => v === true, 'You must accept the Restaurant Partner Terms & Conditions'),
+});
+
+const loginSchema = z.object({
+  identifier: z.string().trim().min(1, 'Email or mobile number is required').max(120),
+  password: z.string().min(1, 'Password is required').max(200),
+});
+
+async function processDocImage(file, label) {
+  if (!file || !file.buffer) throw badRequest(`Please upload ${label}.`, 'MISSING_DOCUMENT');
+  if (!sniff(file.buffer)) throw badRequest(`${label} must be a JPG, PNG, WebP, or GIF image.`, 'BAD_IMAGE');
+  try {
+    const out = await sharp(file.buffer, { limitInputPixels: 50_000_000 })
+      .rotate()
+      .resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 82 })
+      .toBuffer();
+    return { mime: 'image/webp', data: out, size_bytes: out.length };
+  } catch (_) {
+    throw badRequest(`Could not process ${label} image.`, 'BAD_IMAGE');
+  }
+}
+
+async function computeWallet(partnerId, restaurantId) {
+  const earnRow = restaurantId ? (await db.query(
+    `SELECT COALESCE(SUM(restaurant_net_earning) FILTER (WHERE status = 'delivered'), 0)::int AS total_earnings,
+            COUNT(*) FILTER (WHERE status = 'delivered')::int AS delivered_count,
+            COUNT(*) FILTER (WHERE status NOT IN ('delivered', 'cancelled'))::int AS active_count
+       FROM orders WHERE restaurant_id = $1`,
+    [restaurantId],
+  )).rows[0] : { total_earnings: 0, delivered_count: 0, active_count: 0 };
+
+  const wdRow = (await db.query(
+    `SELECT COALESCE(SUM(amount) FILTER (WHERE status = 'paid'), 0)::int AS withdrawn_paid,
+            COALESCE(SUM(amount) FILTER (WHERE status = 'pending'), 0)::int AS withdrawn_pending
+       FROM restaurant_partner_withdrawals WHERE partner_id = $1`,
+    [partnerId],
+  )).rows[0];
+  const totalEarnings = earnRow.total_earnings || 0;
+  const paid = wdRow.withdrawn_paid || 0;
+  const pending = wdRow.withdrawn_pending || 0;
+  return {
+    total_earnings: totalEarnings,
+    withdrawn_paid: paid,
+    withdrawn_pending: pending,
+    available_balance: Math.max(0, totalEarnings - paid - pending),
+    delivered_count: earnRow.delivered_count || 0,
+    active_count: earnRow.active_count || 0,
+  };
+}
+
+router.get('/program-info', asyncH(async (req, res) => {
+  const s = await getSettings();
+  res.json({
+    business: { name: s.business.name, tagline: s.business.tagline, phone: s.business.phone },
+    branding: { logo_url: s.branding.logo_url },
+    program: s.restaurant_program,
+  });
+}));
+
+router.post('/register', registerLimit, kycUpload.fields([
+  { name: 'restaurant_photo', maxCount: 1 },
+  { name: 'owner_photo', maxCount: 1 },
+  { name: 'fssai', maxCount: 1 },
+  { name: 'pan', maxCount: 1 },
+  { name: 'aadhaar', maxCount: 1 },
+]), asyncH(async (req, res) => {
+  const b = parse(registerSchema, req.body);
+  const problem = passwordProblem(b.password, { min: 8 });
+  if (problem) throw new HttpError(400, problem, 'WEAK_PASSWORD');
+
+  const hasBank = !!(b.bank_account_holder && b.bank_account_number && b.bank_ifsc);
+  const hasUpi = !!b.upi_id;
+  if (!hasBank && !hasUpi) {
+    throw badRequest('Provide either a valid UPI ID or complete Bank Account details (holder, account number, and IFSC).', 'PAYOUT_DETAILS_REQUIRED');
+  }
+
+  const files = req.files || {};
+  const processedDocs = {};
+  const labels = {
+    restaurant_photo: 'Restaurant Front / Kitchen Photo',
+    owner_photo: 'Owner Photograph',
+    fssai: 'FSSAI Licence Image',
+    pan: 'PAN Card Image',
+    aadhaar: 'Owner Aadhaar Card Image',
+  };
+  for (const docType of DOC_TYPES) {
+    const file = Array.isArray(files[docType]) ? files[docType][0] : null;
+    processedDocs[docType] = await processDocImage(file, labels[docType]);
+  }
+
+  const s = await getSettings();
+  const pwHash = await hashPassword(b.password);
+  const aadhaarMasked = `XXXX-XXXX-${b.aadhaar_number.slice(-4)}`;
+  const aadhaarHash = sha256(b.aadhaar_number);
+
+  const partner = await db.tx(async (client) => {
+    const dupPhone = await client.query('SELECT id FROM restaurant_partners WHERE phone = $1', [b.phone]);
+    if (dupPhone.rows[0]) throw conflict('A restaurant partner account with this mobile number already exists.', 'PHONE_EXISTS');
+    const dupEmail = await client.query('SELECT id FROM restaurant_partners WHERE lower(email) = lower($1)', [b.email]);
+    if (dupEmail.rows[0]) throw conflict('A restaurant partner account with this email already exists.', 'EMAIL_EXISTS');
+
+    let inserted = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = `BKR-${crypto.randomInt(100000, 1000000)}`;
+      try {
+        inserted = (await client.query(
+          `INSERT INTO restaurant_partners (
+             partner_code, owner_name, restaurant_name, phone, email, password_hash, address, city_area,
+             description, cuisine_text, maps_url, fssai_number, gst_number, pan_number, aadhaar_masked, aadhaar_hash,
+             bank_account_holder, bank_account_number, bank_ifsc, upi_id, status, terms_version
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'pending',$21)
+           RETURNING *`,
+          [
+            code, b.owner_name, b.restaurant_name, b.phone, b.email, pwHash, b.address, b.city_area,
+            b.description || null, b.cuisine_text || null, b.maps_url || null, b.fssai_number, b.gst_number || null, b.pan_number,
+            aadhaarMasked, aadhaarHash, b.bank_account_holder || null, b.bank_account_number || null, b.bank_ifsc || null, b.upi_id || null,
+            s.restaurant_program.policy_version || '1.0',
+          ],
+        )).rows[0];
+        break;
+      } catch (err) {
+        if (err.code === '23505' && /partner_code/.test(err.constraint || '')) continue;
+        throw err;
+      }
+    }
+    if (!inserted) throw new HttpError(503, 'Could not allocate restaurant partner code. Please try again.');
+
+    for (const docType of DOC_TYPES) {
+      const doc = processedDocs[docType];
+      await client.query(
+        `INSERT INTO restaurant_partner_documents (partner_id, doc_type, mime, data, size_bytes) VALUES ($1,$2,$3,$4,$5)`,
+        [inserted.id, docType, doc.mime, doc.data, doc.size_bytes],
+      );
+    }
+    return inserted;
+  });
+
+  const token = await createRestaurantPartnerSession(partner.id, req);
+  setSessionCookie(req, res, 'restaurant_partner', token, config.sessionMaxDays * 86400_000);
+  res.status(201).json({ partner: restPartnerView(partner, DOC_TYPES) });
+}));
+
+router.post('/login', loginLimit, asyncH(async (req, res) => {
+  const b = parse(loginSchema, req.body);
+  const idRaw = b.identifier.trim();
+  const isEmail = idRaw.includes('@');
+  const idKey = isEmail ? idRaw.toLowerCase() : normalisePhone(idRaw);
+
+  const ipFails = (await db.query(
+    `SELECT count(*)::int AS n FROM login_attempts WHERE ip = $1 AND succeeded = false AND created_at > now() - interval '15 minutes'`,
+    [req.ip],
+  )).rows[0].n;
+  if (ipFails >= MAX_FAILS_PER_IP) throw new HttpError(429, 'Too many failed attempts. Wait 15 minutes.', 'LOCKED');
+
+  const acctFails = (await db.query(
+    `SELECT count(*)::int AS n FROM login_attempts WHERE email = $1 AND succeeded = false AND created_at > now() - interval '15 minutes'`,
+    [`rpartner:${idKey}`],
+  )).rows[0].n;
+  if (acctFails >= MAX_FAILS_PER_ACCOUNT) throw new HttpError(429, 'Too many wrong passwords. Wait 15 minutes.', 'LOCKED');
+
+  const partner = (await db.query(
+    isEmail
+      ? 'SELECT * FROM restaurant_partners WHERE lower(email) = lower($1)'
+      : 'SELECT * FROM restaurant_partners WHERE phone = $1',
+    [idKey],
+  )).rows[0];
+
+  if (!partner) {
+    await dummyVerify(b.password);
+    await db.query('INSERT INTO login_attempts(email, ip, succeeded) VALUES ($1,$2,false)', [`rpartner:${idKey}`, req.ip]);
+    throw new HttpError(401, 'Incorrect email/mobile or password.', 'INVALID_CREDENTIALS');
+  }
+
+  const ok = await verifyPassword(b.password, partner.password_hash);
+  await db.query('INSERT INTO login_attempts(email, ip, succeeded) VALUES ($1,$2,$3)', [`rpartner:${idKey}`, req.ip, ok]);
+  if (!ok) throw new HttpError(401, 'Incorrect email/mobile or password.', 'INVALID_CREDENTIALS');
+
+  await db.query('UPDATE restaurant_partners SET last_login_at = now() WHERE id = $1', [partner.id]);
+  const docs = (await db.query('SELECT doc_type FROM restaurant_partner_documents WHERE partner_id = $1', [partner.id])).rows.map((r) => r.doc_type);
+  const token = await createRestaurantPartnerSession(partner.id, req);
+  setSessionCookie(req, res, 'restaurant_partner', token, config.sessionMaxDays * 86400_000);
+  res.json({ partner: restPartnerView(partner, docs) });
+}));
+
+router.post('/logout', asyncH(async (req, res) => {
+  const token = getSessionToken(req, 'restaurant_partner');
+  await destroyRestaurantPartnerSession(token);
+  clearSessionCookie(req, res, 'restaurant_partner');
+  res.json({ ok: true });
+}));
+
+router.use(attachRestaurantPartner);
+
+router.get('/me', requireRestaurantPartner, asyncH(async (req, res) => {
+  const s = await getSettings();
+  const docs = (await db.query('SELECT doc_type FROM restaurant_partner_documents WHERE partner_id = $1', [req.restPartner.id])).rows.map((r) => r.doc_type);
+  res.json({ partner: restPartnerView(req.restPartner, docs), program: s.restaurant_program });
+}));
+
+router.get('/documents/:docType', requireRestaurantPartner, asyncH(async (req, res) => {
+  const docType = req.params.docType;
+  if (!DOC_TYPES.includes(docType)) throw notFound('Document not found');
+  const row = (await db.query('SELECT mime, data FROM restaurant_partner_documents WHERE partner_id = $1 AND doc_type = $2', [req.restPartner.id, docType])).rows[0];
+  if (!row) throw notFound('Document not found');
+  res.set({
+    'Content-Type': row.mime,
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'",
+  });
+  res.send(row.data);
+}));
+
+router.post('/online', requireApprovedRestaurantPartner, asyncH(async (req, res) => {
+  const b = parse(z.object({ is_online: bool }), req.body);
+  const row = (await db.query(
+    `UPDATE restaurant_partners SET is_online = $2, last_seen_online_at = now() WHERE id = $1 RETURNING is_online, last_seen_online_at`,
+    [req.restPartner.id, b.is_online],
+  )).rows[0];
+  await db.query(`UPDATE restaurants SET online_ordering_enabled = $2 WHERE id = $1`, [req.restPartner.restaurant_id, b.is_online]);
+  await bumpMenuVersion(db);
+  if (req.app.locals.invalidateMenuCache) req.app.locals.invalidateMenuCache();
+  res.json(row);
+}));
+
+// Lightweight poll for incoming restaurant orders (mobile notification chime + immediate view)
+router.get('/orders/poll', requireRestaurantPartner, asyncH(async (req, res) => {
+  if (req.restPartner.status !== 'approved' || !req.restPartner.restaurant_id || !req.restPartner.is_online) {
+    return res.json({ is_online: !!req.restPartner.is_online, pending_orders: [] });
+  }
+  await db.query(`UPDATE restaurant_partners SET last_seen_online_at = now() WHERE id = $1`, [req.restPartner.id]);
+  const pending_orders = (await db.query(
+    `SELECT o.id, o.order_code, o.status, o.customer_name, o.subtotal, o.coupon_discount, o.total,
+            o.payment_method, p.status AS payment_status, o.created_at,
+            (SELECT string_agg(oi.product_name || ' ×' || oi.qty, ', ' ORDER BY oi.id) FROM order_items oi WHERE oi.order_id = o.id) AS items_summary
+       FROM orders o
+       JOIN payments p ON p.order_id = o.id
+      WHERE o.restaurant_id = $1 AND o.status IN ('new', 'pending_confirmation')
+      ORDER BY o.created_at DESC LIMIT 20`,
+    [req.restPartner.restaurant_id],
+  )).rows;
+  res.json({ is_online: true, pending_orders });
+}));
+
+router.get('/dashboard', requireRestaurantPartner, asyncH(async (req, res) => {
+  const s = await getSettings();
+  const restId = req.restPartner.restaurant_id;
+  const sharePct = Number(s.restaurant_program?.partner_share_pct ?? 85);
+  const wallet = await computeWallet(req.restPartner.id, restId);
+
+  const orders = restId ? (await db.query(
+    `SELECT o.id, o.order_code, o.status, o.customer_name, o.address_area,
+            o.subtotal, o.coupon_discount, o.delivery_fee, o.total, o.payment_method, p.status AS payment_status,
+            COALESCE(o.restaurant_commission_rate, $2::numeric) AS share_rate,
+            o.restaurant_net_earning, o.created_at, o.delivered_at,
+            dp.full_name AS rider_name, dp.partner_code AS rider_code, dp.phone AS rider_phone,
+            (SELECT string_agg(oi.product_name || ' ×' || oi.qty, ', ' ORDER BY oi.id) FROM order_items oi WHERE oi.order_id = o.id) AS items_summary
+       FROM orders o
+       JOIN payments p ON p.order_id = o.id
+       LEFT JOIN delivery_partners dp ON dp.id = o.delivery_partner_id
+      WHERE o.restaurant_id = $1
+      ORDER BY (o.status NOT IN ('delivered', 'cancelled')) DESC, o.created_at DESC
+      LIMIT 100`,
+    [restId, sharePct],
+  )).rows : [];
+
+  const categories = restId ? (await db.query(
+    `SELECT id, name, is_active FROM restaurant_categories WHERE restaurant_id = $1 ORDER BY sort_order, id`,
+    [restId],
+  )).rows : [];
+
+  const dishes = restId ? (await db.query(
+    `SELECT p.id, p.name, p.description, p.image_url, p.food_type, p.is_active, p.category_id, c.name AS category_name,
+            COALESCE(a.in_stock, TRUE) AS in_stock,
+            (SELECT json_agg(json_build_object('id', v.id, 'label', v.label, 'price', v.price, 'mrp', v.mrp) ORDER BY v.sort_order, v.id)
+               FROM product_variants v WHERE v.product_id = p.id) AS variants
+       FROM products p
+       JOIN restaurant_categories c ON c.id = p.category_id
+       LEFT JOIN product_availability a ON a.product_id = p.id
+      WHERE p.restaurant_id = $1
+      ORDER BY c.sort_order, p.sort_order, p.id`,
+    [restId],
+  )).rows : [];
+
+  const withdrawals = (await db.query(
+    `SELECT id, amount, payout_method, payout_details, status, transaction_ref, admin_note, processed_at, created_at
+       FROM restaurant_partner_withdrawals WHERE partner_id = $1 ORDER BY created_at DESC LIMIT 50`,
+    [req.restPartner.id],
+  )).rows;
+
+  const tickets = (await db.query(
+    `SELECT id, subject, message, status, admin_reply, created_at, updated_at
+       FROM restaurant_partner_tickets WHERE partner_id = $1 ORDER BY created_at DESC LIMIT 50`,
+    [req.restPartner.id],
+  )).rows;
+
+  res.json({
+    wallet,
+    orders,
+    categories,
+    dishes,
+    withdrawals,
+    tickets,
+    program: s.restaurant_program,
+  });
+}));
+
+// Accept/prepare/cancel orders belonging to this Restaurant Partner's kitchen
+router.post('/orders/:id/status', requireApprovedRestaurantPartner, asyncH(async (req, res) => {
+  const orderId = Number(req.params.id);
+  if (!Number.isInteger(orderId) || orderId <= 0) throw badRequest('Invalid order id');
+  const b = parse(z.object({
+    to: z.enum(['confirmed', 'preparing', 'out_for_delivery', 'cancelled']),
+    cancel_reason: optText(200),
+  }), req.body);
+
+  const ord = (await db.query('SELECT id, restaurant_id FROM orders WHERE id = $1', [orderId])).rows[0];
+  if (!ord || Number(ord.restaurant_id) !== Number(req.restPartner.restaurant_id)) {
+    throw forbidden('This order does not belong to your restaurant.');
+  }
+
+  const out = await changeStatus(
+    orderId,
+    {
+      to: b.to,
+      cancel_reason: b.cancel_reason,
+      note: `Updated by Restaurant Partner ${req.restPartner.partner_code}`,
+    },
+    { id: null, role: 'staff', isPartner: true },
+    { all: true },
+  );
+  res.json(out);
+}));
+
+// Add a new dish live to this partner's restaurant menu
+router.post('/dishes', requireApprovedRestaurantPartner, dishUpload.single('image'), asyncH(async (req, res) => {
+  const b = parse(z.object({
+    name: text(2, 120),
+    category_name: text(2, 60),
+    price: money.refine((v) => v >= 1, 'Enter a valid selling price'),
+    mrp: money.optional(),
+    description: optText(500, true),
+    food_type: z.enum(['veg', 'vegan', 'other']).default('veg'),
+  }), req.body);
+  const mrp = b.mrp && b.mrp >= b.price ? b.mrp : b.price;
+  const restId = req.restPartner.restaurant_id;
+
+  let imageUrl = null;
+  if (req.file && req.file.buffer) {
+    const saved = await saveImage(req.file.buffer, null);
+    imageUrl = saved.url;
+  }
+
+  const created = await db.tx(async (client) => {
+    const catSlug = slugify(b.category_name);
+    let cat = (await client.query(
+      `SELECT id FROM restaurant_categories WHERE restaurant_id = $1 AND lower(name) = lower($2) LIMIT 1`,
+      [restId, b.category_name],
+    )).rows[0];
+    if (!cat) {
+      const catOrder = (await client.query('SELECT COALESCE(max(sort_order),0)+1 AS n FROM restaurant_categories WHERE restaurant_id = $1', [restId])).rows[0].n;
+      cat = (await client.query(
+        `INSERT INTO restaurant_categories (restaurant_id, name, slug, is_active, sort_order) VALUES ($1,$2,$3,true,$4) RETURNING id`,
+        [restId, b.category_name, `${catSlug}-${Date.now().toString().slice(-4)}`, catOrder],
+      )).rows[0];
+    }
+
+    const pOrder = (await client.query('SELECT COALESCE(max(sort_order),0)+10 AS n FROM products WHERE restaurant_id = $1', [restId])).rows[0].n;
+    const prod = (await client.query(
+      `INSERT INTO products (restaurant_id, category_id, name, description, image_url, food_type, is_active, sort_order)
+       VALUES ($1,$2,$3,$4,$5,$6,true,$7) RETURNING *`,
+      [restId, cat.id, b.name, b.description || null, imageUrl, b.food_type, pOrder],
+    )).rows[0];
+
+    await client.query(
+      `INSERT INTO product_variants (product_id, label, mrp, price, cost, is_default, is_active, sort_order)
+       VALUES ($1,'Regular',$2,$3,0,true,true,1)`,
+      [prod.id, mrp, b.price],
+    );
+    await client.query(
+      `INSERT INTO product_availability (product_id, in_stock) VALUES ($1, true)`,
+      [prod.id],
+    );
+    await bumpMenuVersion(client);
+    return prod;
+  });
+
+  if (req.app.locals.invalidateMenuCache) req.app.locals.invalidateMenuCache();
+  res.status(201).json({ dish: created });
+}));
+
+router.post('/dishes/:id/toggle', requireApprovedRestaurantPartner, asyncH(async (req, res) => {
+  const pid = Number(req.params.id);
+  if (!Number.isInteger(pid) || pid <= 0) throw badRequest('Invalid dish id');
+  const b = parse(z.object({ in_stock: bool }), req.body);
+
+  const prod = (await db.query('SELECT id, restaurant_id FROM products WHERE id = $1', [pid])).rows[0];
+  if (!prod || Number(prod.restaurant_id) !== Number(req.restPartner.restaurant_id)) {
+    throw forbidden('That dish does not belong to your restaurant.');
+  }
+
+  await db.tx(async (client) => {
+    await client.query(
+      `INSERT INTO product_availability (product_id, in_stock) VALUES ($1,$2)
+       ON CONFLICT (product_id) DO UPDATE SET in_stock = EXCLUDED.in_stock`,
+      [pid, b.in_stock],
+    );
+    await bumpMenuVersion(client);
+  });
+  if (req.app.locals.invalidateMenuCache) req.app.locals.invalidateMenuCache();
+  res.json({ id: pid, in_stock: b.in_stock });
+}));
+
+router.post('/withdrawals', requireApprovedRestaurantPartner, asyncH(async (req, res) => {
+  const s = await getSettings();
+  const minWd = Number(s.restaurant_program?.min_withdrawal ?? 200);
+  const b = parse(z.object({
+    amount: z.coerce.number().int().min(minWd, `Minimum withdrawal amount is ₹${minWd}`),
+    payout_method: z.enum(['upi', 'bank']),
+  }), req.body);
+
+  let details = {};
+  if (b.payout_method === 'upi') {
+    if (!req.restPartner.upi_id) throw badRequest('No UPI ID saved on your restaurant profile.');
+    details = { upi_id: req.restPartner.upi_id };
+  } else {
+    if (!req.restPartner.bank_account_number || !req.restPartner.bank_ifsc) {
+      throw badRequest('No Bank Account saved on your restaurant profile.');
+    }
+    details = {
+      account_holder: req.restPartner.bank_account_holder,
+      account_number_masked: `XXXX${String(req.restPartner.bank_account_number).slice(-4)}`,
+      ifsc: req.restPartner.bank_ifsc,
+    };
+  }
+
+  const row = await db.tx(async (client) => {
+    await client.query('SELECT id FROM restaurant_partners WHERE id = $1 FOR UPDATE', [req.restPartner.id]);
+    const earnRow = (await client.query(
+      `SELECT COALESCE(SUM(restaurant_net_earning) FILTER (WHERE status = 'delivered'), 0)::int AS total_earnings
+         FROM orders WHERE restaurant_id = $1`,
+      [req.restPartner.restaurant_id],
+    )).rows[0];
+    const wdRow = (await client.query(
+      `SELECT COALESCE(SUM(amount) FILTER (WHERE status IN ('paid', 'pending')), 0)::int AS locked
+         FROM restaurant_partner_withdrawals WHERE partner_id = $1`,
+      [req.restPartner.id],
+    )).rows[0];
+    const available = Math.max(0, (earnRow.total_earnings || 0) - (wdRow.locked || 0));
+    if (b.amount > available) {
+      throw badRequest(`Insufficient wallet balance. Available balance: ₹${available}.`, 'INSUFFICIENT_BALANCE');
+    }
+    return (await client.query(
+      `INSERT INTO restaurant_partner_withdrawals (partner_id, amount, payout_method, payout_details)
+       VALUES ($1,$2,$3,$4::jsonb) RETURNING *`,
+      [req.restPartner.id, b.amount, b.payout_method, JSON.stringify(details)],
+    )).rows[0];
+  });
+  res.status(201).json(row);
+}));
+
+router.post('/tickets', requireRestaurantPartner, asyncH(async (req, res) => {
+  const b = parse(z.object({
+    subject: text(3, 120),
+    message: text(5, 1000),
+  }), req.body);
+  const row = (await db.query(
+    `INSERT INTO restaurant_partner_tickets (partner_id, subject, message) VALUES ($1,$2,$3) RETURNING *`,
+    [req.restPartner.id, b.subject, b.message],
+  )).rows[0];
+  res.status(201).json(row);
+}));
+
+module.exports = router;

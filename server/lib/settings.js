@@ -62,6 +62,23 @@ const DEFAULTS = {
       '7. Acceptance: By registering, the partner confirms they have read, understood, and accepted these Terms & Conditions.',
     ].join('\n\n'),
   },
+  restaurant_program: {
+    partner_share_pct: 85,
+    min_withdrawal: 200,
+    advance_notice_days: 7,
+    policy_version: '1.0',
+    policy_updated_at: '2026-12-19T00:00:00.000Z',
+    policy_notice: 'Default 85% Kitchen Share of net food order value (15% Bhookzy platform fee). Advance notice is shared with restaurant partners before policy changes.',
+    terms_text: [
+      '1. Revenue Share Policy: Restaurant Partner receives the configured share (default 85%) of net food order value (item subtotal minus restaurant/coupon discounts). Bhookzy retains the remaining platform service fee (default 15%). Delivery charges are settled separately with Delivery Partners.',
+      '2. Kitchen Verification & FSSAI Compliance: All restaurant partners must submit valid FSSAI registration/licence, PAN, Aadhaar KYC, restaurant & owner photos, genuine menu prices, and accurate address/Google Maps details. Listings go live after Admin approval.',
+      '3. Pure-Veg Hygiene & Food Quality: Restaurants listed on Bhookzy Pure-Veg must maintain 100% vegetarian kitchen preparation standards, accurate "No Onion & Garlic" handling where marked, and timely order acceptance.',
+      '4. Company Rights & Policy Updates: Bhookzy may update commission rates, operational SLAs, and platform policies with advance notice to partners (except urgent legal/food-safety actions), and may pause, reject, or suspend listings for policy or hygiene violations.',
+      '5. Menu & Pricing Control: Approved Restaurant Partners can add dishes, manage stock availability, and update descriptions/prices through their dashboard in real time.',
+      '6. Payments & Settlements: Net earnings credit automatically when orders are delivered. Approved payout requests are settled directly to the verified Bank Account or UPI ID.',
+      '7. Data Privacy & Acceptance: Sensitive KYC documents (Aadhaar, PAN, FSSAI) remain confidential and are never exposed publicly. By registering, the partner confirms acceptance of these Terms & Conditions.',
+    ].join('\n\n'),
+  },
 };
 
 const PUBLIC_KEYS = {

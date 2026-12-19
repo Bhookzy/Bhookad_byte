@@ -84,6 +84,9 @@
       partner_join_title: '🛵 Delivery Partner Program – Join Our Network',
       partner_join_sub: 'Earn 75% of delivery charges · Register & Dashboard',
       partner_join_btn: 'Join →',
+      rest_partner_join_title: '🏬 Restaurant Partner Program – List Your Kitchen',
+      rest_partner_join_sub: 'Keep 85% order revenue · Register & Kitchen Portal',
+      rest_partner_join_btn: 'Join →',
     },
     hi: {
       deliver_to: 'डिलीवरी स्थान',
@@ -166,6 +169,9 @@
       partner_join_title: '🛵 डिलीवरी पार्टनर प्रोग्राम – हमारे नेटवर्क से जुड़ें',
       partner_join_sub: 'डिलीवरी चार्ज का 75% कमाएँ · रजिस्टर और डैशबोर्ड',
       partner_join_btn: 'जुड़ें →',
+      rest_partner_join_title: '🏬 रेस्टोरेंट पार्टनर प्रोग्राम – अपना किचन जोड़ें',
+      rest_partner_join_sub: 'ऑर्डर का 85% कमाएँ · रजिस्टर और किचन पोर्टल',
+      rest_partner_join_btn: 'जुड़ें →',
     },
   };
 

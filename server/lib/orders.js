@@ -412,17 +412,22 @@ async function changeStatus(id, { to, note, cancel_reason, collect_cod }, user, 
     if (to === 'confirmed') sets.push('confirmed_at = COALESCE(confirmed_at, now())');
     if (to === 'delivered') {
       sets.push('delivered_at = now()');
+      const st = await getSettings();
       if (cur.delivery_partner_id) {
-        const st = await getSettings();
         const rate = cur.partner_commission_rate != null ? Number(cur.partner_commission_rate) : Number(st.partner_program?.commission_pct ?? 75);
         const earning = Math.round(((cur.delivery_fee || 0) * rate) / 100);
         params.push(rate, earning);
         sets.push(`partner_commission_rate = $${params.length - 1}`, `partner_earning = $${params.length}`);
       }
+      const restSharePct = cur.restaurant_commission_rate != null ? Number(cur.restaurant_commission_rate) : Number(st.restaurant_program?.partner_share_pct ?? 85);
+      const netFood = Math.max(0, (cur.subtotal || 0) - (cur.coupon_discount || 0));
+      const restEarning = Math.round((netFood * restSharePct) / 100);
+      params.push(restSharePct, restEarning);
+      sets.push(`restaurant_commission_rate = $${params.length - 1}`, `restaurant_net_earning = $${params.length}`);
     }
     if (to === 'cancelled') {
       params.push(cancel_reason.trim());
-      sets.push('cancelled_at = now()', `cancel_reason = $${params.length}`, 'partner_earning = 0');
+      sets.push('cancelled_at = now()', `cancel_reason = $${params.length}`, 'partner_earning = 0', 'restaurant_net_earning = 0');
     }
     if (cur.status === 'cancelled') sets.push('cancelled_at = NULL', 'cancel_reason = NULL');
     await client.query(`UPDATE orders SET ${sets.join(', ')} WHERE id = $1`, params);

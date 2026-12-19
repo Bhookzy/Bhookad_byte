@@ -4,6 +4,7 @@ const config = require('../config');
 const ADMIN_COOKIE = 'bkz_admin';
 const CUST_COOKIE = 'bkz_cust';
 const PARTNER_COOKIE = 'bkz_partner';
+const RESTAURANT_COOKIE = 'bkz_rest_partner';
 const FB_COOKIE = '__session';
 
 function cookieOptions() {
@@ -11,7 +12,7 @@ function cookieOptions() {
 }
 
 function parseFbSession(raw) {
-  const out = { admin: null, customer: null, partner: null };
+  const out = { admin: null, customer: null, partner: null, restaurant_partner: null };
   if (!raw || typeof raw !== 'string') return out;
   for (const part of raw.split('&')) {
     const eq = part.indexOf('=');
@@ -21,6 +22,7 @@ function parseFbSession(raw) {
     if (k === 'a' && v) out.admin = decodeURIComponent(v);
     if (k === 'c' && v) out.customer = decodeURIComponent(v);
     if (k === 'p' && v) out.partner = decodeURIComponent(v);
+    if (k === 'rp' && v) out.restaurant_partner = decodeURIComponent(v);
   }
   return out;
 }
@@ -30,12 +32,14 @@ function encodeFbSession(obj) {
   if (obj.admin) parts.push(`a=${encodeURIComponent(obj.admin)}`);
   if (obj.customer) parts.push(`c=${encodeURIComponent(obj.customer)}`);
   if (obj.partner) parts.push(`p=${encodeURIComponent(obj.partner)}`);
+  if (obj.restaurant_partner) parts.push(`rp=${encodeURIComponent(obj.restaurant_partner)}`);
   return parts.join('&');
 }
 
 function cookieName(kind) {
   if (kind === 'admin') return ADMIN_COOKIE;
   if (kind === 'partner') return PARTNER_COOKIE;
+  if (kind === 'restaurant_partner') return RESTAURANT_COOKIE;
   return CUST_COOKIE;
 }
 
@@ -78,6 +82,7 @@ module.exports = {
   ADMIN_COOKIE,
   CUST_COOKIE,
   PARTNER_COOKIE,
+  RESTAURANT_COOKIE,
   FB_COOKIE,
   cookieOptions,
   getSessionToken,

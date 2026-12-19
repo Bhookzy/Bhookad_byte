@@ -14,7 +14,53 @@
     dash: null,
     guestView: 'overview', // 'overview' | 'register' | 'login'
     dashTab: 'deliveries', // 'deliveries' | 'earnings' | 'withdrawals' | 'support' | 'policies'
+    knownAvailableIds: new Set(),
+    pollTimer: null,
+    swReg: null,
+    notifPerm: (typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'),
   };
+
+  function playAlertRing() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const now = ctx.currentTime;
+      [0, 0.22].forEach((offset, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(idx === 0 ? 880 : 1046.5, now + offset);
+        gain.gain.setValueAtTime(0.22, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.19);
+      });
+    } catch (_) { /* ignore autoplay restriction */ }
+    try { if (navigator.vibrate) navigator.vibrate([300, 120, 300]); } catch (_) { /* ignore */ }
+  }
+
+  async function notifyIncomingOrders(newOrders) {
+    if (!newOrders.length) return;
+    playAlertRing();
+    const first = newOrders[0];
+    const title = newOrders.length === 1
+      ? `🛵 New Order ${first.order_code} · Earn ₹${first.estimated_earning}`
+      : `🛵 ${newOrders.length} New Orders Waiting!`;
+    const body = `${first.restaurant_name} → ${first.address_area || 'Delivery'} (Tap Accept before another partner claims it)`;
+    toast(title);
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try {
+        if (STATE.swReg && STATE.swReg.showNotification) {
+          await STATE.swReg.showNotification(title, { body, icon: '/favicon.png', tag: 'bkz-new-order', renotify: true, data: { url: '/partner' } });
+        } else {
+          new Notification(title, { body, icon: '/favicon.png', tag: 'bkz-new-order' });
+        }
+      } catch (_) { /* ignore */ }
+    }
+  }
 
   function toast(msg, isErr) {
     const el = $('toast');
@@ -558,10 +604,45 @@
               <p class="text-xs text-gray-500 font-semibold">${esc(p.partner_code)} · ${esc(p.vehicle_type)} (${esc(p.vehicle_number)})</p>
             </div>
           </div>
-          <button type="button" data-act="refresh" class="px-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-extrabold hover:bg-gray-100">↻ Refresh</button>
+          <div class="flex flex-wrap items-center gap-2">
+            ${p.status === 'approved' ? `
+              <button type="button" data-act="toggle-online" class="px-3.5 py-2 rounded-xl text-xs font-extrabold border transition flex items-center gap-1.5 ${
+                p.is_online ? 'bg-emerald-600 text-white border-emerald-700 shadow' : 'bg-white text-gray-700 border-bhookzy-border'
+              }">
+                <span class="w-2 h-2 rounded-full ${p.is_online ? 'bg-lime-300 animate-pulse' : 'bg-gray-400'}"></span>
+                ${p.is_online ? 'Connected / Online' : 'Offline · Go Online'}
+              </button>
+              ${STATE.notifPerm !== 'granted' && STATE.notifPerm !== 'unsupported' ? `<button type="button" data-act="enable-alerts" class="px-3 py-2 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-xs font-extrabold">🔔 Enable Phone Alerts</button>` : ''}
+            ` : ''}
+            <button type="button" data-act="refresh" class="px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-extrabold hover:bg-gray-100">↻ Refresh</button>
+          </div>
         </div>
 
         ${alertBanner}
+
+        ${p.status === 'approved' ? `
+          <div class="rounded-2xl border ${p.is_online ? 'border-amber-300 bg-gradient-to-r from-amber-50 to-orange-50' : 'border-bhookzy-border bg-[#FAF8F5]'} p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="font-display font-extrabold text-sm flex items-center gap-1.5">⚡ Incoming Available Orders ${(d.available_orders || []).length ? `<span class="px-2 py-0.5 rounded-full bg-bhookzy-crimson text-white text-[10px]">${(d.available_orders || []).length} LIVE</span>` : ''}</h2>
+                <p class="text-[11px] text-gray-600">${p.is_online ? 'Connected partners get notified instantly. First partner to tap Accept claims the order — others stop seeing it.' : 'Tap "Offline · Go Online" above to connect and receive live order alerts on your mobile.'}</p>
+              </div>
+            </div>
+            ${(d.available_orders || []).length ? `<div class="grid sm:grid-cols-2 gap-2.5">${(d.available_orders || []).map((ao) => `
+              <div class="rounded-2xl bg-white border border-amber-300 p-3.5 shadow-sm space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-display font-extrabold text-sm">${esc(ao.order_code)}</span>
+                  <span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-extrabold">Earn ${rs(ao.estimated_earning)} (${Number(ao.commission_rate)}% fee share)</span>
+                </div>
+                <div class="text-xs text-gray-700 space-y-0.5">
+                  <div><strong>Pickup:</strong> ${esc(ao.restaurant_name)}</div>
+                  <div><strong>Drop Area:</strong> ${esc(ao.address_area || 'Local Area')} · ${ao.payment_method === 'cod' ? 'Cash on Delivery' : 'Paid UPI'}</div>
+                </div>
+                <button type="button" data-act="accept-order" data-id="${ao.id}" class="w-full py-2 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold shadow">⚡ Accept Order Now →</button>
+              </div>
+            `).join('')}</div>` : (p.is_online ? '<div class="text-xs text-gray-500 font-semibold">Listening for new customer orders every 5 seconds…</div>' : '')}
+          </div>
+        ` : ''}
 
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
           <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5">
@@ -613,9 +694,38 @@
 
   async function loadDashboard() {
     STATE.dash = await api('/api/partner/dashboard');
+    const av = STATE.dash.available_orders || [];
+    STATE.knownAvailableIds = new Set(av.map((x) => x.id));
+  }
+
+  function stopBroadcastPoll() {
+    if (STATE.pollTimer) { clearInterval(STATE.pollTimer); STATE.pollTimer = null; }
+  }
+
+  function startBroadcastPoll() {
+    stopBroadcastPoll();
+    if (!STATE.partner || STATE.partner.status !== 'approved' || !STATE.partner.is_online) return;
+    STATE.pollTimer = setInterval(async () => {
+      if (!STATE.partner || STATE.partner.status !== 'approved' || !STATE.partner.is_online) return;
+      try {
+        const res = await api('/api/partner/available');
+        const list = res.available_orders || [];
+        const newOnes = list.filter((x) => !STATE.knownAvailableIds.has(x.id));
+        const prevStr = [...STATE.knownAvailableIds].sort().join(',');
+        const nextStr = list.map((x) => x.id).sort().join(',');
+        STATE.knownAvailableIds = new Set(list.map((x) => x.id));
+        if (!STATE.dash) STATE.dash = {};
+        STATE.dash.available_orders = list;
+        if (prevStr !== nextStr) render();
+        if (newOnes.length) notifyIncomingOrders(newOnes);
+      } catch (_) { /* ignore transient network blips */ }
+    }, 5000);
   }
 
   async function boot() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/partner/sw.js').then((r) => { STATE.swReg = r; }).catch(() => {});
+    }
     try {
       const info = await api('/api/partner/program-info');
       STATE.program = info.program;
@@ -636,6 +746,7 @@
       STATE.partner = null;
     }
     render();
+    startBroadcastPoll();
   }
 
   document.addEventListener('click', async (e) => {
@@ -652,7 +763,48 @@
     } else if (act === 'refresh') {
       await loadDashboard();
       render();
+      startBroadcastPoll();
       toast('Dashboard refreshed');
+    } else if (act === 'toggle-online') {
+      try {
+        btn.disabled = true;
+        const next = !STATE.partner.is_online;
+        const r = await api('/api/partner/online', { method: 'POST', body: { is_online: next } });
+        STATE.partner.is_online = !!r.is_online;
+        if (STATE.partner.is_online && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+          try { STATE.notifPerm = await Notification.requestPermission(); } catch (_) { /* ignore */ }
+        }
+        await loadDashboard();
+        render();
+        startBroadcastPoll();
+        toast(STATE.partner.is_online ? '🟢 You are Online! You will receive incoming order alerts.' : '⚪ You are now Offline.');
+      } catch (err) {
+        btn.disabled = false;
+        toast(err.message, true);
+      }
+    } else if (act === 'enable-alerts') {
+      if (typeof Notification !== 'undefined') {
+        try {
+          STATE.notifPerm = await Notification.requestPermission();
+          playAlertRing();
+          render();
+          toast(STATE.notifPerm === 'granted' ? '🔔 Mobile & Browser order alerts enabled!' : 'Notifications blocked in browser settings.');
+        } catch (_) { /* ignore */ }
+      }
+    } else if (act === 'accept-order') {
+      try {
+        btn.disabled = true;
+        btn.textContent = 'Claiming order…';
+        const r = await api(`/api/partner/orders/${btn.dataset.id}/accept`, { method: 'POST', body: {} });
+        await loadDashboard();
+        STATE.dashTab = 'deliveries';
+        render();
+        toast(`✅ Order ${r.order?.order_code || ''} accepted! Pickup & customer details unlocked in My Deliveries.`);
+      } catch (err) {
+        await loadDashboard();
+        render();
+        toast(err.message, true);
+      }
     } else if (act === 'toggle-pw') {
       const inp = btn.parentElement.querySelector('input');
       if (inp) {
@@ -729,6 +881,7 @@
         STATE.partner = res.partner;
         await loadDashboard();
         render();
+        startBroadcastPoll();
         toast(`Welcome back, ${res.partner.full_name}!`);
       } catch (err) {
         errEl.textContent = err.message;
@@ -765,6 +918,7 @@
   });
 
   $('hdrSignOutBtn').addEventListener('click', async () => {
+    stopBroadcastPoll();
     await api('/api/partner/logout', { method: 'POST' }).catch(() => {});
     STATE.partner = null;
     STATE.dash = null;

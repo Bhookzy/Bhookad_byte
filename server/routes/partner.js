@@ -53,6 +53,8 @@ const partnerView = (p, docTypes = []) => ({
   bank_account_number: p.bank_account_number || null,
   bank_ifsc: p.bank_ifsc || null,
   upi_id: p.upi_id || null,
+  is_online: !!p.is_online,
+  last_seen_online_at: p.last_seen_online_at || null,
   status: p.status,
   rejection_reason: p.rejection_reason || null,
   terms_accepted_at: p.terms_accepted_at,
@@ -300,10 +302,102 @@ router.get('/documents/:docType', requirePartner, asyncH(async (req, res) => {
   res.send(row.data);
 }));
 
-// Dashboard snapshot: wallet, deliveries, withdrawals, tickets, policy
+async function loadAvailableBroadcastOrders(commissionPct) {
+  return (await db.query(
+    `SELECT o.id, o.order_code, o.status, o.restaurant_name, r.address AS restaurant_address,
+            o.address_area, o.delivery_fee, o.total, o.payment_method, p.status AS payment_status,
+            $1::numeric AS commission_rate,
+            ROUND((COALESCE(o.delivery_fee, 0) * $1::numeric) / 100)::int AS estimated_earning,
+            o.created_at
+       FROM orders o
+       JOIN payments p ON p.order_id = o.id
+       LEFT JOIN restaurants r ON r.id = o.restaurant_id
+      WHERE o.delivery_partner_id IS NULL
+        AND o.status IN ('new', 'confirmed', 'preparing')
+        AND (o.payment_method <> 'upi_whatsapp' OR p.status IN ('verified', 'paid'))
+      ORDER BY o.created_at DESC
+      LIMIT 30`,
+    [Number(commissionPct ?? 75)],
+  )).rows;
+}
+
+// Toggle connected / online availability for incoming broadcast alerts
+router.post('/online', requireApprovedPartner, asyncH(async (req, res) => {
+  const b = parse(z.object({ is_online: bool }), req.body);
+  const row = (await db.query(
+    `UPDATE delivery_partners SET is_online = $2, last_seen_online_at = now() WHERE id = $1 RETURNING is_online, last_seen_online_at`,
+    [req.partner.id, b.is_online],
+  )).rows[0];
+  res.json(row);
+}));
+
+// Lightweight poll for connected partners to receive unassigned incoming order broadcasts
+router.get('/available', requirePartner, asyncH(async (req, res) => {
+  if (req.partner.status !== 'approved' || !req.partner.is_online) {
+    return res.json({ is_online: !!req.partner.is_online, available_orders: [] });
+  }
+  await db.query(`UPDATE delivery_partners SET last_seen_online_at = now() WHERE id = $1`, [req.partner.id]);
+  const s = await getSettings();
+  const available_orders = await loadAvailableBroadcastOrders(s.partner_program?.commission_pct ?? 75);
+  res.json({ is_online: true, available_orders });
+}));
+
+// First-to-accept atomic order claim: first connected partner wins; all others stop seeing it immediately
+router.post('/orders/:id/accept', requireApprovedPartner, asyncH(async (req, res) => {
+  const orderId = Number(req.params.id);
+  if (!Number.isInteger(orderId) || orderId <= 0) throw badRequest('Invalid order id');
+  const s = await getSettings();
+  const rate = Number(s.partner_program?.commission_pct ?? 75);
+
+  const claimed = await db.tx(async (client) => {
+    const check = (await client.query(
+      `SELECT o.id, o.delivery_partner_id, o.status, o.payment_method, p.status AS payment_status
+         FROM orders o JOIN payments p ON p.order_id = o.id
+        WHERE o.id = $1 FOR UPDATE OF o`,
+      [orderId],
+    )).rows[0];
+    if (!check) throw notFound('Order not found.');
+    if (check.delivery_partner_id) {
+      throw conflict('Already accepted by another Delivery Partner!', 'ALREADY_CLAIMED');
+    }
+    if (!['new', 'confirmed', 'preparing'].includes(check.status)) {
+      throw conflict('This order is no longer available for pickup.', 'ORDER_UNAVAILABLE');
+    }
+    if (check.payment_method === 'upi_whatsapp' && !['verified', 'paid'].includes(check.payment_status)) {
+      throw conflict('This UPI order is awaiting payment verification.', 'PAYMENT_UNVERIFIED');
+    }
+
+    const updated = (await client.query(
+      `UPDATE orders
+          SET delivery_partner_id = $2,
+              partner_assigned_at = now(),
+              partner_commission_rate = $3
+        WHERE id = $1 AND delivery_partner_id IS NULL
+        RETURNING id, order_code, status, delivery_fee`,
+      [orderId, req.partner.id, rate],
+    )).rows[0];
+    if (!updated) throw conflict('Already accepted by another Delivery Partner!', 'ALREADY_CLAIMED');
+
+    await client.query(
+      `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, note)
+       VALUES ($1, $2, $2, NULL, $3)`,
+      [orderId, check.status, `Accepted by connected Delivery Partner ${req.partner.full_name} (${req.partner.partner_code})`],
+    );
+    await client.query(`UPDATE delivery_partners SET is_online = true, last_seen_online_at = now() WHERE id = $1`, [req.partner.id]);
+    return updated;
+  });
+
+  res.json({ accepted: true, order: claimed });
+}));
+
+// Dashboard snapshot: wallet, deliveries, withdrawals, tickets, policy, available broadcasts
 router.get('/dashboard', requirePartner, asyncH(async (req, res) => {
   const s = await getSettings();
   const wallet = await computeWallet(req.partner.id);
+  const pct = Number(s.partner_program.commission_pct ?? 75);
+  const available_orders = (req.partner.status === 'approved' && req.partner.is_online)
+    ? await loadAvailableBroadcastOrders(pct)
+    : [];
   const deliveries = (await db.query(
     `SELECT o.id, o.order_code, o.status, o.restaurant_name, r.address AS restaurant_address, r.phone AS restaurant_phone,
             o.customer_name,
@@ -333,6 +427,7 @@ router.get('/dashboard', requirePartner, asyncH(async (req, res) => {
   )).rows;
   res.json({
     wallet,
+    available_orders,
     deliveries,
     withdrawals,
     tickets,

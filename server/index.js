@@ -41,7 +41,8 @@ function createApp() {
   app.use(compression());
   app.use((req, res, next) => {
     const isAdmin = req.path === '/admin' || req.path.startsWith('/admin/') || req.path.startsWith('/api/admin')
-      || req.path === '/partner' || req.path.startsWith('/partner/') || req.path.startsWith('/api/partner');
+      || req.path === '/partner' || req.path.startsWith('/partner/') || req.path.startsWith('/api/partner')
+      || req.path === '/restaurant-partner' || req.path.startsWith('/restaurant-partner/') || req.path.startsWith('/api/restaurant-partner');
     return helmet({
       contentSecurityPolicy: { useDefaults: false, directives: isAdmin ? ADMIN_CSP : PUBLIC_CSP },
       hsts: config.isProd ? { maxAge: 15552000, includeSubDomains: true } : false,
@@ -69,6 +70,7 @@ function createApp() {
   const publicRoutes = require('./routes/public');
   app.use('/api/admin', require('./admin'));
   app.use('/api/partner', require('./routes/partner'));
+  app.use('/api/restaurant-partner', require('./routes/restaurantPartner'));
   app.use('/api', attachCustomer);
   app.use('/api/auth', require('./routes/customerAuth'));
   app.use('/api/account', require('./routes/account'));
@@ -108,6 +110,15 @@ function createApp() {
   app.get(['/partner', '/partner/'], sendPartner);
   app.use('/partner', express.static(path.join(PUBLIC_DIR, 'partner'), { index: false }));
   app.get(/^\/partner\/.*/, sendPartner);
+
+  // restaurant partner portal single-page app
+  const restPartnerHtml = () => fs.readFileSync(path.join(PUBLIC_DIR, 'restaurant-partner', 'index.html'), 'utf8').replace(/\{\{V\}\}/g, BUILD_ID);
+  const sendRestPartner = (req, res) => {
+    res.set({ 'Cache-Control': 'no-store' }).type('html').send(restPartnerHtml());
+  };
+  app.get(['/restaurant-partner', '/restaurant-partner/'], sendRestPartner);
+  app.use('/restaurant-partner', express.static(path.join(PUBLIC_DIR, 'restaurant-partner'), { index: false }));
+  app.get(/^\/restaurant-partner\/.*/, sendRestPartner);
 
   // storefront
   let tpl = null; let tplMtime = 0;
