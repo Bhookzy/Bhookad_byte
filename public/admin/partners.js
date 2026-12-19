@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const { $, esc, inr } = A;
+  const { esc, inr } = A;
   const ST = { tab: 'partners', filterStatus: '', q: '', data: null, withdrawals: null, tickets: null, program: null };
 
   const statusPill = (s) => {
