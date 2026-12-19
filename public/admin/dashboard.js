@@ -123,9 +123,11 @@ A.pages.dashboard = {
     bar($('#chOrders'), labels, [{ label: 'Orders', data: d.series.map((x) => x.orders) }, { label: 'Cancelled', data: d.series.map((x) => x.cancelled) }], { money: false });
     bar($('#chPay'), d.payment_mix.map((x) => A.PAY[x.method] || x.method), [{ label: 'Orders', data: d.payment_mix.map((x) => x.orders) }], { money: false, horizontal: true });
     bar($('#chTop'), d.top_products.map((x) => x.name), [{ label: 'Units sold', data: d.top_products.map((x) => x.qty) }], { money: false, horizontal: true });
+    const salesSec = $('#chSales')?.closest('section');
+    const topSec = $('#chTop')?.closest('section');
     ['chSales', 'chOrders', 'chPay', 'chTop'].forEach((id) => { if (!(id === 'chPay' ? d.payment_mix : id === 'chTop' ? d.top_products : d.series).length) $('#' + id).parentElement.innerHTML = '<p class="h-full flex items-center justify-center text-xs text-gray-400">No data for this period</p>'; });
-    $('#chSales').closest('section').insertAdjacentHTML('beforeend', tableView(['Period', 'All orders', 'Delivered sales'], d.series.map((x, i) => [labels[i], inr(x.order_value), inr(x.delivered_sales)])));
-    $('#chTop').closest('section').insertAdjacentHTML('beforeend', tableView(['Dish', 'Units', 'Revenue'], d.top_products.map((x) => [esc(x.name), num(x.qty), inr(x.revenue)])));
+    if (salesSec && d.series.length) salesSec.insertAdjacentHTML('beforeend', tableView(['Period', 'All orders', 'Delivered sales'], d.series.map((x, i) => [labels[i], inr(x.order_value), inr(x.delivered_sales)])));
+    if (topSec && d.top_products.length) topSec.insertAdjacentHTML('beforeend', tableView(['Dish', 'Units', 'Revenue'], d.top_products.map((x) => [esc(x.name), num(x.qty), inr(x.revenue)])));
     A.onNewOrders = () => { if (A.state.page === 'dashboard') A.route(); };
     return () => { destroyCharts(); A.onNewOrders = null; };
   },
