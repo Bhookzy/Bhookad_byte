@@ -762,18 +762,11 @@ function setBottomNavTab(tab) {
 }
 
 /* =========================================================================
- * Admin Entry (visible only when signed into an admin session, plus discreet trigger)
+ * Admin Entry (inside Sign In modal via Admin ID & password, plus discreet trigger)
  * ========================================================================= */
 function syncAdminEntry() {
-  const isAdm = !!BK.admin;
-  const hdr = $('headerAdminLink');
-  if (hdr) { hdr.classList.toggle('hidden', !isAdm); hdr.classList.toggle('inline-flex', isAdm); }
-  const acc = $('accAdminLink');
-  if (acc) acc.classList.toggle('hidden', !isAdm);
-  const auth = $('authAdminLink');
-  if (auth) auth.classList.toggle('hidden', !isAdm);
   const entry = $('authAdminEntryBtn');
-  if (entry) entry.classList.toggle('hidden', isAdm || curAuthTab === 'admin' || curAuthTab === 'admin-forgot');
+  if (entry) entry.classList.toggle('hidden', curAuthTab === 'admin' || curAuthTab === 'admin-forgot');
 }
 BK.syncAdminEntry = syncAdminEntry;
 
