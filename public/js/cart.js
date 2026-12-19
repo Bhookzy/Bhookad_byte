@@ -257,17 +257,27 @@ function renderCart() {
   const p = Math.min(100, thr ? Math.round((subtotal / thr) * 100) : 100); const remaining = Math.max(0, thr - subtotal);
   const msg = n === 0 ? `Add ${inr(thr)} for FREE delivery!` : subtotal >= thr ? `🎉 Unlocked FREE delivery (saved ${inr(chg)})!` : `Add ${inr(remaining)} more for FREE delivery!`;
   const rest = BK.idx.r.get(BK.cart.restaurant_id);
+  const etaTxt = rest && rest.est_delivery_min ? `⚡ ~${rest.est_delivery_min}–${rest.est_delivery_max || rest.est_delivery_min + 5} min delivery • 100% Pure Veg` : '100% Pure Veg • 3 KM Express';
+  if ($('deskBagSubLabel')) $('deskBagSubLabel').textContent = n > 0 ? etaTxt : '100% Pure Veg • 3 KM Express';
+  if ($('mobDrawerSubLabel')) $('mobDrawerSubLabel').textContent = n > 0 ? etaTxt : `100% Pure Veg • Free Delivery ${inr(thr)}+ (3 KM)`;
   const note = n > 0 && rest && BK.menu.restaurants.length > 1 ? `🍽️ Your bag is from <strong>${esc(rest.name)}</strong>. Each order is prepared by one kitchen.` : '';
-  const ups = n > 0 && subtotal < thr ? suggestAddons() : [];
+  const ups = n > 0 ? suggestAddons() : [];
   ['desk', 'mob'].forEach((pre) => {
     $(`${pre}DeliveryText`).textContent = msg; $(`${pre}DeliveryPct`).textContent = `${p}%`; $(`${pre}DeliveryBar`).style.width = `${p}%`;
     const k = $(`${pre}KitchenNote`); k.innerHTML = note; k.classList.toggle('hidden', !note);
     const box = $(`${pre}SmartUpsellBox`); box.classList.toggle('hidden', !ups.length);
     $(`${pre}UpsellButtons`).innerHTML = ups.map((u) => upsellBtn(u, pre === 'desk' ? 'px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-[10px] font-bold text-gray-700' : 'px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-[10.5px] font-bold text-gray-700')).join('');
-    const t = box.querySelector('.upsell-title'); if (t) t.textContent = `Quick add-ons to unlock FREE delivery (${inr(thr)}):`;
+    const t = box.querySelector('.upsell-title');
+    if (t) t.textContent = subtotal < thr ? `Quick add-ons to unlock FREE delivery (${inr(thr)}):` : 'Complete your meal — Drinks, Breads & Sides:';
     $(`${pre}EmptyBag`).classList.toggle('hidden', n > 0);
   });
   const bar = $('mobileBottomBar'); bar.classList.toggle('hidden', n === 0 || !!BK.drawerOpen);
+  const fab = $('floatingMenuFab');
+  if (fab) {
+    const barVis = !(n === 0 || !!BK.drawerOpen);
+    fab.classList.toggle('bottom-32', barVis);
+    fab.classList.toggle('bottom-16', !barVis);
+  }
   if (n) { $('mobFloatCount').textContent = `${n} Item${n > 1 ? 's' : ''}`; $('mobFloatTotal').textContent = inr(total); $('mobFloatHint').textContent = subtotal >= thr ? '🎉 FREE delivery!' : `Add ${inr(remaining)} for FREE delivery`; }
   $('desktopClearCartBtn').classList.toggle('hidden', n === 0);
   const items = bagItemsHtml(); $('deskBagItemsList').innerHTML = items; $('mobBagItemsList').innerHTML = items;

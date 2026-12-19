@@ -400,6 +400,12 @@
                     <button type="button" onclick="toggleQuickFilter('halfFull')" id="chip-halfFull" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
                         🍽️ Half / Full
                     </button>
+                    <button type="button" onclick="toggleQuickFilter('offers')" id="chip-offers" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
+                        🏷️ Top Offers
+                    </button>
+                    <button type="button" onclick="toggleQuickFilter('saved')" id="chip-saved" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
+                        ❤️ Saved
+                    </button>
                     <span id="couponChips" class="contents"></span>
                     <button type="button" onclick="resetAllFilters()" id="resetFiltersBtn" class="hidden shrink-0 px-2.5 py-1 rounded-xl bg-rose-50 text-bhookzy-crimson text-[11px] font-extrabold hover:bg-rose-100">
                         ✕ Reset
@@ -440,9 +446,17 @@
                         <span class="w-1.5 h-1.5 rounded-full bg-bhookzy-veg"></span> Freshly Prepared
                     </span>
                 </div>
-                <span class="text-[11px] font-semibold text-gray-500">
-                    Zone: <strong id="inlineAreaLabel" class="text-bhookzy-charcoal">Kanke Road, Morabadi</strong> • <span id="inlineDeliveryNote"></span>
-                </span>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-[11px] font-semibold text-gray-500">
+                        Zone: <strong id="inlineAreaLabel" class="text-bhookzy-charcoal">Kanke Road, Morabadi</strong> • <span id="inlineDeliveryNote"></span>
+                    </span>
+                    <select id="menuSortSelect" onchange="setMenuSort(this.value)" aria-label="Sort dishes" class="px-2.5 py-1 rounded-xl bg-white border border-bhookzy-border text-[11px] font-extrabold text-bhookzy-charcoal focus:outline-none focus:border-bhookzy-orange">
+                        <option value="rec">Sort: Recommended</option>
+                        <option value="price_asc">Price: Low → High</option>
+                        <option value="price_desc">Price: High → Low</option>
+                        <option value="discount">Max Discount</option>
+                    </select>
+                </div>
             </div>
 
             <!-- Selected-restaurant bar with sub-category pills -->
@@ -562,7 +576,7 @@
                     <span class="w-7 h-7 rounded-lg bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white flex items-center justify-center text-xs font-extrabold shadow-2xs">🛍️</span>
                     <div>
                         <h2 class="font-display text-sm font-extrabold text-bhookzy-charcoal leading-none">Your Bhookzy Bag</h2>
-                        <span class="text-[10px] font-bold text-bhookzy-veg">100% Pure Veg • 3 KM Express</span>
+                        <span id="deskBagSubLabel" class="text-[10px] font-bold text-bhookzy-veg">100% Pure Veg • 3 KM Express</span>
                     </div>
                 </div>
                 <button type="button" onclick="clearFullCart()" id="desktopClearCartBtn" class="hidden text-[11px] font-bold text-gray-400 hover:text-bhookzy-crimson">Clear</button>
@@ -709,6 +723,18 @@
         </aside>
     </div>
 
+    <!-- Swiggy-style Floating Menu Quick-Jump Pill -->
+    <button
+        type="button"
+        id="floatingMenuFab"
+        onclick="toggleQuickJumpMenu()"
+        aria-label="Open quick category menu"
+        class="fixed bottom-16 right-3 lg:bottom-5 lg:right-[29.5%] z-30 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-bhookzy-charcoal hover:bg-black text-amber-300 border border-amber-400/40 shadow-xl text-xs font-extrabold transition-all active:scale-95"
+    >
+        <span aria-hidden="true">📖</span>
+        <span>MENU</span>
+    </button>
+
     <!-- 3. Mobile Bottom Cart Bar (Sits cleanly above Bottom Navigation Bar) -->
     <div id="mobileBottomBar" class="hidden lg:hidden fixed bottom-16 inset-x-3 z-30">
         <button
@@ -757,7 +783,7 @@
         <div class="px-4 py-3 border-b border-bhookzy-border flex items-center justify-between bg-[#FAF8F5]">
             <div>
                 <h3 id="mobDrawerTitle" class="font-display text-base font-extrabold text-bhookzy-charcoal leading-none">Step 1: Review Bag</h3>
-                <span class="text-[11px] font-bold text-bhookzy-veg">100% Pure Veg • Free Delivery ₹149+ (3 KM)</span>
+                <span id="mobDrawerSubLabel" class="text-[11px] font-bold text-bhookzy-veg">100% Pure Veg • Free Delivery ₹149+ (3 KM)</span>
             </div>
             <button type="button" onclick="closeMobileCartDrawer()" class="w-8 h-8 rounded-full bg-white border border-bhookzy-border text-gray-600 font-bold text-sm"><span aria-hidden="true">✕</span><span class="sr-only-bk">Close</span></button>
         </div>
