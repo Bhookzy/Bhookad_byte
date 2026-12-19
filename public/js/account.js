@@ -53,18 +53,28 @@ function showAuthError(msg) {
   box.classList.toggle('hidden', !msg);
 }
 
+let curAuthTab = 'login';
 function switchAuthTab(tab, focus = true) {
-  const isLogin = tab !== 'signup';
+  curAuthTab = tab;
+  const isLogin = tab === 'login';
+  const isSignup = tab === 'signup';
+  const isAdmin = tab === 'admin';
+  const isAdminForgot = tab === 'admin-forgot';
   showAuthError('');
   $('authLoginForm').classList.toggle('hidden', !isLogin);
-  $('authSignupForm').classList.toggle('hidden', isLogin);
+  $('authSignupForm').classList.toggle('hidden', !isSignup);
+  if ($('authAdminForm')) $('authAdminForm').classList.toggle('hidden', !isAdmin);
+  if ($('authAdminForgotForm')) $('authAdminForgotForm').classList.toggle('hidden', !isAdminForgot);
+  if ($('guestTrackDetails')) $('guestTrackDetails').classList.toggle('hidden', isAdmin || isAdminForgot);
   $('authTabLogin').className = `py-2 rounded-xl text-xs transition-all ${isLogin ? 'bg-white text-bhookzy-crimson shadow-2xs font-extrabold' : 'text-gray-600 font-bold'}`;
-  $('authTabSignup').className = `py-2 rounded-xl text-xs transition-all ${!isLogin ? 'bg-white text-bhookzy-crimson shadow-2xs font-extrabold' : 'text-gray-600 font-bold'}`;
+  $('authTabSignup').className = `py-2 rounded-xl text-xs transition-all ${isSignup ? 'bg-white text-bhookzy-crimson shadow-2xs font-extrabold' : 'text-gray-600 font-bold'}`;
   $('authTabLogin').setAttribute('aria-selected', String(isLogin));
-  $('authTabSignup').setAttribute('aria-selected', String(!isLogin));
+  $('authTabSignup').setAttribute('aria-selected', String(isSignup));
+  BK.syncAdminEntry && BK.syncAdminEntry();
   if (focus) {
     setTimeout(() => {
-      const first = $(isLogin ? 'loginIdentInput' : 'signupNameInput');
+      const targetId = isAdmin ? 'adminLoginEmailInput' : isAdminForgot ? 'adminForgotEmailInput' : isSignup ? 'signupNameInput' : 'loginIdentInput';
+      const first = $(targetId);
       if (first) first.focus();
     }, 20);
   }
@@ -147,6 +157,61 @@ async function handleAuthLogin(e) {
   } finally {
     btn.disabled = false;
     btn.textContent = 'Sign In ➔';
+  }
+}
+
+async function handleAdminModalLogin(e) {
+  e.preventDefault();
+  showAuthError('');
+  const email = $('adminLoginEmailInput').value.trim();
+  const password = $('adminLoginPassInput').value;
+  if (!email || !password) return showAuthError('Enter your Admin ID email and password.');
+  const btn = $('adminLoginSubmitBtn');
+  btn.disabled = true;
+  btn.textContent = 'Signing in…';
+  try {
+    const r = await BK.api('/admin/auth/login', { method: 'POST', body: { email, password } });
+    $('adminLoginPassInput').value = '';
+    BK.admin = r.user;
+    BK.syncAdminEntry && BK.syncAdminEntry();
+    closeAuthModal();
+    showToast('Signed in as Admin — opening Admin Panel…');
+    location.href = '/admin';
+  } catch (err) {
+    showAuthError(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Sign In to Admin ➔';
+  }
+}
+
+async function handleAdminModalForgot(e) {
+  e.preventDefault();
+  showAuthError('');
+  const email = $('adminForgotEmailInput').value.trim();
+  const recovery_key = $('adminForgotRecInput').value.trim();
+  const new_password = $('adminForgotNewPassInput').value;
+  const pass2 = $('adminForgotNewPass2Input').value;
+  if (!email || !recovery_key) return showAuthError('Enter your Admin ID email and Recovery Key.');
+  if (new_password.length < 10 || !/[a-z]/i.test(new_password) || !/\d/.test(new_password)) {
+    return showAuthError('New password must be at least 10 characters with letters and at least one number.');
+  }
+  if (new_password !== pass2) return showAuthError('New passwords do not match.');
+  const btn = $('adminForgotSubmitBtn');
+  btn.disabled = true;
+  btn.textContent = 'Resetting…';
+  try {
+    const r = await BK.api('/admin/auth/forgot-password', { method: 'POST', body: { email, recovery_key, new_password } });
+    $('adminForgotRecInput').value = '';
+    $('adminForgotNewPassInput').value = '';
+    $('adminForgotNewPass2Input').value = '';
+    switchAuthTab('admin');
+    showToast(r.message || 'Password reset. You can sign in now.');
+  } catch (err) {
+    showAuthError(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Reset Admin Password ➔';
   }
 }
 
@@ -707,6 +772,8 @@ function syncAdminEntry() {
   if (acc) acc.classList.toggle('hidden', !isAdm);
   const auth = $('authAdminLink');
   if (auth) auth.classList.toggle('hidden', !isAdm);
+  const entry = $('authAdminEntryBtn');
+  if (entry) entry.classList.toggle('hidden', isAdm || curAuthTab === 'admin' || curAuthTab === 'admin-forgot');
 }
 BK.syncAdminEntry = syncAdminEntry;
 
