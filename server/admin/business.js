@@ -140,6 +140,9 @@ const SETTINGS_SCHEMAS = {
     upi_name: optText(60).transform((s) => s || 'Bhookzy'),
     upi_qr_url: imageUrl.transform((s) => s || ''),
     manual_verification_enabled: bool.default(true),
+    razorpay_enabled: bool.default(false),
+    razorpay_key_id: z.string().trim().max(120).optional().transform((s) => s || ''),
+    razorpay_key_secret: z.string().trim().max(200).optional().transform((s) => s || ''),
   }),
   cloudinary: z.object({
     cloud_name: z.string().trim().max(100).optional().transform((s) => s || ''),
@@ -158,6 +161,12 @@ function safeAdminSettings(s) {
     has_secret: Boolean(s.cloudinary?.api_secret),
     env_configured: Boolean(config.cloudinary.cloudName && config.cloudinary.apiKey && config.cloudinary.apiSecret),
   };
+  out.payment = {
+    ...s.payment,
+    razorpay_key_id: s.payment?.razorpay_key_id || '',
+    razorpay_key_secret: '',
+    has_razorpay_secret: Boolean(s.payment?.razorpay_key_secret),
+  };
   return out;
 }
 
@@ -173,6 +182,15 @@ router.put('/settings/:group', asyncH(async (req, res) => {
     const cur = (await getSettings({ fresh: true })).cloudinary || {};
     if (value.cloud_name && value.api_key && cur.api_secret) {
       value = { ...value, api_secret: cur.api_secret };
+    }
+  }
+  if (group === 'payment') {
+    const cur = (await getSettings({ fresh: true })).payment || {};
+    if (!value.razorpay_key_secret && value.razorpay_key_id && cur.razorpay_key_secret) {
+      value = { ...value, razorpay_key_secret: cur.razorpay_key_secret };
+    }
+    if (value.razorpay_enabled && (!value.razorpay_key_id || !value.razorpay_key_secret)) {
+      throw badRequest('Enter both Razorpay Key ID and Key Secret to enable Razorpay.', 'RAZORPAY_KEYS_REQUIRED');
     }
   }
   await saveGroup(group, value, req.admin.id);

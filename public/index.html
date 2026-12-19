@@ -703,6 +703,14 @@
                             </div>
                             <p class="text-[10.5px] text-blue-700 mt-0.5">Scan QR code or pay directly via GPay / PhonePe / Paytm and upload payment screenshot or UTR.</p>
                         </div>
+
+                        <div onclick="selectPaymentMode('RAZORPAY')" id="deskPayCardRazorpay" class="hidden p-2.5 rounded-xl border border-bhookzy-border bg-white hover:border-indigo-400 cursor-pointer transition-all">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-extrabold text-bhookzy-charcoal">💳 Instant Online (Razorpay)</span>
+                                <span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[9px] font-extrabold">UPI • CARDS</span>
+                            </div>
+                            <p class="text-[10.5px] text-indigo-700 mt-0.5">Pay instantly with UPI, Cards, Wallets or NetBanking via Razorpay Checkout.</p>
+                        </div>
                     </div>
 
                     <div id="deskFinalBillContainer" class="p-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-1 text-[11px]"></div>
@@ -881,6 +889,13 @@
                         <span class="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-extrabold">UPI QR • APPS</span>
                     </div>
                     <p class="text-[11px] text-blue-700 mt-0.5">Scan QR code or pay directly via GPay / PhonePe / Paytm and upload payment screenshot or UTR.</p>
+                </div>
+                <div onclick="selectPaymentMode('RAZORPAY')" id="mobPayCardRazorpay" class="hidden p-3 rounded-xl border border-bhookzy-border bg-white cursor-pointer">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold">💳 Instant Online (Razorpay)</span>
+                        <span class="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-extrabold">UPI • CARDS</span>
+                    </div>
+                    <p class="text-[11px] text-indigo-700 mt-0.5">Pay instantly with UPI, Cards, Wallets or NetBanking via Razorpay.</p>
                 </div>
                 <div id="mobFinalBillContainer" class="p-3.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-1.5 text-xs"></div>
             </div>

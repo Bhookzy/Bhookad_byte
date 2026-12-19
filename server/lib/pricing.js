@@ -145,7 +145,10 @@ async function quote(db, { restaurant_id, items, coupon_code, zone_id, phone, us
   if (!restaurant.orderable.ok) blockers.push({ code: restaurant.orderable.code, message: restaurant.orderable.message });
   if (subtotal < min_order) blockers.push({ code: 'MIN_ORDER', message: `Minimum order for ${restaurant.name} is ${inr(min_order)}. Add ${inr(min_order - subtotal)} more.` });
   if (payment_method === 'cod' && !settings.payment.cod_enabled) blockers.push({ code: 'PAYMENT_DISABLED', message: 'Cash on Delivery is currently unavailable.' });
-  if (payment_method === 'upi_whatsapp' && !settings.payment.upi_whatsapp_enabled) blockers.push({ code: 'PAYMENT_DISABLED', message: 'UPI via WhatsApp is currently unavailable.' });
+  if (payment_method === 'upi_whatsapp' && !settings.payment.upi_whatsapp_enabled) blockers.push({ code: 'PAYMENT_DISABLED', message: 'UPI payments are currently unavailable.' });
+  if (payment_method === 'razorpay' && (!settings.payment.razorpay_enabled || !settings.payment.razorpay_key_id || !settings.payment.razorpay_key_secret)) {
+    blockers.push({ code: 'PAYMENT_DISABLED', message: 'Razorpay online payment is not enabled yet.' });
+  }
 
   const items_hash = crypto.createHash('sha256').update(JSON.stringify([restaurant.id, priced.map((l) => [l.product_id, l.variant_id, l.spice, l.addons.map((a) => a.id), l.qty])])).digest('hex');
 

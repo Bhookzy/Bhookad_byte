@@ -43,6 +43,9 @@ const DEFAULTS = {
     upi_name: 'Bhookzy',
     upi_qr_url: '',
     manual_verification_enabled: true,
+    razorpay_enabled: false,
+    razorpay_key_id: '',
+    razorpay_key_secret: '',
   },
   cloudinary: { cloud_name: '', api_key: '', api_secret: '' },
   partner_program: {
@@ -86,7 +89,7 @@ const PUBLIC_KEYS = {
   whatsapp: ['order_number', 'support_number'],
   branding: null, social: null, footer: null, hours: null,
   service: ['accepting_orders', 'temporarily_closed', 'closed_message', 'enforce_hours', 'default_delivery_charge', 'default_free_delivery_threshold', 'min_order_value', 'delivery_info'],
-  payment: ['cod_enabled', 'upi_whatsapp_enabled', 'upi_number', 'upi_name', 'upi_qr_url', 'manual_verification_enabled'],   // upi_id stays off /api/menu; served at checkout
+  payment: ['cod_enabled', 'upi_whatsapp_enabled', 'upi_number', 'upi_name', 'upi_qr_url', 'manual_verification_enabled', 'razorpay_enabled', 'razorpay_key_id'],   // upi_id and razorpay_key_secret stay off /api/menu; served securely at checkout
 };
 
 let cache = null; let cachedAt = 0;

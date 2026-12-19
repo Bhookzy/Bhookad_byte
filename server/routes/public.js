@@ -33,10 +33,10 @@ const basketSchema = {
   coupon_code: z.string().max(30).optional().nullable(),
   zone_id: id.optional().nullable(),
 };
-const quoteSchema = z.object({ ...basketSchema, phone: phone.optional(), payment_method: z.enum(['cod', 'upi_whatsapp']).optional() });
+const quoteSchema = z.object({ ...basketSchema, phone: phone.optional(), payment_method: z.enum(['cod', 'upi_whatsapp', 'razorpay']).optional() });
 const orderSchema = z.object({
   ...basketSchema,
-  payment_method: z.enum(['cod', 'upi_whatsapp']),
+  payment_method: z.enum(['cod', 'upi_whatsapp', 'razorpay']),
   customer: z.object({ name: text(2, 80), phone }),
   address: z.object({
     tag: z.enum(['Home', 'Hostel / PG', 'Office', 'Other']).default('Home'),
@@ -119,6 +119,109 @@ router.get('/payment/upi', quoteLimit, asyncH(async (req, res) => {
   const orderCode = String(req.query.order_id || '').trim().slice(0, 20);
   res.set('Cache-Control', 'no-store');
   res.json({ upi: await buildUpiPayload(s.payment, { amount, orderCode }) });
+}));
+
+router.post('/payments/razorpay/order', orderLimit, asyncH(async (req, res) => {
+  const s = await getSettings({ fresh: true });
+  const keyId = s.payment?.razorpay_key_id;
+  const keySecret = s.payment?.razorpay_key_secret;
+  if (!s.payment?.razorpay_enabled || !keyId || !keySecret) {
+    throw conflict('Razorpay is not enabled yet. Please use UPI or Cash on Delivery.', 'PAYMENT_DISABLED');
+  }
+  const body = parse(z.object({
+    order_code: z.string().min(6).max(20),
+    phone: phone.optional(),
+    token: z.string().max(100).optional(),
+  }), req.body);
+  const row = (await db.query(
+    `SELECT o.id, o.order_code, o.user_id, o.customer_name, o.customer_phone, o.tracking_token, o.total, o.status, o.payment_method, p.status AS payment_status
+       FROM orders o JOIN payments p ON p.order_id = o.id WHERE o.order_code = $1`,
+    [body.order_code.trim().toUpperCase()],
+  )).rows[0];
+  if (!row) throw notFound('Order not found.');
+  const userOwns = req.customer && row.user_id === req.customer.id;
+  const tokenOk = body.token && safeEq(body.token, row.tracking_token);
+  const phoneOk = body.phone && safeEq(body.phone, row.customer_phone);
+  if (!userOwns && !tokenOk && !phoneOk) throw notFound('Order not found.');
+  if (row.status === 'cancelled') throw conflict('This order is cancelled.');
+  if (['verified', 'paid'].includes(row.payment_status)) throw conflict('Order is already paid.');
+
+  const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+  const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
+    method: 'POST',
+    headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      amount: Math.max(100, Number(row.total) * 100),
+      currency: 'INR',
+      receipt: row.order_code,
+      notes: { order_code: row.order_code, customer: row.customer_name },
+    }),
+  });
+  const rzpData = await rzpRes.json().catch(() => ({}));
+  if (!rzpRes.ok || !rzpData.id) {
+    throw new HttpError(502, (rzpData.error && rzpData.error.description) || 'Could not initiate Razorpay checkout.', 'RAZORPAY_ERROR');
+  }
+  await db.query(`UPDATE payments SET provider = 'razorpay', provider_ref = $2 WHERE order_id = $1`, [row.id, rzpData.id]);
+  res.json({
+    key_id: keyId,
+    razorpay_order_id: rzpData.id,
+    amount: rzpData.amount,
+    currency: rzpData.currency || 'INR',
+    order_code: row.order_code,
+    business_name: s.business.name,
+  });
+}));
+
+router.post('/payments/razorpay/verify', proofLimit, asyncH(async (req, res) => {
+  const s = await getSettings({ fresh: true });
+  const keySecret = s.payment?.razorpay_key_secret;
+  if (!s.payment?.razorpay_enabled || !keySecret) throw conflict('Razorpay is not enabled.');
+  const body = parse(z.object({
+    order_code: z.string().min(6).max(20),
+    razorpay_order_id: z.string().min(6).max(80),
+    razorpay_payment_id: z.string().min(6).max(80),
+    razorpay_signature: z.string().min(16).max(200),
+    phone: phone.optional(),
+    token: z.string().max(100).optional(),
+  }), req.body);
+
+  const row = (await db.query(
+    `SELECT o.id, o.order_code, o.user_id, o.customer_phone, o.tracking_token, o.status, o.total, p.status AS payment_status, p.provider_ref
+       FROM orders o JOIN payments p ON p.order_id = o.id WHERE o.order_code = $1`,
+    [body.order_code.trim().toUpperCase()],
+  )).rows[0];
+  if (!row) throw notFound('Order not found.');
+  const userOwns = req.customer && row.user_id === req.customer.id;
+  const tokenOk = body.token && safeEq(body.token, row.tracking_token);
+  const phoneOk = body.phone && safeEq(body.phone, row.customer_phone);
+  if (!userOwns && !tokenOk && !phoneOk) throw notFound('Order not found.');
+
+  const expectedSig = crypto
+    .createHmac('sha256', keySecret)
+    .update(`${body.razorpay_order_id}|${body.razorpay_payment_id}`)
+    .digest('hex');
+  if (!safeEq(expectedSig, body.razorpay_signature)) {
+    throw badRequest('Invalid Razorpay payment signature.', 'SIGNATURE_MISMATCH');
+  }
+
+  await db.tx(async (c) => {
+    await c.query(
+      `UPDATE payments
+          SET status = 'paid', provider = 'razorpay', amount_received = amount_due, paid_at = now(),
+              reference = $2, provider_ref = $3, rejection_reason = NULL
+        WHERE order_id = $1`,
+      [row.id, body.razorpay_payment_id, body.razorpay_order_id],
+    );
+    await c.query(
+      `UPDATE orders SET status = CASE WHEN status IN ('new', 'pending_confirmation') THEN 'confirmed' ELSE status END, confirmed_at = COALESCE(confirmed_at, now()) WHERE id = $1`,
+      [row.id],
+    );
+    await c.query(
+      `INSERT INTO order_status_history(order_id, from_status, to_status, note) VALUES ($1,$2,'confirmed',$3)`,
+      [row.id, row.status, `Paid online via Razorpay (${body.razorpay_payment_id})`],
+    );
+  });
+  res.json({ ok: true, status: 'paid', payment_id: body.razorpay_payment_id });
 }));
 
 router.post('/payments/proof-upload', proofLimit, proofUpload.single('image'), asyncH(async (req, res) => {

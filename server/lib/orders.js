@@ -402,10 +402,10 @@ async function changeStatus(id, { to, note, cancel_reason, collect_cod }, user, 
     if (!canTransition(cur.status, to, user.role)) {
       throw conflict(`Cannot move an order from "${STATUS_LABEL[cur.status]}" to "${STATUS_LABEL[to]}".`, 'BAD_TRANSITION');
     }
-    if (cur.payment_method === 'upi_whatsapp' && !['cancelled', 'pending_confirmation'].includes(to)) {
+    if (['upi_whatsapp', 'razorpay'].includes(cur.payment_method) && !['cancelled', 'pending_confirmation'].includes(to)) {
       const pay = (await client.query('SELECT status FROM payments WHERE order_id = $1', [id])).rows[0];
       if (!pay || !['verified', 'paid'].includes(pay.status)) {
-        throw conflict('Verify the customer\'s UPI payment before confirming or advancing this order.', 'PAYMENT_UNVERIFIED');
+        throw conflict('Verify the customer\'s online payment before confirming or advancing this order.', 'PAYMENT_UNVERIFIED');
       }
     }
     if (to === 'cancelled' && !(cancel_reason && cancel_reason.trim())) throw badRequest('Please give a reason for cancelling (the customer will see it).', 'REASON_REQUIRED');

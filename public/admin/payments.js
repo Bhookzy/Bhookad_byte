@@ -19,8 +19,9 @@ A.pages.payments = {
     root.innerHTML = `<div class="space-y-3">
       <div class="flex flex-wrap items-center gap-2">
         <input type="search" data-change="pfilter" data-on="input" data-key="q" value="${esc(p.q)}" placeholder="Search order ID, customer, phone or UTR…" aria-label="Search payments" class="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-sm font-semibold">
-        <select data-change="pfilter" data-key="method" aria-label="Method" class="px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-bold">${[['', 'Any method'], ['upi_whatsapp', 'UPI / QR Payment'], ['cod', 'Cash on Delivery']].map(([v, l]) => `<option value="${v}" ${p.method === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <select data-change="pfilter" data-key="method" aria-label="Method" class="px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-bold">${[['', 'Any method'], ['upi_whatsapp', 'UPI / QR Payment'], ['razorpay', 'Razorpay Online'], ['cod', 'Cash on Delivery']].map(([v, l]) => `<option value="${v}" ${p.method === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
         ${rs.length > 1 ? `<select data-change="pfilter" data-key="restaurant_id" aria-label="Restaurant" class="px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-bold"><option value="">All restaurants</option>${rs.map((r) => `<option value="${r.id}" ${String(p.restaurant_id) === String(r.id) ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>` : ''}
+        ${A.isOwner() ? `<a href="#/settings?tab=payment" class="px-3 py-2 rounded-xl bg-bhookzy-charcoal text-amber-300 text-xs font-extrabold whitespace-nowrap">⚙️ UPI &amp; Razorpay Settings</a>` : ''}
       </div>
       <div id="payChips" class="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Payment status"></div>
       <div id="payList" aria-live="polite">${A.skeleton(4)}</div>

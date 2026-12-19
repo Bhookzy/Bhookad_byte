@@ -351,21 +351,34 @@ function paintAddressTags() {
     b.setAttribute('aria-pressed', String(!!on));
   });
 }
-function selectPaymentMode(mode) { BK.form.payment = mode === 'ONLINE_WA' ? 'upi_whatsapp' : 'cod'; paintPayment(); scheduleQuote(); }
+function selectPaymentMode(mode) {
+  BK.form.payment = mode === 'ONLINE_WA' ? 'upi_whatsapp' : mode === 'RAZORPAY' ? 'razorpay' : 'cod';
+  paintPayment();
+  scheduleQuote();
+}
 function paintPayment() {
-  const pay = BK.menu ? BK.menu.settings.payment : { cod_enabled: true, upi_whatsapp_enabled: true };
-  if (BK.form.payment === 'cod' && !pay.cod_enabled && pay.upi_whatsapp_enabled) BK.form.payment = 'upi_whatsapp';
-  if (BK.form.payment === 'upi_whatsapp' && !pay.upi_whatsapp_enabled && pay.cod_enabled) BK.form.payment = 'cod';
+  const pay = BK.menu ? BK.menu.settings.payment : { cod_enabled: true, upi_whatsapp_enabled: true, razorpay_enabled: false };
+  const rzpOn = Boolean(pay.razorpay_enabled && pay.razorpay_key_id);
+  if (BK.form.payment === 'cod' && !pay.cod_enabled) BK.form.payment = pay.upi_whatsapp_enabled ? 'upi_whatsapp' : (rzpOn ? 'razorpay' : 'cod');
+  if (BK.form.payment === 'upi_whatsapp' && !pay.upi_whatsapp_enabled) BK.form.payment = pay.cod_enabled ? 'cod' : (rzpOn ? 'razorpay' : 'upi_whatsapp');
+  if (BK.form.payment === 'razorpay' && !rzpOn) BK.form.payment = pay.upi_whatsapp_enabled ? 'upi_whatsapp' : 'cod';
   ['desk', 'mob'].forEach((pre) => {
-    const cod = $(`${pre}PayCardCOD`); const on = $(`${pre}PayCardOnline`);
+    const cod = $(`${pre}PayCardCOD`); const on = $(`${pre}PayCardOnline`); const rzp = $(`${pre}PayCardRazorpay`);
     cod.classList.toggle('hidden', !pay.cod_enabled); on.classList.toggle('hidden', !pay.upi_whatsapp_enabled);
-    const isCod = BK.form.payment === 'cod';
-    cod.className = cod.className.replace(/border-2 border-bhookzy-veg bg-emerald-50\/\d+|border border-bhookzy-border bg-white( hover:border-blue-400)?/g, '').replace(/\s+/g, ' ');
-    on.className = on.className.replace(/border-2 border-bhookzy-veg bg-emerald-50\/\d+|border border-bhookzy-border bg-white( hover:border-blue-400)?/g, '').replace(/\s+/g, ' ');
+    if (rzp) rzp.classList.toggle('hidden', !rzpOn);
     const sel = 'border-2 border-bhookzy-veg bg-emerald-50/60'; const unsel = 'border border-bhookzy-border bg-white';
-    cod.classList.add(...(isCod ? sel : unsel).split(' ')); on.classList.add(...(!isCod ? sel : unsel).split(' '));
-    cod.setAttribute('aria-pressed', String(isCod)); on.setAttribute('aria-pressed', String(!isCod));
-    [cod, on].forEach((c) => { c.setAttribute('role', 'button'); c.tabIndex = 0; });
+    [
+      [cod, BK.form.payment === 'cod'],
+      [on, BK.form.payment === 'upi_whatsapp'],
+      [rzp, BK.form.payment === 'razorpay'],
+    ].forEach(([el, active]) => {
+      if (!el) return;
+      el.className = el.className.replace(/border-2 border-bhookzy-veg bg-emerald-50\/\d+|border border-bhookzy-border bg-white( hover:border-(blue|indigo)-400)?/g, '').replace(/\s+/g, ' ').trim();
+      el.classList.add(...(active ? sel : unsel).split(' '));
+      el.setAttribute('aria-pressed', String(active));
+      el.setAttribute('role', 'button');
+      el.tabIndex = 0;
+    });
   });
 }
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target && /PayCard/.test(e.target.id || '')) { e.preventDefault(); e.target.click(); } });
@@ -388,6 +401,56 @@ function validateAndGoToPayment(src) {
 let orderKey = null; let orderKeySig = '';
 function currentOrderKey() { const sig = cartSig() + JSON.stringify([BK.form.name, BK.form.phone, BK.form.house]); if (!orderKey || orderKeySig !== sig) { orderKey = 'bkz-' + BK.uuid(); orderKeySig = sig; } return orderKey; }
 function setPlacing(on) { BK.placing = on; ['deskPlaceOrderBtn', 'mobPlaceOrderBtn'].forEach((id) => { const b = $(id); b.disabled = on; b.textContent = on ? 'Placing order…' : (id.startsWith('mob') ? '✅ Place Order Now' : '✅ Place Order'); b.classList.toggle('opacity-60', on); }); }
+function loadRazorpaySdk() {
+  if (window.Razorpay) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('Could not load Razorpay Checkout. Try UPI instead.'));
+    document.head.appendChild(s);
+  });
+}
+async function openRazorpayForOrder(orderRes, phone) {
+  await loadRazorpaySdk();
+  const rzp = await BK.api('/payments/razorpay/order', {
+    method: 'POST',
+    body: { order_code: orderRes.order.order_id, phone, token: orderRes.tracking_token },
+  });
+  return new Promise((resolve, reject) => {
+    const r = new window.Razorpay({
+      key: rzp.key_id,
+      amount: rzp.amount,
+      currency: rzp.currency,
+      name: rzp.business_name || 'Bhookzy',
+      description: `Order ${rzp.order_code}`,
+      order_id: rzp.razorpay_order_id,
+      prefill: { name: BK.form.name.trim(), contact: phone },
+      theme: { color: '#FF4D00' },
+      handler: async (resp) => {
+        try {
+          await BK.api('/payments/razorpay/verify', {
+            method: 'POST',
+            body: {
+              order_code: rzp.order_code,
+              razorpay_order_id: resp.razorpay_order_id,
+              razorpay_payment_id: resp.razorpay_payment_id,
+              razorpay_signature: resp.razorpay_signature,
+              phone,
+              token: orderRes.tracking_token,
+            },
+          });
+          resolve(true);
+        } catch (err) {
+          reject(err);
+        }
+      },
+      modal: { ondismiss: () => resolve(false) },
+    });
+    r.on('payment.failed', (resp) => reject(new Error((resp.error && resp.error.description) || 'Payment failed')));
+    r.open();
+  });
+}
 async function finalizeCustomerOrder() {
   if (BK.placing) return;
   if (!BK.cart.lines.length) return showToast('Your bag is empty');
@@ -401,6 +464,20 @@ async function finalizeCustomerOrder() {
       customer: { name: f.name.trim(), phone: f.phone }, address: { tag: f.tag, house: f.house.trim(), area: z && z.is_custom_area ? S.customArea.trim() : undefined, landmark: (f.landmark || '').trim() || undefined, instructions: (f.instructions || '').trim() || undefined },
       save_address: !!f.saveAddress,
       idempotency_key: currentOrderKey(), expected_total: q ? q.total : undefined } });
+    if (f.payment === 'razorpay') {
+      try {
+        const paid = await openRazorpayForOrder(r, f.phone);
+        if (paid) {
+          r.order.payment.status = 'paid';
+          r.order.status = 'confirmed';
+          showToast('Payment verified via Razorpay!');
+        } else {
+          showToast('Payment window closed — you can pay or track from Orders.');
+        }
+      } catch (payErr) {
+        showToast(payErr.message || 'Razorpay payment failed');
+      }
+    }
     onOrderPlaced(r);
   } catch (e) { onOrderError(e); } finally { setPlacing(false); }
 }
