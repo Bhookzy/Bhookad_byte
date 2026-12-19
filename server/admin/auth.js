@@ -105,6 +105,7 @@ router.post('/forgot-password', loginLimit, asyncH(async (req, res) => {
 
   await db.query('UPDATE users SET password_hash = $2 WHERE id = $1', [user.id, await hashPassword(b.new_password)]);
   await db.query('DELETE FROM admin_sessions WHERE user_id = $1', [user.id]);
+  await db.query('DELETE FROM login_attempts WHERE identifier = ANY($1)', [[user.email, attemptKey]]);
   req.admin = { id: user.id };
   await audit(req, 'forgot_password_reset', 'user', user.id);
   res.json({ ok: true, message: 'Password has been reset. You can sign in with your new password now.' });
