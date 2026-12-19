@@ -227,25 +227,13 @@
                     </div>
                 </form>
 
-                <!-- Right: Language Pill + Bell + Cart + Login Pill -->
-                <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                    <button
-                        type="button"
-                        id="langToggleBtn"
-                        onclick="BK.toggleLang && BK.toggleLang()"
-                        title="Switch Language (English / हिन्दी)" aria-label="Switch language"
-                        class="inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-full bg-[#FAF8F5] hover:bg-orange-50 border border-bhookzy-border text-bhookzy-charcoal font-extrabold text-[10px] sm:text-[11px] transition-all active:scale-95 shrink-0"
-                    >
-                        <span aria-hidden="true">🌐</span>
-                        <span id="langToggleLabel" class="hidden sm:inline">हिन्दी</span>
-                        <span id="langToggleLabelMob" class="sm:hidden">हिं</span>
-                    </button>
-
+                <!-- Right: Bell + Cart + Login Pill (clean & spacious on mobile) -->
+                <div class="flex items-center gap-1.5 shrink-0">
                     <button
                         type="button"
                         onclick="openOffersModal()"
                         title="Live Offers & Notifications" aria-label="Offers and coupons"
-                        class="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FAF8F5] hover:bg-amber-50 border border-bhookzy-border flex items-center justify-center text-bhookzy-charcoal transition-all active:scale-95"
+                        class="relative w-9 h-9 rounded-full bg-[#FAF8F5] hover:bg-amber-50 border border-bhookzy-border flex items-center justify-center text-bhookzy-charcoal transition-all active:scale-95"
                     >
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                         <span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-bhookzy-crimson"></span>
@@ -390,26 +378,19 @@
                 </button>
             </div>
 
-            <!-- SECTION C: Zomato-style Dietary Mode + Circular Category Slider + Quick Filter Chips -->
-            <div class="bg-white rounded-2xl border border-bhookzy-border p-2.5 sm:p-3 shadow-2xs space-y-2.5">
-                <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-bhookzy-border/60">
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-4 h-4 rounded-[4px] border-2 border-bhookzy-veg flex items-center justify-center shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-bhookzy-veg"></span></span>
-                        <span data-i18n="diet_label" class="text-[11px] font-extrabold text-bhookzy-charcoal">Pure-Veg Choice:</span>
-                    </div>
-                    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="radiogroup" aria-label="Dietary preference">
-                        <button type="button" id="diet-all" role="radio" aria-checked="true" onclick="setDietaryMode('all')" data-i18n="diet_all" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-extrabold border border-bhookzy-veg bg-emerald-50 text-bhookzy-veg transition-all">🌿 All Pure Veg</button>
-                        <button type="button" id="diet-no_og" role="radio" aria-checked="false" onclick="setDietaryMode('no_og')" data-i18n="diet_no_og" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border border-bhookzy-border bg-white text-gray-700 hover:border-bhookzy-veg transition-all">🙏 No Onion &amp; Garlic</button>
-                        <button type="button" id="diet-with_og" role="radio" aria-checked="false" onclick="setDietaryMode('with_og')" data-i18n="diet_with_og" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border border-bhookzy-border bg-white text-gray-700 hover:border-bhookzy-orange transition-all">🧄 With Onion &amp; Garlic</button>
-                    </div>
-                </div>
-                <div id="dietaryNoticeBanner" class="hidden px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900"></div>
-
+            <!-- SECTION C: Circular Category Slider + Quick Filter Chips -->
+            <div class="bg-white rounded-2xl border border-bhookzy-border p-2.5 sm:p-3 shadow-2xs space-y-2">
                 <div id="categoryTabsContainer" class="w-full min-w-0 flex items-start gap-2.5 sm:gap-3.5 overflow-x-auto no-scrollbar pb-0.5"></div>
 
                 <div class="w-full min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1.5 border-t border-bhookzy-border/60">
                     <button type="button" onclick="toggleQuickFilter('bestseller')" id="chip-bestseller" data-i18n="chip_bestseller" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
                         🔥 Bestsellers
+                    </button>
+                    <button type="button" onclick="setDietaryMode(BK.S.dietary === 'no_og' ? 'all' : 'no_og')" id="chip-no_og" data-i18n="diet_no_og" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-veg transition-all">
+                        🙏 No Onion &amp; Garlic
+                    </button>
+                    <button type="button" onclick="setDietaryMode(BK.S.dietary === 'with_og' ? 'all' : 'with_og')" id="chip-with_og" data-i18n="diet_with_og" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
+                        🧄 With Onion &amp; Garlic
                     </button>
                     <button type="button" onclick="toggleQuickFilter('under99')" id="chip-under99" data-i18n="chip_under99" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
                         ⚡ Under ₹99
@@ -428,6 +409,7 @@
                         ✕ Reset
                     </button>
                 </div>
+                <div id="dietaryNoticeBanner" class="hidden px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900"></div>
             </div>
 
             <!-- SECTION D: Restaurants (rendered from the live restaurant list) -->
@@ -1155,12 +1137,22 @@
                 <button type="button" onclick="toggleQuickJumpMenu()" class="w-8 h-8 rounded-full bg-white/10 text-white font-bold text-xs">✕</button>
             </div>
             <div id="quickJumpListContainer" class="p-3.5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
-            <div class="px-4 py-3 border-t border-bhookzy-border bg-[#FAF8F5] space-y-2.5 shrink-0">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-extrabold text-gray-600" data-i18n="lang_setting_title">Language / भाषा Settings</span>
-                    <div class="flex gap-1.5 w-44">
-                        <button type="button" id="dirLangEn" onclick="BK.setLang && BK.setLang('en')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-extrabold border bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal">English</button>
-                        <button type="button" id="dirLangHi" onclick="BK.setLang && BK.setLang('hi')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-extrabold border bg-white text-gray-700 border-bhookzy-border">हिन्दी</button>
+            <div class="px-4 py-3 border-t border-bhookzy-border bg-[#FAF8F5] space-y-3 shrink-0">
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-extrabold text-gray-700" data-i18n="lang_setting_title">Language / भाषा Settings</span>
+                        <div class="flex gap-1.5 w-44">
+                            <button type="button" id="dirLangEn" onclick="BK.setLang && BK.setLang('en')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-extrabold border bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal">English</button>
+                            <button type="button" id="dirLangHi" onclick="BK.setLang && BK.setLang('hi')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-extrabold border bg-white text-gray-700 border-bhookzy-border">हिन्दी</button>
+                        </div>
+                    </div>
+                    <div class="space-y-1">
+                        <span class="block text-[11px] font-extrabold text-gray-700" data-i18n="diet_label">Pure-Veg Choice:</span>
+                        <div class="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Dietary preference">
+                            <button type="button" id="diet-all" role="radio" aria-checked="true" onclick="setDietaryMode('all')" data-i18n="diet_all" class="py-1.5 px-2 rounded-lg text-[10.5px] font-extrabold border border-bhookzy-veg bg-emerald-50 text-bhookzy-veg text-center transition-all">🌿 All Pure Veg</button>
+                            <button type="button" id="diet-no_og" role="radio" aria-checked="false" onclick="setDietaryMode('no_og')" data-i18n="diet_no_og" class="py-1.5 px-2 rounded-lg text-[10.5px] font-bold border border-bhookzy-border bg-white text-gray-700 text-center transition-all">🙏 No Onion &amp; Garlic</button>
+                            <button type="button" id="diet-with_og" role="radio" aria-checked="false" onclick="setDietaryMode('with_og')" data-i18n="diet_with_og" class="py-1.5 px-2 rounded-lg text-[10.5px] font-bold border border-bhookzy-border bg-white text-gray-700 text-center transition-all">🧄 With Onion &amp; Garlic</button>
+                        </div>
                     </div>
                 </div>
                 <button type="button" id="menuAuthBtn" onclick="closeQuick(); handleAccountHeaderClick();" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white font-extrabold text-xs shadow-sm">👤 Sign In / Create Account</button>
