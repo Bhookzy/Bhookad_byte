@@ -450,6 +450,26 @@
           </div>
         </div>
         ${alertBanner}
+        ${p.status === 'approved' ? (() => {
+          const incoming = (d.orders || []).filter((o) => ['new', 'pending_confirmation'].includes(o.status));
+          return incoming.length ? `
+            <div class="rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 to-orange-50 p-4 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="font-display font-extrabold text-sm flex items-center gap-1.5">🔔 Incoming New Kitchen Orders <span class="px-2 py-0.5 rounded-full bg-bhookzy-crimson text-white text-[10px]">${incoming.length} NEW</span></h2>
+                <span class="text-[11px] text-gray-600 font-semibold">Selected for ${esc(p.restaurant_name)}</span>
+              </div>
+              <div class="grid sm:grid-cols-2 gap-2.5">
+                ${incoming.map((io) => `
+                  <div class="rounded-2xl bg-white border border-amber-300 p-3.5 shadow-sm space-y-2 text-xs">
+                    <div class="flex items-center justify-between gap-2"><span class="font-display font-extrabold text-sm">${esc(io.order_code)}</span><span class="font-extrabold text-emerald-700">${rs(io.total)}</span></div>
+                    <div class="font-bold text-gray-800">${esc(io.customer_name)} · ${esc(io.address_area || '')}</div>
+                    <div class="text-[11px] text-gray-600 truncate">${esc(io.items_summary || '')}</div>
+                    <button type="button" data-act="k-status" data-id="${io.id}" data-to="confirmed" class="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 text-white font-extrabold shadow">✅ Accept Order & Start →</button>
+                  </div>`).join('')}
+              </div>
+            </div>
+          ` : '';
+        })() : ''}
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
           <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5"><div class="text-[11px] font-bold text-emerald-800">Available Wallet</div><div class="font-display text-2xl font-extrabold text-emerald-900 mt-0.5">${rs(w.available_balance)}</div></div>
           <div class="rounded-2xl bg-[#FAF8F5] border border-bhookzy-border p-3.5"><div class="text-[11px] font-bold text-gray-500">Total Kitchen Earnings</div><div class="font-display text-2xl font-extrabold mt-0.5">${rs(w.total_earnings)}</div></div>
@@ -495,17 +515,19 @@
 
   function startPoll() {
     stopPoll();
-    if (!STATE.partner || STATE.partner.status !== 'approved' || !STATE.partner.is_online) return;
+    if (!STATE.partner || STATE.partner.status !== 'approved') return;
     STATE.pollTimer = setInterval(async () => {
       try {
         const res = await api('/api/restaurant-partner/orders/poll');
         const list = res.pending_orders || [];
         const newOnes = list.filter((x) => !STATE.knownOrderIds.has(x.id));
-        if (newOnes.length) {
-          newOnes.forEach((x) => STATE.knownOrderIds.add(x.id));
+        const prevStr = [...STATE.knownOrderIds].sort().join(',');
+        const nextStr = list.map((x) => x.id).sort().join(',');
+        if (newOnes.length || prevStr !== nextStr) {
+          STATE.knownOrderIds = new Set(list.map((x) => x.id));
           await loadDashboard();
           render();
-          notifyNewKitchenOrders(newOnes);
+          if (newOnes.length) notifyNewKitchenOrders(newOnes);
         }
       } catch (_) { /* ignore */ }
     }, 5000);

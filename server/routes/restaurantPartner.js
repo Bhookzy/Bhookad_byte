@@ -322,14 +322,16 @@ router.post('/online', requireApprovedRestaurantPartner, asyncH(async (req, res)
   res.json(row);
 }));
 
-// Lightweight poll for incoming restaurant orders (mobile notification chime + immediate view)
+// Lightweight poll for incoming restaurant orders (notifies the specific kitchen/restaurant selected by customer)
 router.get('/orders/poll', requireRestaurantPartner, asyncH(async (req, res) => {
-  if (req.restPartner.status !== 'approved' || !req.restPartner.restaurant_id || !req.restPartner.is_online) {
+  if (req.restPartner.status !== 'approved' || !req.restPartner.restaurant_id) {
     return res.json({ is_online: !!req.restPartner.is_online, pending_orders: [] });
   }
-  await db.query(`UPDATE restaurant_partners SET last_seen_online_at = now() WHERE id = $1`, [req.restPartner.id]);
+  if (req.restPartner.is_online) {
+    await db.query(`UPDATE restaurant_partners SET last_seen_online_at = now() WHERE id = $1`, [req.restPartner.id]);
+  }
   const pending_orders = (await db.query(
-    `SELECT o.id, o.order_code, o.status, o.customer_name, o.subtotal, o.coupon_discount, o.total,
+    `SELECT o.id, o.order_code, o.status, o.customer_name, o.address_area, o.subtotal, o.coupon_discount, o.total,
             o.payment_method, p.status AS payment_status, o.created_at,
             (SELECT string_agg(oi.product_name || ' ×' || oi.qty, ', ' ORDER BY oi.id) FROM order_items oi WHERE oi.order_id = o.id) AS items_summary
        FROM orders o
@@ -338,7 +340,7 @@ router.get('/orders/poll', requireRestaurantPartner, asyncH(async (req, res) => 
       ORDER BY o.created_at DESC LIMIT 20`,
     [req.restPartner.restaurant_id],
   )).rows;
-  res.json({ is_online: true, pending_orders });
+  res.json({ is_online: !!req.restPartner.is_online, pending_orders });
 }));
 
 router.get('/dashboard', requireRestaurantPartner, asyncH(async (req, res) => {

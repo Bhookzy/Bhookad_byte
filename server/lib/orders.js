@@ -37,10 +37,12 @@ async function loadOrderParts(client, orderId) {
   const order = (await client.query(
     `SELECT o.*, p.status AS payment_status, p.amount_received, p.paid_at, p.reference AS payment_reference,
             p.screenshot_url AS payment_screenshot_url, p.rejection_reason AS payment_rejection_reason, p.verified_at AS payment_verified_at,
-            dp.full_name AS partner_name, dp.partner_code AS partner_code, dp.phone AS partner_phone
+            dp.full_name AS partner_name, dp.partner_code AS partner_code, dp.phone AS partner_phone,
+            r.phone AS restaurant_phone
        FROM orders o
        JOIN payments p ON p.order_id = o.id
        LEFT JOIN delivery_partners dp ON dp.id = o.delivery_partner_id
+       LEFT JOIN restaurants r ON r.id = o.restaurant_id
       WHERE o.id = $1`, [orderId])).rows[0];
   const items = (await client.query('SELECT * FROM order_items WHERE order_id = $1 ORDER BY id', [orderId])).rows;
   const history = (await client.query('SELECT * FROM order_status_history WHERE order_id = $1 ORDER BY created_at, id', [orderId])).rows;
