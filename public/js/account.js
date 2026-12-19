@@ -253,14 +253,17 @@ async function handleAuthSignup(e) {
 function renderAccountLabels() {
   const u = BK.user;
   const first = u && u.full_name ? u.full_name.trim().split(/\s+/)[0] : '';
-  $('headerLoginLabel').textContent = first ? first.slice(0, 12) : 'Sign In';
+  const signInLbl = BK.t ? BK.t('sign_in') : 'Sign In';
+  const navAccLbl = BK.t ? BK.t('nav_account') : 'Sign In';
+  $('headerLoginLabel').textContent = first ? first.slice(0, 12) : signInLbl;
   $('headerAvatarCircle').textContent = first ? first[0].toUpperCase() : '👤';
-  $('bottomAccountLabel').textContent = first ? first.slice(0, 8) : 'Sign In';
-  if ($('menuAuthBtn')) $('menuAuthBtn').textContent = first ? `👤 My Account (${first.slice(0, 14)})` : '👤 Sign In / Create Account';
+  $('bottomAccountLabel').textContent = first ? first.slice(0, 8) : navAccLbl;
+  if ($('menuAuthBtn')) $('menuAuthBtn').textContent = first ? `👤 My Account (${first.slice(0, 14)})` : (BK.lang === 'hi' ? '👤 लॉगिन / नया अकाउंट' : '👤 Sign In / Create Account');
   if ($('accHeaderName')) $('accHeaderName').textContent = u ? u.full_name : 'My Account';
   if ($('accHeaderSub')) $('accHeaderSub').textContent = u ? `${u.email} • +91 ${u.phone}` : '';
   if ($('accModalAvatar')) $('accModalAvatar').textContent = first ? first[0].toUpperCase() : '👤';
 }
+BK.renderAccountLabels = renderAccountLabels;
 
 async function logoutCustomerAccount() {
   if (!(await BK.confirm({ title: 'Sign out?', text: 'You can keep browsing as a guest, or sign in again anytime.', ok: 'Sign Out' }))) return;

@@ -288,6 +288,7 @@ function renderCart() {
   $('deskQuickAdds').innerHTML = quickStarters().map((x) => upsellBtn(x, 'px-2.5 py-1 rounded-full bg-[#FAF8F5] hover:bg-orange-50 border border-bhookzy-border text-[10px] font-bold text-gray-700')).join('');
   renderSteps();
 }
+BK.renderCart = renderCart;
 function quickStarters() { const seen = new Set(); return BK.menu.products.filter((p) => p.is_bestseller && p.available && p.minPrice <= 260).sort((a, b) => a.minPrice - b.minPrice).filter((p) => (seen.has(p.restaurant_id) ? false : seen.add(p.restaurant_id))).slice(0, 3); }
 
 /* ================= checkout steps ================= */

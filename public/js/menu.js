@@ -1,12 +1,15 @@
 /* Bhookzy storefront — menu, restaurants, filters, rendering. */
 'use strict';
 const S = BK.S;
-Object.assign(S, { q: '', restaurantId: null, category: 'All', bestseller: false, under99: false, halfFull: false, offers: false, saved: false, sort: 'rec', zoneId: null, customArea: '', limit: 48, cardVariant: {} });
+const DIET_KEY = 'bkz_diet_v1';
+const savedDiet = BK.store.get(DIET_KEY, 'all');
+Object.assign(S, { q: '', restaurantId: null, category: 'All', dietary: ['all', 'no_og', 'with_og'].includes(savedDiet) ? savedDiet : 'all', bestseller: false, under99: false, halfFull: false, offers: false, saved: false, sort: 'rec', zoneId: null, customArea: '', limit: 48, cardVariant: {} });
 const PAGE_SIZE = 48;
 const CAT_ICONS = { Burger: '🍔', Momos: '🥟', Biryani: '🍛', Rolls: '🌯', Beverages: '🥤' };
 const FAV_KEY = 'bkz_favs_v1';
 let favSet = new Set(Array.isArray(BK.store.get(FAV_KEY, [])) ? BK.store.get(FAV_KEY, []).map(Number) : []);
 function saveFavs() { BK.store.set(FAV_KEY, [...favSet]); }
+const t = (k) => (BK.t ? BK.t(k) : k);
 
 /* ================= data ================= */
 function indexMenu(m) {
@@ -16,6 +19,7 @@ function indexMenu(m) {
   m.products.forEach((p) => {
     p.cat = I.c.get(p.category_id); p.rest = I.r.get(p.restaurant_id);
     p.hay = `${p.name} ${p.description || ''} ${p.keywords || ''} ${p.cat ? p.cat.name : ''} ${p.rest ? p.rest.name : ''}`.toLowerCase();
+    p.hasOG = /onion|garlic|pya?z|lehsun|lasun/i.test(p.hay);
     p.minPrice = Math.min(...p.variants.map((v) => v.price));
     I.p.set(p.id, p); p.variants.forEach((v) => I.v.set(v.id, { p, v }));
   });
@@ -49,6 +53,8 @@ function filtered() {
   const out = m.products.filter((p) => {
     if (S.restaurantId && p.restaurant_id !== S.restaurantId) return false;
     if (S.category !== 'All' && (!p.cat || p.cat.name !== S.category)) return false;
+    if (S.dietary === 'no_og' && p.hasOG) return false;
+    if (S.dietary === 'with_og' && !p.hasOG) return false;
     if (S.bestseller && !p.is_bestseller) return false;
     if (S.under99 && p.minPrice > 99) return false;
     if (S.halfFull && p.variants.length < 2) return false;
@@ -78,7 +84,7 @@ function renderBrand() {
   const enforceHours = !!s.service.enforce_hours;
   $('heroLive').textContent = enforceHours
     ? (anyOpen ? `LIVE ${fmt12(s.hours.open)} – ${fmt12(s.hours.close)}` : `OPENS ${fmt12(s.hours.open)}`)
-    : (anyOpen ? 'OPEN NOW • TAKING ORDERS' : 'CURRENTLY CLOSED');
+    : (anyOpen ? t('hero_open') : t('hero_closed'));
   const dot = $('heroLiveDot');
   if (dot) dot.className = anyOpen ? 'w-1.5 h-1.5 rounded-full bg-emerald-400 live-pulse' : 'w-1.5 h-1.5 rounded-full bg-rose-400';
   const banner = $('storeBanner'); let msg = '';
@@ -175,9 +181,9 @@ function renderRestaurants() {
           </span>
         </button>
         <div class="flex flex-col items-end gap-1 sm:gap-1.5 shrink-0">
-          <span class="px-2 sm:px-2.5 py-0.5 rounded-md ${open ? 'bg-emerald-600' : 'bg-gray-500'} text-white text-[9.5px] sm:text-[10px] font-extrabold tracking-wide">${open ? 'OPEN' : 'CLOSED'}</span>
+          <span class="px-2 sm:px-2.5 py-0.5 rounded-md ${open ? 'bg-emerald-600' : 'bg-gray-500'} text-white text-[9.5px] sm:text-[10px] font-extrabold tracking-wide">${open ? t('open_badge') : t('closed_badge')}</span>
           ${r.hours_text ? `<span class="text-[9.5px] font-bold text-gray-500">${esc(r.hours_text)}</span>` : ''}
-          <button type="button" data-act="rest" data-id="${r.id}" class="px-2.5 sm:px-3 py-1 rounded-xl bg-gradient-to-r ${r.is_featured ? 'from-red-600 to-bhookzy-crimson' : 'from-bhookzy-orange to-bhookzy-crimson'} text-white text-[10.5px] sm:text-[11px] font-extrabold shadow-2xs hover:brightness-105 whitespace-nowrap">View Menu ➔</button>
+          <button type="button" data-act="rest" data-id="${r.id}" class="px-2.5 sm:px-3 py-1 rounded-xl bg-gradient-to-r ${r.is_featured ? 'from-red-600 to-bhookzy-crimson' : 'from-bhookzy-orange to-bhookzy-crimson'} text-white text-[10.5px] sm:text-[11px] font-extrabold shadow-2xs hover:brightness-105 whitespace-nowrap">${t('view_menu_btn')}</button>
         </div>
       </div>
       ${(r.address || (r.contact_numbers && r.contact_numbers.length) || r.maps_url) ? `<div class="mt-2 pt-2 border-t border-bhookzy-border/60 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-gray-600">
@@ -254,12 +260,15 @@ function dishCard(p) {
   const feat = p.rest && p.rest.is_featured; const isFav = favSet.has(p.id);
   const portion = p.variants.length > 1
     ? `<div class="flex items-center gap-1.5 mt-1.5" role="radiogroup" aria-label="Portion">${p.variants.map((x) => `<button type="button" role="radio" aria-checked="${x.id === v.id}" data-act="cardvar" data-id="${p.id}" data-vid="${x.id}" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold border transition-all ${x.id === v.id ? 'bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal' : 'bg-[#FAF8F5] text-gray-600 border-bhookzy-border hover:border-bhookzy-orange'}">${esc(x.label.replace(/^(Half|Full)\s+/, '$1 '))}</button>`).join('')}</div>` : '';
-  const control = out ? '<span class="px-2.5 py-1 rounded-lg bg-gray-100 text-gray-500 font-extrabold text-[10px]">Sold Out</span>' : `
+  const control = out ? `<span class="px-2.5 py-1 rounded-lg bg-gray-100 text-gray-500 font-extrabold text-[10px]">${t('sold_out')}</span>` : `
     <button type="button" data-act="fav" data-id="${p.id}" title="${isFav ? 'Remove from Saved' : 'Save dish'}" aria-label="${isFav ? 'Unsave' : 'Save'} ${esc(p.name)}" aria-pressed="${isFav}" class="w-7 h-7 rounded-lg ${isFav ? 'bg-rose-50 text-bhookzy-crimson border-rose-200' : 'bg-[#FAF8F5] text-gray-500 border-bhookzy-border hover:text-bhookzy-crimson'} border flex items-center justify-center text-xs transition-all"><span aria-hidden="true">${isFav ? '❤️' : '🤍'}</span></button>
     <button type="button" data-act="custom" data-id="${p.id}" title="Customize" aria-label="Customize ${esc(p.name)}" class="w-7 h-7 rounded-lg bg-[#FAF8F5] hover:bg-orange-50 text-gray-600 hover:text-bhookzy-orange border border-bhookzy-border flex items-center justify-center text-xs font-extrabold transition-all"><span aria-hidden="true">⚙</span></button>
-    ${qty === 0 ? `<button type="button" data-act="quickadd" data-id="${p.id}" aria-label="Add ${esc(p.name)}" class="px-3 py-1 rounded-lg bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson hover:brightness-105 text-white font-extrabold text-[11px] tracking-wide shadow-2xs transition-all active:scale-95">+ ADD</button>`
+    ${qty === 0 ? `<button type="button" data-act="quickadd" data-id="${p.id}" aria-label="Add ${esc(p.name)}" class="px-3 py-1 rounded-lg bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson hover:brightness-105 text-white font-extrabold text-[11px] tracking-wide shadow-2xs transition-all active:scale-95">${t('add_btn')}</button>`
       : `<div class="inline-flex items-center gap-2 px-2 py-1 rounded-lg bg-bhookzy-veg text-white font-extrabold text-[11px] shadow-2xs"><button type="button" data-act="dec" data-id="${p.id}" aria-label="Remove one ${esc(p.name)}" class="hover:opacity-75 px-1">−</button><span aria-live="polite">${qty}</span><button type="button" data-act="quickadd" data-id="${p.id}" aria-label="Add one more ${esc(p.name)}" class="hover:opacity-75 px-1">+</button></div>`}`;
-  return `<article data-card="${p.id}" class="dish-card group bg-white rounded-2xl border ${feat ? 'border-red-200/80' : 'border-bhookzy-border'} shadow-lux-card hover:shadow-lux-hover hover:border-orange-300/80 overflow-hidden flex flex-row sm:flex-col justify-between transition-all duration-200 ${out ? 'opacity-60' : ''}">
+  const dietTag = S.dietary === 'no_og'
+    ? `<span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[9.5px] font-bold text-bhookzy-veg">${t('no_og_tag')}</span>`
+    : (S.dietary === 'with_og' ? `<span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[9.5px] font-bold text-amber-900">${t('with_og_tag')}</span>` : '');
+  return `<article data-card="${p.id}" class="dish-card group bg-white rounded-2xl border ${feat ? 'border-red-200/80' : 'border-bhookzy-border'} shadow-lux-card hover:shadow-lux-hover hover:-translate-y-0.5 hover:border-orange-300/80 overflow-hidden flex flex-row sm:flex-col justify-between transition-all duration-200 ${out ? 'opacity-60' : ''}">
     <button type="button" ${out ? 'disabled' : ''} data-act="custom" data-id="${p.id}" tabindex="-1" aria-hidden="true" class="relative w-24 sm:w-full min-h-[108px] sm:min-h-0 sm:h-[132px] shrink-0 overflow-hidden bg-orange-50 block">
       <img src="${esc(BK.img(p.image_url, 400))}" alt="" width="400" height="300" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
       <span class="hidden sm:block absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent"></span>
@@ -272,7 +281,7 @@ function dishCard(p) {
         <div class="flex sm:hidden items-center gap-1.5 mb-1"><span class="w-3.5 h-3.5 rounded-[3px] border-2 border-bhookzy-veg flex items-center justify-center shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-bhookzy-veg"></span></span><span class="text-[10px] font-extrabold text-gray-500 truncate">${esc(p.cat ? p.cat.name : '')}</span>${d > 0 ? `<span class="text-[10px] font-extrabold text-bhookzy-crimson shrink-0">• ${d}% OFF</span>` : ''}</div>
         <h3 class="font-display text-[13px] sm:text-sm font-extrabold text-bhookzy-charcoal leading-tight line-clamp-2"><button type="button" ${out ? 'disabled' : ''} data-act="custom" data-id="${p.id}" class="text-left group-hover:text-bhookzy-crimson transition-colors">${esc(p.name)}</button></h3>
         <p class="text-[11px] text-gray-500 mt-0.5 line-clamp-1 leading-snug">${esc(p.description || '')}</p>
-        ${portion}
+        ${dietTag}${portion}
       </div>
       <div class="pt-2 mt-1.5 border-t border-bhookzy-border/60 flex items-center justify-between gap-1.5">
         <div class="flex items-baseline gap-1"><span class="font-display text-sm sm:text-[15px] font-extrabold text-bhookzy-charcoal">${inr(v.price)}</span>${d > 0 ? `<span class="text-[10px] text-gray-400 line-through font-semibold">${inr(v.mrp)}</span>` : ''}</div>
@@ -293,10 +302,11 @@ function renderGrid() {
   const grid = $('websiteMenuGrid'); const empty = $('emptyMenuState'); if (!BK.menu) return;
   const items = filtered();
   const r = S.restaurantId && BK.idx.r.get(S.restaurantId);
-  const title = S.q ? `Results for “${S.q}”` : r ? (S.category === 'All' ? `${r.name} Menu` : `${r.name} — ${S.category}`) : S.category === 'All' ? 'All 100% Pure Veg Delicacies' : S.category;
+  const title = S.q ? `Results for “${S.q}”` : r ? (S.category === 'All' ? `${r.name} Menu` : `${r.name} — ${S.category}`) : S.category === 'All' ? t('menu_all_title') : S.category;
   $('activeCategoryHeading').textContent = `${title} (${items.length})`;
-  $('resetFiltersBtn').classList.toggle('hidden', !(S.category !== 'All' || S.restaurantId || S.q || S.bestseller || S.under99 || S.halfFull || S.offers || S.saved || S.sort !== 'rec'));
+  $('resetFiltersBtn').classList.toggle('hidden', !(S.category !== 'All' || S.restaurantId || S.q || S.dietary !== 'all' || S.bestseller || S.under99 || S.halfFull || S.offers || S.saved || S.sort !== 'rec'));
   if ($('menuSortSelect') && $('menuSortSelect').value !== S.sort) $('menuSortSelect').value = S.sort;
+  paintDietaryMode();
   [['bestseller', 'chip-bestseller'], ['under99', 'chip-under99'], ['halfFull', 'chip-halfFull'], ['offers', 'chip-offers'], ['saved', 'chip-saved']].forEach(([k, id]) => {
     const b = $(id); if (!b) return;
     b.setAttribute('aria-pressed', String(S[k]));
@@ -336,7 +346,34 @@ function selectRestaurant(id, { scroll = true } = {}) { S.restaurantId = id ? Nu
 function selectRestaurantBySlug(slug) { const r = BK.menu && BK.menu.restaurants.find((x) => x.slug === slug); if (r) selectRestaurant(r.id); else scrollToRestaurants(); }
 function selectCategory(name) { S.category = name || 'All'; rerender(); scrollMenu(); }
 function scrollToRestaurants() { const el = $('restaurantsSection'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-function resetAllFilters() { Object.assign(S, { q: '', restaurantId: null, category: 'All', bestseller: false, under99: false, halfFull: false, offers: false, saved: false, sort: 'rec' }); syncSearchBoxes(); rerender(); }
+function paintDietaryMode() {
+  [['all', 'border-bhookzy-veg bg-emerald-50 text-bhookzy-veg font-extrabold'],
+   ['no_og', 'border-emerald-600 bg-emerald-600 text-white font-extrabold shadow-xs'],
+   ['with_og', 'border-bhookzy-orange bg-orange-50 text-bhookzy-crimson font-extrabold']].forEach(([k, activeCls]) => {
+    const b = $(`diet-${k}`); if (!b) return;
+    const on = S.dietary === k;
+    b.setAttribute('aria-checked', String(on));
+    b.className = `shrink-0 px-2.5 py-1 rounded-full text-[11px] border transition-all ${on ? activeCls : 'border-bhookzy-border bg-white text-gray-700 font-bold hover:border-bhookzy-orange'}`;
+  });
+  const ban = $('dietaryNoticeBanner');
+  if (ban) {
+    if (S.dietary === 'no_og') { ban.textContent = t('diet_no_og_banner'); ban.classList.remove('hidden'); }
+    else if (S.dietary === 'with_og') { ban.textContent = t('diet_with_og_banner'); ban.classList.remove('hidden'); }
+    else ban.classList.add('hidden');
+  }
+}
+const NO_OG_NOTE = 'No Onion & Garlic (Bina Lehsun-Pyaz)';
+function setDietaryMode(mode) {
+  S.dietary = ['all', 'no_og', 'with_og'].includes(mode) ? mode : 'all';
+  BK.store.set(DIET_KEY, S.dietary);
+  if (window.syncCustomerForm && BK.form) {
+    if (S.dietary === 'no_og' && !BK.form.instructions) syncCustomerForm('instructions', NO_OG_NOTE);
+    else if (S.dietary !== 'no_og' && BK.form.instructions === NO_OG_NOTE) syncCustomerForm('instructions', '');
+  }
+  S.limit = PAGE_SIZE;
+  renderGrid();
+}
+function resetAllFilters() { Object.assign(S, { q: '', restaurantId: null, category: 'All', dietary: 'all', bestseller: false, under99: false, halfFull: false, offers: false, saved: false, sort: 'rec' }); BK.store.set(DIET_KEY, 'all'); syncSearchBoxes(); rerender(); }
 function toggleQuickFilter(k) { S[k] = !S[k]; S.limit = PAGE_SIZE; renderGrid(); }
 function setMenuSort(v) { S.sort = v || 'rec'; S.limit = PAGE_SIZE; renderGrid(); }
 function goHome(e) { if (e) e.preventDefault(); resetAllFilters(); window.scrollTo({ top: 0, behavior: 'smooth' }); const p = $('menuScrollPane'); if (p && p.scrollTo) p.scrollTo({ top: 0, behavior: 'smooth' }); return false; }
@@ -353,18 +390,25 @@ BK.actions.fav = (el) => {
 BK.actions.retry = () => { BK.boot && BK.boot(); };
 
 (() => {
-  const hints = [
+  const hintsEn = [
     "Search for 'Malai Chaap', 'Kurkure Momos', or 'Biryani'…",
     "Search for 'Masala Dosa', 'Paneer Roll', or 'Pav Bhaji'…",
     "Search for 'Veg Burger', 'Chola Kulcha', or 'Cold Coffee'…",
     "Search for 'Tandoori Chaap', 'Cheese Fries', or 'Lassi'…",
   ];
+  const hintsHi = [
+    "खोजें: 'मलाई चाप', 'मोमोज़', या 'बिरयानी'…",
+    "खोजें: 'मसाला डोसा', 'पनीर रोल', या 'पाव भाजी'…",
+    "खोजें: 'वेज बर्गर', 'छोला कुलचा', या 'कोल्ड कॉफ़ी'…",
+    "खोजें: 'तंदूरी चाप', 'लस्सी', या 'चाट'…",
+  ];
   let idx = 0;
   setInterval(() => {
-    idx = (idx + 1) % hints.length;
+    idx = (idx + 1) % hintsEn.length;
+    const list = BK.lang === 'hi' ? hintsHi : hintsEn;
     ['desktopSearchInput', 'mobileSearchInput'].forEach((id) => {
       const el = $(id);
-      if (el && !el.value && document.activeElement !== el) el.placeholder = hints[idx];
+      if (el && !el.value && document.activeElement !== el) el.placeholder = list[idx];
     });
   }, 3200);
 })();

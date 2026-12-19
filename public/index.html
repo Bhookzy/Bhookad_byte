@@ -223,12 +223,23 @@
                             class="w-full bg-transparent text-xs lg:text-[13px] font-medium text-bhookzy-charcoal placeholder-gray-400 focus:outline-none"
                         >
                         <button type="button" onclick="clearSearchInputs()" id="desktopClearBtn" class="hidden w-6 h-6 rounded-full hover:bg-gray-100 text-gray-400 hover:text-bhookzy-charcoal flex items-center justify-center text-xs font-bold mx-1 shrink-0">✕</button>
-                        <button type="submit" class="px-4 py-1.5 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-xs shrink-0">Search</button>
+                        <button type="submit" class="px-4 py-1.5 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-xs shrink-0" data-i18n="search_btn">Search</button>
                     </div>
                 </form>
 
-                <!-- Right: Bell (Offers/Alerts) + Cart Icon + Login Pill -->
+                <!-- Right: Language Pill + Bell + Cart + Login Pill -->
                 <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                    <button
+                        type="button"
+                        id="langToggleBtn"
+                        onclick="BK.toggleLang && BK.toggleLang()"
+                        title="Switch Language (English / हिन्दी)" aria-label="Switch language"
+                        class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full bg-[#FAF8F5] hover:bg-orange-50 border border-bhookzy-border text-bhookzy-charcoal font-extrabold text-[10.5px] sm:text-[11px] transition-all active:scale-95"
+                    >
+                        <span aria-hidden="true">🌐</span>
+                        <span id="langToggleLabel">हिन्दी</span>
+                    </button>
+
                     <button
                         type="button"
                         onclick="openOffersModal()"
@@ -245,7 +256,7 @@
                         class="relative inline-flex items-center gap-1 px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white font-extrabold text-[11px] sm:text-xs shadow-sm hover:brightness-105 transition-all active:scale-95"
                     >
                         <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
-                        <span class="hidden sm:inline">Cart</span>
+                        <span class="hidden sm:inline" data-i18n="cart">Cart</span>
                         <span id="navCartCount" class="px-1.5 py-0.2 rounded-full bg-white text-bhookzy-crimson text-[10px] font-extrabold">0</span>
                         <span id="navCartTotal" class="hidden md:inline border-l border-white/30 pl-1.5">₹0</span>
                     </button>
@@ -258,7 +269,7 @@
                         class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-extrabold text-[11px] sm:text-xs transition-all active:scale-95"
                     >
                         <span id="headerAvatarCircle" class="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[9px] sm:text-[10px] font-black shrink-0">👤</span>
-                        <span id="headerLoginLabel" class="whitespace-nowrap">Sign In</span>
+                        <span id="headerLoginLabel" class="whitespace-nowrap" data-i18n="sign_in">Sign In</span>
                     </button>
                 </div>
             </div>
@@ -274,7 +285,7 @@
                     >
                         <svg class="w-4 h-4 text-bhookzy-crimson shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
                         <div class="min-w-0 leading-tight">
-                            <span class="block text-[9.5px] font-bold text-gray-500">Deliver to</span>
+                            <span class="block text-[9.5px] font-bold text-gray-500" data-i18n="deliver_to">Deliver to</span>
                             <div class="flex items-center gap-1">
                                 <span id="selectedAreaText" class="text-xs font-extrabold text-bhookzy-charcoal truncate">Kanke Road, Morabadi, Ranchi</span>
                                 <svg class="w-3.5 h-3.5 text-gray-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
@@ -327,13 +338,14 @@
             <!-- SECTION A: Hero Promotional Banner ("100% Pure Veg Food Delivery in Ranchi") -->
             <div id="promoBanner" class="hidden bg-gradient-to-r from-amber-400 to-amber-300 text-bhookzy-charcoal rounded-2xl px-4 py-2 text-xs font-extrabold text-center shadow-2xs"></div>
 
-            <div class="relative w-full min-w-0 rounded-2xl overflow-hidden bg-gradient-to-r from-[#8B151E] via-[#C82333] to-[#FF5A00] text-white p-3.5 sm:p-5 shadow-lux-card border border-amber-300/30">
-                <div class="flex items-center justify-between gap-3">
+            <div class="relative w-full min-w-0 rounded-2xl overflow-hidden bg-gradient-to-br from-[#7F1D1D] via-[#DC2626] to-[#FF5A00] text-white p-3.5 sm:p-5 shadow-lux-card border border-amber-300/40 group">
+                <div aria-hidden="true" class="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full bg-amber-300/20 blur-2xl"></div>
+                <div class="relative flex items-center justify-between gap-3">
                     <div class="space-y-1.5 max-w-[65%] sm:max-w-[62%] z-10">
-                        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-black/25 border border-white/25 text-[9.5px] sm:text-[10.5px] font-extrabold text-amber-200">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/30 backdrop-blur-xs border border-white/25 text-[9.5px] sm:text-[10.5px] font-extrabold text-amber-200">
                             <span id="heroLiveDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-pulse"></span> <span id="heroLive">OPEN NOW</span>
                         </span>
-                        <h2 id="heroTitle" class="font-display text-base sm:text-2xl font-extrabold leading-tight tracking-tight">
+                        <h2 id="heroTitle" class="font-display text-base sm:text-2xl font-extrabold leading-tight tracking-tight drop-shadow-xs">
                             100% Pure Veg Food Delivery in Ranchi
                         </h2>
                         <ul id="heroBullets" class="space-y-0.5 text-[10.5px] sm:text-xs font-bold text-amber-50">
@@ -343,8 +355,8 @@
                         </ul>
                     </div>
 
-                    <div class="w-24 h-24 sm:w-40 sm:h-36 rounded-2xl overflow-hidden border-2 border-amber-300/60 shadow-xl shrink-0 bg-amber-950/30">
-                        <img id="heroImg" src="https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=450&q=80" alt="100% pure veg food from Bhookzy" width="160" height="144" fetchpriority="high" decoding="async" class="w-full h-full object-cover">
+                    <div class="w-24 h-24 sm:w-40 sm:h-36 rounded-2xl overflow-hidden border-2 border-amber-300/70 shadow-2xl shrink-0 bg-amber-950/30">
+                        <img id="heroImg" src="https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=450&q=80" alt="100% pure veg food from Bhookzy" width="160" height="144" fetchpriority="high" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
                     </div>
                 </div>
             </div>
@@ -353,52 +365,65 @@
             <div class="flex overflow-x-auto no-scrollbar gap-2 pb-0.5 sm:grid sm:grid-cols-5 sm:gap-2.5">
                 <button type="button" onclick="openOffersModal()" class="shrink-0 w-[82px] sm:w-auto bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
                     <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-50 text-bhookzy-crimson flex items-center justify-center text-base sm:text-lg font-black mb-1">%</span>
-                    <span class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Offers &amp; Coupons</span>
+                    <span data-i18n="qa_offers" class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Offers &amp; Coupons</span>
                 </button>
 
                 <button type="button" onclick="selectRestaurantBySlug('bhookzy-kitchen')" class="shrink-0 w-[82px] sm:w-auto bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
                     <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center text-base sm:text-lg mb-1">👨‍🍳</span>
-                    <span class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Bhookzy Kitchen</span>
+                    <span data-i18n="qa_kitchen" class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Bhookzy Kitchen</span>
                 </button>
 
                 <button type="button" onclick="scrollToRestaurants()" class="shrink-0 w-[82px] sm:w-auto bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
                     <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-orange-50 text-bhookzy-orange flex items-center justify-center text-base sm:text-lg mb-1">🏪</span>
-                    <span class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Restaurants</span>
+                    <span data-i18n="qa_restaurants" class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Restaurants</span>
                 </button>
 
                 <button type="button" onclick="openCustomerAccountModal()" class="shrink-0 w-[82px] sm:w-auto bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
                     <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 text-bhookzy-veg flex items-center justify-center text-base sm:text-lg mb-1">📍</span>
-                    <span class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Track Order</span>
+                    <span data-i18n="qa_track" class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Track Order</span>
                 </button>
 
                 <button type="button" onclick="openReviewsSupportModal()" class="shrink-0 w-[82px] sm:w-auto bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
                     <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center text-base sm:text-lg mb-1">🎧</span>
-                    <span class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Support (Help)</span>
+                    <span data-i18n="qa_support" class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Support (Help)</span>
                 </button>
             </div>
 
-            <!-- SECTION C: Circular Category Slider + Quick Filter Chips -->
-            <div class="bg-white rounded-2xl border border-bhookzy-border p-2.5 sm:p-3 shadow-2xs space-y-2">
+            <!-- SECTION C: Zomato-style Dietary Mode + Circular Category Slider + Quick Filter Chips -->
+            <div class="bg-white rounded-2xl border border-bhookzy-border p-2.5 sm:p-3 shadow-2xs space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-bhookzy-border/60">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-4 h-4 rounded-[4px] border-2 border-bhookzy-veg flex items-center justify-center shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-bhookzy-veg"></span></span>
+                        <span data-i18n="diet_label" class="text-[11px] font-extrabold text-bhookzy-charcoal">Pure-Veg Choice:</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="radiogroup" aria-label="Dietary preference">
+                        <button type="button" id="diet-all" role="radio" aria-checked="true" onclick="setDietaryMode('all')" data-i18n="diet_all" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-extrabold border border-bhookzy-veg bg-emerald-50 text-bhookzy-veg transition-all">🌿 All Pure Veg</button>
+                        <button type="button" id="diet-no_og" role="radio" aria-checked="false" onclick="setDietaryMode('no_og')" data-i18n="diet_no_og" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border border-bhookzy-border bg-white text-gray-700 hover:border-bhookzy-veg transition-all">🙏 No Onion &amp; Garlic</button>
+                        <button type="button" id="diet-with_og" role="radio" aria-checked="false" onclick="setDietaryMode('with_og')" data-i18n="diet_with_og" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border border-bhookzy-border bg-white text-gray-700 hover:border-bhookzy-orange transition-all">🧄 With Onion &amp; Garlic</button>
+                    </div>
+                </div>
+                <div id="dietaryNoticeBanner" class="hidden px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900"></div>
+
                 <div id="categoryTabsContainer" class="w-full min-w-0 flex items-start gap-2.5 sm:gap-3.5 overflow-x-auto no-scrollbar pb-0.5"></div>
 
                 <div class="w-full min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1.5 border-t border-bhookzy-border/60">
-                    <button type="button" onclick="toggleQuickFilter('bestseller')" id="chip-bestseller" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
+                    <button type="button" onclick="toggleQuickFilter('bestseller')" id="chip-bestseller" data-i18n="chip_bestseller" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
                         🔥 Bestsellers
                     </button>
-                    <button type="button" onclick="toggleQuickFilter('under99')" id="chip-under99" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
+                    <button type="button" onclick="toggleQuickFilter('under99')" id="chip-under99" data-i18n="chip_under99" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
                         ⚡ Under ₹99
                     </button>
-                    <button type="button" onclick="toggleQuickFilter('halfFull')" id="chip-halfFull" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
+                    <button type="button" onclick="toggleQuickFilter('halfFull')" id="chip-halfFull" data-i18n="chip_halffull" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
                         🍽️ Half / Full
                     </button>
-                    <button type="button" onclick="toggleQuickFilter('offers')" id="chip-offers" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
+                    <button type="button" onclick="toggleQuickFilter('offers')" id="chip-offers" data-i18n="chip_offers" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
                         🏷️ Top Offers
                     </button>
-                    <button type="button" onclick="toggleQuickFilter('saved')" id="chip-saved" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
+                    <button type="button" onclick="toggleQuickFilter('saved')" id="chip-saved" data-i18n="chip_saved" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700 hover:border-bhookzy-orange transition-all">
                         ❤️ Saved
                     </button>
                     <span id="couponChips" class="contents"></span>
-                    <button type="button" onclick="resetAllFilters()" id="resetFiltersBtn" class="hidden shrink-0 px-2.5 py-1 rounded-xl bg-rose-50 text-bhookzy-crimson text-[11px] font-extrabold hover:bg-rose-100">
+                    <button type="button" onclick="resetAllFilters()" id="resetFiltersBtn" data-i18n="chip_reset" class="hidden shrink-0 px-2.5 py-1 rounded-xl bg-rose-50 text-bhookzy-crimson text-[11px] font-extrabold hover:bg-rose-100">
                         ✕ Reset
                     </button>
                 </div>
@@ -407,8 +432,8 @@
             <!-- SECTION D: Restaurants (rendered from the live restaurant list) -->
             <section id="restaurantsSection" aria-labelledby="restaurantsHeading" class="space-y-2 scroll-mt-28">
                 <div class="flex items-center justify-between">
-                    <h2 id="restaurantsHeading" class="font-display text-sm sm:text-base font-extrabold text-bhookzy-charcoal flex items-center gap-1.5"><span>🏪</span> Our Pure-Veg Kitchens</h2>
-                    <button type="button" id="allRestaurantsBtn" onclick="selectRestaurant(null)" class="hidden text-xs font-extrabold text-bhookzy-crimson hover:underline">All dishes ➔</button>
+                    <h2 id="restaurantsHeading" class="font-display text-sm sm:text-base font-extrabold text-bhookzy-charcoal flex items-center gap-1.5"><span>🏪</span> <span data-i18n="our_kitchens">Our Pure-Veg Kitchens</span></h2>
+                    <button type="button" id="allRestaurantsBtn" onclick="selectRestaurant(null)" data-i18n="all_dishes_link" class="hidden text-xs font-extrabold text-bhookzy-crimson hover:underline">All dishes ➔</button>
                 </div>
                 <div id="restaurantCards" class="grid grid-cols-1 gap-2.5">
                     <div class="skeleton h-24"></div>
@@ -419,9 +444,9 @@
             <div id="dealsSection" class="hidden space-y-2">
                 <div class="flex items-center justify-between">
                     <h2 class="font-display text-sm sm:text-base font-extrabold text-bhookzy-charcoal flex items-center gap-1.5">
-                        <span>🔥</span> Today's Best Deals
+                        <span>🔥</span> <span data-i18n="best_deals">Today's Best Deals</span>
                     </h2>
-                    <button type="button" onclick="openOffersModal()" class="text-xs font-extrabold text-bhookzy-crimson hover:underline">View All ➔</button>
+                    <button type="button" onclick="openOffersModal()" data-i18n="view_all" class="text-xs font-extrabold text-bhookzy-crimson hover:underline">View All ➔</button>
                 </div>
 
                 <div id="dealsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
@@ -488,27 +513,27 @@
                 <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     <div class="bg-white rounded-2xl border border-bhookzy-border p-3 text-center shadow-2xs">
                         <div class="text-xl mb-1">🛵</div>
-                        <div class="text-xs font-extrabold text-bhookzy-charcoal">Fast Delivery</div>
+                        <div class="text-xs font-extrabold text-bhookzy-charcoal" data-i18n="trust_fast">Fast Delivery</div>
                         <div class="text-[10px] text-gray-500 font-semibold">2–3 KM में तेज़ डिलीवरी</div>
                     </div>
                     <div class="bg-white rounded-2xl border border-bhookzy-border p-3 text-center shadow-2xs">
                         <div class="text-xl mb-1">🌿</div>
-                        <div class="text-xs font-extrabold text-bhookzy-veg">100% Pure Veg</div>
+                        <div class="text-xs font-extrabold text-bhookzy-veg" data-i18n="trust_veg">100% Pure Veg</div>
                         <div class="text-[10px] text-gray-500 font-semibold">शुद्ध शाकाहारी भोजन</div>
                     </div>
                     <div class="bg-white rounded-2xl border border-bhookzy-border p-3 text-center shadow-2xs">
                         <div class="text-xl mb-1">🛡️</div>
-                        <div class="text-xs font-extrabold text-bhookzy-charcoal">Hygienic &amp; Safe</div>
+                        <div class="text-xs font-extrabold text-bhookzy-charcoal" data-i18n="trust_hyg">Hygienic &amp; Safe</div>
                         <div class="text-[10px] text-gray-500 font-semibold">स्वच्छ और सुरक्षित पैकिंग</div>
                     </div>
                     <div class="bg-white rounded-2xl border border-bhookzy-border p-3 text-center shadow-2xs">
                         <div class="text-xl mb-1">🏅</div>
-                        <div class="text-xs font-extrabold text-bhookzy-charcoal">Best Quality</div>
+                        <div class="text-xs font-extrabold text-bhookzy-charcoal" data-i18n="trust_qual">Best Quality</div>
                         <div class="text-[10px] text-gray-500 font-semibold">ताज़ा सामग्री, बेहतरीन स्वाद</div>
                     </div>
                     <div class="col-span-2 sm:col-span-1 bg-white rounded-2xl border border-bhookzy-border p-3 text-center shadow-2xs">
                         <div class="text-xl mb-1">⭐</div>
-                        <div class="text-xs font-extrabold text-bhookzy-charcoal">4.8+ Rating</div>
+                        <div class="text-xs font-extrabold text-bhookzy-charcoal" data-i18n="trust_rate">4.8+ Rating</div>
                         <div class="text-[10px] text-gray-500 font-semibold">2,000+ Happy Customers</div>
                     </div>
                 </div>
@@ -516,12 +541,12 @@
                 <!-- How It Works + Why Choose Bhookzy + Install App Shortcut -->
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                     <div class="bg-white rounded-2xl border border-bhookzy-border p-3.5 shadow-2xs space-y-2">
-                        <h3 class="font-display text-xs sm:text-sm font-extrabold text-bhookzy-crimson">How It Works?</h3>
+                        <h3 class="font-display text-xs sm:text-sm font-extrabold text-bhookzy-crimson" data-i18n="how_works">How It Works?</h3>
                         <div class="grid grid-cols-4 gap-1 text-center text-[10px] font-bold text-gray-700">
-                            <div class="p-1.5 rounded-xl bg-[#FAF8F5]"><span class="block text-base">🛒</span>1. Choose</div>
-                            <div class="p-1.5 rounded-xl bg-[#FAF8F5]"><span class="block text-base">📍</span>2. Order</div>
-                            <div class="p-1.5 rounded-xl bg-[#FAF8F5]"><span class="block text-base">👨‍🍳</span>3. Prepare</div>
-                            <div class="p-1.5 rounded-xl bg-[#FAF8F5]"><span class="block text-base">🛵</span>4. Delivered</div>
+                            <div class="p-1.5 rounded-xl bg-[#FAF8F5]"><span class="block text-base">🛒</span><span data-i18n="step_choose">1. Choose</span></div>
+                            <div class="p-1.5 rounded-xl bg-[#FAF8F5]"><span class="block text-base">📍</span><span data-i18n="step_order">2. Order</span></div>
+                            <div class="p-1.5 rounded-xl bg-[#FAF8F5]"><span class="block text-base">👨‍🍳</span><span data-i18n="step_prep">3. Prepare</span></div>
+                            <div class="p-1.5 rounded-xl bg-[#FAF8F5]"><span class="block text-base">🛵</span><span data-i18n="step_deliv">4. Delivered</span></div>
                         </div>
                     </div>
 
@@ -566,11 +591,11 @@
                 <div class="flex items-center gap-2">
                     <span class="w-7 h-7 rounded-lg bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white flex items-center justify-center text-xs font-extrabold shadow-2xs">🛍️</span>
                     <div>
-                        <h2 class="font-display text-sm font-extrabold text-bhookzy-charcoal leading-none">Your Bhookzy Bag</h2>
+                        <h2 class="font-display text-sm font-extrabold text-bhookzy-charcoal leading-none" data-i18n="bag_title">Your Bhookzy Bag</h2>
                         <span id="deskBagSubLabel" class="text-[10px] font-bold text-bhookzy-veg">100% Pure Veg • 3 KM Express</span>
                     </div>
                 </div>
-                <button type="button" onclick="clearFullCart()" id="desktopClearCartBtn" class="hidden text-[11px] font-bold text-gray-400 hover:text-bhookzy-crimson">Clear</button>
+                <button type="button" onclick="clearFullCart()" id="desktopClearCartBtn" data-i18n="bag_clear" class="hidden text-[11px] font-bold text-gray-400 hover:text-bhookzy-crimson">Clear</button>
             </div>
 
             <div class="px-4 py-2 bg-gradient-to-r from-emerald-50 to-teal-50/70 border-b border-emerald-200/80 shrink-0">
@@ -723,7 +748,7 @@
         class="fixed bottom-16 right-3 lg:bottom-5 lg:right-[29.5%] z-30 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-bhookzy-charcoal hover:bg-black text-amber-300 border border-amber-400/40 shadow-xl text-xs font-extrabold transition-all active:scale-95"
     >
         <span aria-hidden="true">📖</span>
-        <span>MENU</span>
+        <span data-i18n="menu_btn">MENU</span>
     </button>
 
     <!-- 3. Mobile Bottom Cart Bar (Sits cleanly above Bottom Navigation Bar) -->
@@ -748,23 +773,23 @@
     <nav id="mobileBottomNav" class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-bhookzy-border px-2 py-1.5 safe-bottom grid grid-cols-5 text-center shadow-lg">
         <button type="button" onclick="setBottomNavTab('home')" id="bnav-home" class="flex flex-col items-center justify-center text-bhookzy-crimson font-extrabold text-[10px]">
             <span class="text-base leading-none mb-0.5">🏠</span>
-            <span>Home</span>
+            <span data-i18n="nav_home">Home</span>
         </button>
         <button type="button" onclick="setBottomNavTab('restaurants')" id="bnav-restaurants" class="flex flex-col items-center justify-center text-gray-500 font-bold text-[10px]">
             <span class="text-base leading-none mb-0.5">🏪</span>
-            <span>Restaurants</span>
+            <span data-i18n="nav_restaurants">Restaurants</span>
         </button>
         <button type="button" onclick="setBottomNavTab('offers')" id="bnav-offers" class="flex flex-col items-center justify-center text-gray-500 font-bold text-[10px]">
             <span class="text-base leading-none mb-0.5">🏷️</span>
-            <span>Offers</span>
+            <span data-i18n="nav_offers">Offers</span>
         </button>
         <button type="button" onclick="setBottomNavTab('orders')" id="bnav-orders" class="flex flex-col items-center justify-center text-gray-500 font-bold text-[10px]">
             <span class="text-base leading-none mb-0.5">🛍️</span>
-            <span>Orders</span>
+            <span data-i18n="nav_orders">Orders</span>
         </button>
         <button type="button" onclick="setBottomNavTab('account')" id="bnav-account" class="flex flex-col items-center justify-center text-gray-500 font-bold text-[10px]">
             <span class="text-base leading-none mb-0.5">👤</span>
-            <span id="bottomAccountLabel">Sign In</span>
+            <span id="bottomAccountLabel" data-i18n="nav_account">Sign In</span>
         </button>
     </nav>
 
@@ -792,8 +817,8 @@
         <div class="flex-1 overflow-y-auto p-4 space-y-3">
             <div id="mobEmptyBag" class="py-12 text-center">
                 <div class="text-3xl mb-2">🥗</div>
-                <h4 class="font-display text-base font-extrabold">Your bag is empty</h4>
-                <button type="button" onclick="closeMobileCartDrawer()" class="mt-4 px-5 py-2 rounded-full bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold">Browse Pure-Veg Menu</button>
+                <h4 class="font-display text-base font-extrabold" data-i18n="bag_empty">Your bag is empty</h4>
+                <button type="button" onclick="closeMobileCartDrawer()" data-i18n="bag_browse" class="mt-4 px-5 py-2 rounded-full bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold">Browse Pure-Veg Menu</button>
             </div>
 
             <div id="mobStep1Pane" class="hidden space-y-3">
@@ -1033,8 +1058,16 @@
                     <div id="savedAddressesList" class="space-y-2"></div>
                 </div>
 
-                <!-- TAB 3: PROFILE & SECURITY -->
+                <!-- TAB 3: PROFILE, LANGUAGE & SECURITY -->
                 <div id="accPanelProfile" class="hidden space-y-4">
+                    <div class="p-3.5 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2">
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-500" data-i18n="lang_setting_title">Language / भाषा Settings</h4>
+                        <div class="flex gap-2">
+                            <button type="button" id="accLangEn" onclick="BK.setLang && BK.setLang('en')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-extrabold border bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal">English</button>
+                            <button type="button" id="accLangHi" onclick="BK.setLang && BK.setLang('hi')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-extrabold border bg-white text-gray-700 border-bhookzy-border">हिन्दी (Hindi)</button>
+                        </div>
+                    </div>
+
                     <form id="profileEditForm" onsubmit="handleProfileSave(event)" class="p-3.5 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2.5">
                         <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-500">Profile Details</h4>
                         <div>
@@ -1121,7 +1154,14 @@
                 <button type="button" onclick="toggleQuickJumpMenu()" class="w-8 h-8 rounded-full bg-white/10 text-white font-bold text-xs">✕</button>
             </div>
             <div id="quickJumpListContainer" class="p-3.5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
-            <div class="px-4 py-3 border-t border-bhookzy-border bg-[#FAF8F5] flex items-center justify-between gap-2 shrink-0">
+            <div class="px-4 py-3 border-t border-bhookzy-border bg-[#FAF8F5] space-y-2.5 shrink-0">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-extrabold text-gray-600" data-i18n="lang_setting_title">Language / भाषा Settings</span>
+                    <div class="flex gap-1.5 w-44">
+                        <button type="button" id="dirLangEn" onclick="BK.setLang && BK.setLang('en')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-extrabold border bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal">English</button>
+                        <button type="button" id="dirLangHi" onclick="BK.setLang && BK.setLang('hi')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-extrabold border bg-white text-gray-700 border-bhookzy-border">हिन्दी</button>
+                    </div>
+                </div>
                 <button type="button" id="menuAuthBtn" onclick="closeQuick(); handleAccountHeaderClick();" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white font-extrabold text-xs shadow-sm">👤 Sign In / Create Account</button>
             </div>
         </div>
@@ -1149,6 +1189,7 @@
 
     <noscript><div style="position:fixed;inset:0;background:#fff;z-index:99;padding:24px;font-family:sans-serif">Bhookzy needs JavaScript to show the menu. Please enable it, or order on WhatsApp: <a href="https://wa.me/919110062453">+91 9110062453</a></div></noscript>
     <script src="/js/core.js?v={{V}}" defer></script>
+    <script src="/js/i18n.js?v={{V}}" defer></script>
     <script src="/js/menu.js?v={{V}}" defer></script>
     <script src="/js/cart.js?v={{V}}" defer></script>
     <script src="/js/account.js?v={{V}}" defer></script>
