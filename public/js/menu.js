@@ -264,7 +264,7 @@ function dishCard(p) {
       <img src="${esc(BK.img(p.image_url, 400))}" alt="" width="400" height="300" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
       <span class="hidden sm:block absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent"></span>
       ${p.is_bestseller ? '<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-100/95 border border-amber-300 text-amber-900 text-[9px] font-extrabold shadow-2xs">★ Bestseller</span>' : (feat ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-red-600 text-white text-[8.5px] font-extrabold shadow-2xs">🔥 ${esc(p.rest.name)}</span>` : '')}
-      ${d > 0 ? `<span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-bhookzy-crimson text-white text-[9px] font-extrabold shadow-2xs">${d}% OFF</span>` : ''}
+      ${d > 0 ? `<span class="hidden sm:inline-block absolute top-2 right-2 px-2 py-0.5 rounded-full bg-bhookzy-crimson text-white text-[9px] font-extrabold shadow-2xs">${d}% OFF</span>` : ''}
       <span class="hidden sm:flex absolute bottom-2 left-2 right-2 items-center justify-between"><span class="w-4 h-4 rounded-[4px] bg-white/95 border-2 border-bhookzy-veg flex items-center justify-center shadow-2xs"><span class="w-1.5 h-1.5 rounded-full bg-bhookzy-veg"></span></span><span class="px-1.5 py-0.5 rounded-md bg-bhookzy-charcoal/85 text-amber-200 text-[9.5px] font-bold">${esc(p.cat ? p.cat.name : '')}</span></span>
     </button>
     <div class="flex-1 p-2.5 sm:p-3 flex flex-col justify-between min-w-0">
