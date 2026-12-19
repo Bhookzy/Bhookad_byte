@@ -199,12 +199,12 @@
                         </div>
                         <div class="leading-tight min-w-0">
                             <div class="flex items-center gap-1.5">
-                                <span id="brandName" class="font-display text-base sm:text-xl font-extrabold tracking-tight text-bhookzy-crimson whitespace-nowrap">Bhookzy</span>
+                                <span id="brandName" class="font-display text-base sm:text-xl font-extrabold tracking-tight text-bhookzy-crimson whitespace-nowrap shrink-0">Bhookzy</span>
                                 <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-bhookzy-vegBg border border-emerald-200 text-bhookzy-veg text-[10px] font-extrabold">
                                     <span class="w-1.5 h-1.5 rounded-full bg-bhookzy-veg"></span> 100% PURE VEG
                                 </span>
                             </div>
-                            <span id="brandTagline" class="block text-[9px] sm:text-[10.5px] font-bold text-gray-600 max-w-[138px] sm:max-w-none truncate">
+                            <span id="brandTagline" class="block text-[9px] sm:text-[10.5px] font-bold text-gray-600 max-w-[116px] sm:max-w-none truncate">
                                 Har Bite Mein Swaad, Har Order Mein Bharosa.
                             </span>
                         </div>
@@ -234,10 +234,11 @@
                         id="langToggleBtn"
                         onclick="BK.toggleLang && BK.toggleLang()"
                         title="Switch Language (English / हिन्दी)" aria-label="Switch language"
-                        class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full bg-[#FAF8F5] hover:bg-orange-50 border border-bhookzy-border text-bhookzy-charcoal font-extrabold text-[10.5px] sm:text-[11px] transition-all active:scale-95"
+                        class="inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-full bg-[#FAF8F5] hover:bg-orange-50 border border-bhookzy-border text-bhookzy-charcoal font-extrabold text-[10px] sm:text-[11px] transition-all active:scale-95 shrink-0"
                     >
                         <span aria-hidden="true">🌐</span>
-                        <span id="langToggleLabel">हिन्दी</span>
+                        <span id="langToggleLabel" class="hidden sm:inline">हिन्दी</span>
+                        <span id="langToggleLabelMob" class="sm:hidden">हिं</span>
                     </button>
 
                     <button

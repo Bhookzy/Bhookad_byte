@@ -78,6 +78,7 @@
       step_deliv: '4. Delivered',
       lang_setting_title: 'Language / भाषा Settings',
       lang_pill: 'हिन्दी',
+      lang_pill_mob: 'हिं',
       no_og_tag: '🙏 No Onion/Garlic',
       with_og_tag: '🧄 Onion & Garlic',
     },
@@ -156,6 +157,7 @@
       step_deliv: '4. डिलीवरी',
       lang_setting_title: 'Language / भाषा सेटिंग',
       lang_pill: 'English',
+      lang_pill_mob: 'EN',
       no_og_tag: '🙏 बिना लहसुन-प्याज़',
       with_og_tag: '🧄 लहसुन-प्याज़ सहित',
     },
@@ -189,6 +191,8 @@
     });
     const pill = document.getElementById('langToggleLabel');
     if (pill) pill.textContent = BK.t('lang_pill');
+    const pillMob = document.getElementById('langToggleLabelMob');
+    if (pillMob) pillMob.textContent = BK.t('lang_pill_mob');
   }
   BK.applyI18n = applyDomI18n;
 
