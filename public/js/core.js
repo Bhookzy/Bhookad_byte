@@ -32,7 +32,7 @@ async function api(path, { method = 'GET', body, signal } = {}) {
   try { data = await res.json(); } catch (_) { /* empty body */ }
   if (!res.ok) {
     const er = (data && data.error) || {};
-    if (res.status === 401 && !path.startsWith('/auth/') && BK.onUnauthenticated) {
+    if (res.status === 401 && !path.startsWith('/auth/') && !path.startsWith('/admin/auth/') && BK.onUnauthenticated) {
       BK.onUnauthenticated(er.message);
     }
     throw Object.assign(new Error(er.message || (res.status === 429 ? 'Too many attempts. Please wait a minute and try again.' : 'Something went wrong. Please try again.')), { status: res.status, code: er.code || 'ERROR', details: er.details });

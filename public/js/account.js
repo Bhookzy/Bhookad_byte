@@ -129,6 +129,20 @@ async function handleAuthLogin(e) {
     $('loginPassInput').value = '';
     await onCustomerAuthSuccess(r.user, `Welcome back, ${r.user.full_name.split(/\s+/)[0]}!`);
   } catch (err) {
+    if (err.status === 401 && identifier.includes('@')) {
+      try {
+        const adm = await BK.api('/admin/auth/login', { method: 'POST', body: { email: identifier, password } });
+        $('loginPassInput').value = '';
+        BK.admin = adm.user;
+        BK.syncAdminEntry && BK.syncAdminEntry();
+        closeAuthModal();
+        showToast('Signed in as Admin — opening Admin Panel…');
+        location.href = '/admin';
+        return;
+      } catch (admErr) {
+        if (admErr.status === 429) return showAuthError(admErr.message);
+      }
+    }
     showAuthError(err.message);
   } finally {
     btn.disabled = false;
