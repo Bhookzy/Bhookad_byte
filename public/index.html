@@ -18,8 +18,10 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Bhookzy.com | 100% Pure Veg Food Delivery — Ranchi">
     <meta name="twitter:image" content="{{OG_IMAGE}}">
-    <link rel="icon" href="/logo.jpg">
-    <link rel="apple-touch-icon" href="/logo.jpg">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v={{V}}">
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v={{V}}">
+    <link rel="shortcut icon" href="/logo.jpg?v={{V}}">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v={{V}}">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -40,7 +42,7 @@
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5 min-w-0">
                         <div class="w-11 h-11 rounded-full bg-white/15 border border-white/30 flex items-center justify-center overflow-hidden shrink-0">
-                            <img id="authBrandLogo" src="/logo.jpg" alt="Logo" width="44" height="44" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" class="w-full h-full object-cover">
+                            <img id="authBrandLogo" src="/logo.jpg?v={{V}}" alt="Logo" width="44" height="44" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" class="w-full h-full object-cover">
                             <span style="display:none" class="text-base font-black text-amber-200">B</span>
                         </div>
                         <div class="min-w-0">
@@ -182,27 +184,27 @@
         <div class="max-w-[1600px] w-full mx-auto px-3 sm:px-5 pt-2 pb-2.5 space-y-2">
 
             <!-- Row 1: Hamburger Menu | Bhookzy Logo + Tagline | Notification Bell & Cart -->
-            <div class="flex items-center justify-between gap-2 min-w-0">
-                <div class="flex items-center gap-2 min-w-0">
-                    <button type="button" onclick="toggleQuickJumpMenu()" title="Complete Menu Directory" aria-label="Open menu directory" class="w-9 h-9 rounded-xl bg-[#FAF8F5] hover:bg-orange-50 border border-bhookzy-border flex items-center justify-center text-bhookzy-charcoal shrink-0 active:scale-95 transition-all">
-                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M4 7h16M4 12h16M4 17h12"/></svg>
+            <div class="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+                <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                    <button type="button" onclick="toggleQuickJumpMenu()" title="Complete Menu Directory" aria-label="Open menu directory" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#FAF8F5] hover:bg-orange-50 border border-bhookzy-border flex items-center justify-center text-bhookzy-charcoal shrink-0 active:scale-95 transition-all">
+                        <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M4 7h16M4 12h16M4 17h12"/></svg>
                     </button>
 
-                    <a href="/" onclick="return goHome(event)" aria-label="Bhookzy home" class="flex items-center gap-2 text-left min-w-0 group focus:outline-none">
-                        <div class="w-10 h-10 rounded-full bg-gradient-to-br from-amber-400 via-bhookzy-orange to-bhookzy-crimson p-[2px] shadow-xs shrink-0 overflow-hidden group-hover:scale-105 transition-transform">
+                    <a href="/" onclick="return goHome(event)" aria-label="Bhookzy home" class="flex items-center gap-1.5 sm:gap-2 text-left min-w-0 group focus:outline-none">
+                        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-amber-400 via-bhookzy-orange to-bhookzy-crimson p-[2px] shadow-xs shrink-0 overflow-hidden group-hover:scale-105 transition-transform">
                             <div class="w-full h-full bg-bhookzy-charcoal rounded-full flex items-center justify-center overflow-hidden">
-                                <img id="brandLogo" src="/logo.jpg" alt="Bhookzy logo" width="40" height="40" decoding="async" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" class="w-full h-full object-cover">
+                                <img id="brandLogo" src="/logo.jpg?v={{V}}" alt="Bhookzy logo" width="40" height="40" decoding="async" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" class="w-full h-full object-cover">
                                 <span style="display:none" class="text-sm font-black text-amber-300">B</span>
                             </div>
                         </div>
                         <div class="leading-tight min-w-0">
                             <div class="flex items-center gap-1.5">
-                                <span id="brandName" class="font-display text-lg sm:text-xl font-extrabold tracking-tight text-bhookzy-crimson whitespace-nowrap">Bhookzy</span>
+                                <span id="brandName" class="font-display text-base sm:text-xl font-extrabold tracking-tight text-bhookzy-crimson whitespace-nowrap">Bhookzy</span>
                                 <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-bhookzy-vegBg border border-emerald-200 text-bhookzy-veg text-[10px] font-extrabold">
                                     <span class="w-1.5 h-1.5 rounded-full bg-bhookzy-veg"></span> 100% PURE VEG
                                 </span>
                             </div>
-                            <span id="brandTagline" class="block text-[9.5px] sm:text-[10.5px] font-bold text-gray-600 truncate">
+                            <span id="brandTagline" class="block text-[9px] sm:text-[10.5px] font-bold text-gray-600 max-w-[138px] sm:max-w-none truncate">
                                 Har Bite Mein Swaad, Har Order Mein Bharosa.
                             </span>
                         </div>
@@ -226,12 +228,12 @@
                 </form>
 
                 <!-- Right: Bell (Offers/Alerts) + Cart Icon + Login Pill -->
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
                     <button
                         type="button"
                         onclick="openOffersModal()"
                         title="Live Offers & Notifications" aria-label="Offers and coupons"
-                        class="relative w-9 h-9 rounded-full bg-[#FAF8F5] hover:bg-amber-50 border border-bhookzy-border flex items-center justify-center text-bhookzy-charcoal transition-all active:scale-95"
+                        class="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FAF8F5] hover:bg-amber-50 border border-bhookzy-border flex items-center justify-center text-bhookzy-charcoal transition-all active:scale-95"
                     >
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                         <span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-bhookzy-crimson"></span>
@@ -240,9 +242,9 @@
                     <button
                         type="button"
                         onclick="handleHeaderCartClick()" aria-label="Open bag"
-                        class="relative inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white font-extrabold text-xs shadow-sm hover:brightness-105 transition-all active:scale-95"
+                        class="relative inline-flex items-center gap-1 px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white font-extrabold text-[11px] sm:text-xs shadow-sm hover:brightness-105 transition-all active:scale-95"
                     >
-                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+                        <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
                         <span class="hidden sm:inline">Cart</span>
                         <span id="navCartCount" class="px-1.5 py-0.2 rounded-full bg-white text-bhookzy-crimson text-[10px] font-extrabold">0</span>
                         <span id="navCartTotal" class="hidden md:inline border-l border-white/30 pl-1.5">₹0</span>
@@ -253,10 +255,10 @@
                         id="headerLoginBtn"
                         onclick="handleAccountHeaderClick()"
                         title="Sign In / My Orders"
-                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-extrabold text-xs transition-all active:scale-95"
+                        class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-extrabold text-[11px] sm:text-xs transition-all active:scale-95"
                     >
-                        <span id="headerAvatarCircle" class="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-black shrink-0">👤</span>
-                        <span id="headerLoginLabel">Sign In</span>
+                        <span id="headerAvatarCircle" class="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[9px] sm:text-[10px] font-black shrink-0">👤</span>
+                        <span id="headerLoginLabel" class="whitespace-nowrap">Sign In</span>
                     </button>
                 </div>
             </div>
@@ -341,37 +343,37 @@
                         </ul>
                     </div>
 
-                    <div class="w-28 h-28 sm:w-40 sm:h-36 rounded-2xl overflow-hidden border-2 border-amber-300/60 shadow-xl shrink-0 bg-amber-950/30">
+                    <div class="w-24 h-24 sm:w-40 sm:h-36 rounded-2xl overflow-hidden border-2 border-amber-300/60 shadow-xl shrink-0 bg-amber-950/30">
                         <img id="heroImg" src="https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=450&q=80" alt="100% pure veg food from Bhookzy" width="160" height="144" fetchpriority="high" decoding="async" class="w-full h-full object-cover">
                     </div>
                 </div>
             </div>
 
             <!-- SECTION B: 5 Quick Action Cards (Offers, Own Kitchen, Popular Restaurants, Track Order, Support) -->
-            <div class="grid grid-cols-5 gap-1.5 sm:gap-2.5">
-                <button type="button" onclick="openOffersModal()" class="bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
+            <div class="flex overflow-x-auto no-scrollbar gap-2 pb-0.5 sm:grid sm:grid-cols-5 sm:gap-2.5">
+                <button type="button" onclick="openOffersModal()" class="shrink-0 w-[82px] sm:w-auto bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
                     <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-50 text-bhookzy-crimson flex items-center justify-center text-base sm:text-lg font-black mb-1">%</span>
-                    <span class="text-[9.5px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Offers &amp; Coupons</span>
+                    <span class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Offers &amp; Coupons</span>
                 </button>
 
-                <button type="button" onclick="selectRestaurantBySlug('bhookzy-kitchen')" class="bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
+                <button type="button" onclick="selectRestaurantBySlug('bhookzy-kitchen')" class="shrink-0 w-[82px] sm:w-auto bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
                     <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center text-base sm:text-lg mb-1">👨‍🍳</span>
-                    <span class="text-[9.5px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Bhookzy Kitchen</span>
+                    <span class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Bhookzy Kitchen</span>
                 </button>
 
-                <button type="button" onclick="scrollToRestaurants()" class="bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
+                <button type="button" onclick="scrollToRestaurants()" class="shrink-0 w-[82px] sm:w-auto bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
                     <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-orange-50 text-bhookzy-orange flex items-center justify-center text-base sm:text-lg mb-1">🏪</span>
-                    <span class="text-[9.5px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Restaurants</span>
+                    <span class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Restaurants</span>
                 </button>
 
-                <button type="button" onclick="openCustomerAccountModal()" class="bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
+                <button type="button" onclick="openCustomerAccountModal()" class="shrink-0 w-[82px] sm:w-auto bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
                     <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 text-bhookzy-veg flex items-center justify-center text-base sm:text-lg mb-1">📍</span>
-                    <span class="text-[9.5px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Track Order</span>
+                    <span class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Track Order</span>
                 </button>
 
-                <button type="button" onclick="openReviewsSupportModal()" class="bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
+                <button type="button" onclick="openReviewsSupportModal()" class="shrink-0 w-[82px] sm:w-auto bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
                     <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center text-base sm:text-lg mb-1">🎧</span>
-                    <span class="text-[9.5px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Support (Help)</span>
+                    <span class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Support (Help)</span>
                 </button>
             </div>
 
@@ -743,7 +745,7 @@
     </div>
 
     <!-- 4. UPDATED APP-STYLE BOTTOM NAVIGATION BAR (Home, Restaurants, Offers, Orders, Account) -->
-    <nav id="mobileBottomNav" class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-bhookzy-border px-2 py-1.5 grid grid-cols-5 text-center shadow-lg">
+    <nav id="mobileBottomNav" class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-bhookzy-border px-2 py-1.5 safe-bottom grid grid-cols-5 text-center shadow-lg">
         <button type="button" onclick="setBottomNavTab('home')" id="bnav-home" class="flex flex-col items-center justify-center text-bhookzy-crimson font-extrabold text-[10px]">
             <span class="text-base leading-none mb-0.5">🏠</span>
             <span>Home</span>
@@ -887,7 +889,7 @@
 
     <!-- 6. Offers & Coupons Modal -->
     <div id="offersModal" role="dialog" aria-modal="true" onclick="if(event.target===this) closeOffersModal()" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-        <div class="bg-white rounded-3xl max-w-md w-full p-5 border border-bhookzy-border shadow-2xl space-y-3.5 animate-pop">
+        <div class="bg-white rounded-3xl max-w-md w-full max-h-[86vh] overflow-y-auto p-5 border border-bhookzy-border shadow-2xl space-y-3.5 animate-pop">
             <div class="flex items-center justify-between border-b border-bhookzy-border pb-2.5">
                 <h3 class="font-display text-base font-extrabold text-bhookzy-charcoal">🎟️ Active Offers &amp; Promo Coupons</h3>
                 <button type="button" onclick="closeOffersModal()" class="w-8 h-8 rounded-full bg-[#FAF8F5] text-gray-600 font-bold text-xs"><span aria-hidden="true">✕</span><span class="sr-only-bk">Close</span></button>
@@ -897,8 +899,8 @@
     </div>
 
     <!-- 7. Dish Customization Modal -->
-    <div id="customModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-        <div class="bg-white rounded-3xl max-w-md w-full overflow-hidden border border-bhookzy-border shadow-2xl animate-pop">
+    <div id="customModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs">
+        <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto border border-bhookzy-border shadow-2xl animate-pop">
             <div class="relative h-40 bg-orange-50">
                 <img id="customModalImg" src="" alt="" width="448" height="160" class="w-full h-full object-cover">
                 <button type="button" onclick="closeCustomModal()" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/95 text-bhookzy-charcoal font-extrabold text-sm shadow"><span aria-hidden="true">✕</span><span class="sr-only-bk">Close</span></button>

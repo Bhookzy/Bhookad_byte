@@ -163,21 +163,21 @@ function renderRestaurants() {
     const open = r.orderable;
     const delBadge = r.delivery_charge === 0 ? '<span class="text-bhookzy-veg">🛵 Free delivery</span>' : `<span class="text-bhookzy-veg">🛵 Free ₹${r.free_delivery_above || thr}+</span>`;
     const meta = [r.rating ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-400 text-bhookzy-charcoal font-extrabold text-[10px]">★ ${Number(r.rating).toFixed(1)}</span>` : '', r.rating && r.rating_count_text ? `<span>(${esc(r.rating_count_text)})</span>` : '', r.est_delivery_min ? `<span>🕒 ${r.est_delivery_min}–${r.est_delivery_max || r.est_delivery_min + 5} min</span>` : '', delBadge].filter(Boolean).join('');
-    return `<article class="bg-white rounded-2xl border-2 ${r.is_featured ? 'border-red-200/90 hover:border-bhookzy-crimson' : 'border-bhookzy-border hover:border-orange-300'} p-3 sm:p-3.5 shadow-lux-card transition-all ${S.restaurantId === r.id ? 'ring-2 ring-bhookzy-orange' : ''}">
-      <div class="flex items-center justify-between gap-3">
-        <button type="button" data-act="rest" data-id="${r.id}" class="flex items-center gap-3 min-w-0 text-left flex-1" aria-label="View ${esc(r.name)} menu">
-          <span class="block w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-amber-50 border border-amber-300 overflow-hidden shrink-0 shadow-2xs"><img src="${esc(BK.img(r.logo_url, 200))}" alt="" width="64" height="64" loading="lazy" decoding="async" class="w-full h-full object-cover"></span>
-          <span class="block min-w-0 space-y-1">
-            <span class="flex items-center gap-1.5 flex-wrap"><span class="font-display text-sm sm:text-base font-extrabold text-bhookzy-charcoal truncate">${esc(r.name)}</span>${vegDot}<span class="px-2 py-0.5 rounded-full ${r.is_featured ? 'bg-red-600' : 'bg-bhookzy-charcoal'} text-white text-[9.5px] font-extrabold">${r.item_count} DISHES</span></span>
-            ${meta ? `<span class="flex items-center gap-2 text-[11px] font-bold text-gray-600 flex-wrap">${meta}</span>` : ''}
-            <span class="block text-[11px] font-semibold text-gray-500 truncate">${esc(r.cuisine_text || r.description || '')}</span>
+    return `<article class="bg-white rounded-2xl border-2 ${r.is_featured ? 'border-red-200/90 hover:border-bhookzy-crimson' : 'border-bhookzy-border hover:border-orange-300'} p-2.5 sm:p-3.5 shadow-lux-card transition-all ${S.restaurantId === r.id ? 'ring-2 ring-bhookzy-orange' : ''}">
+      <div class="flex items-center justify-between gap-2.5 sm:gap-3">
+        <button type="button" data-act="rest" data-id="${r.id}" class="flex items-center gap-2.5 sm:gap-3 min-w-0 text-left flex-1" aria-label="View ${esc(r.name)} menu">
+          <span class="block w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-amber-50 border border-amber-300 overflow-hidden shrink-0 shadow-2xs"><img src="${esc(BK.img(r.logo_url, 200))}" alt="" width="64" height="64" loading="lazy" decoding="async" class="w-full h-full object-cover"></span>
+          <span class="block min-w-0 space-y-0.5 sm:space-y-1">
+            <span class="flex items-center gap-1.5 flex-wrap"><span class="font-display text-sm sm:text-base font-extrabold text-bhookzy-charcoal truncate">${esc(r.name)}</span>${vegDot}<span class="px-1.5 sm:px-2 py-0.5 rounded-full ${r.is_featured ? 'bg-red-600' : 'bg-bhookzy-charcoal'} text-white text-[9px] sm:text-[9.5px] font-extrabold">${r.item_count} DISHES</span></span>
+            ${meta ? `<span class="flex items-center gap-x-2 gap-y-0.5 text-[10.5px] sm:text-[11px] font-bold text-gray-600 flex-wrap">${meta}</span>` : ''}
+            <span class="block text-[10.5px] sm:text-[11px] font-semibold text-gray-500 truncate">${esc(r.cuisine_text || r.description || '')}</span>
             ${!open && r.blocked_reason ? `<span class="block text-[10.5px] font-bold text-amber-700">${esc(r.blocked_reason)}</span>` : ''}
           </span>
         </button>
-        <div class="flex flex-col items-end gap-1.5 shrink-0">
-          <span class="px-2.5 py-0.5 rounded-md ${open ? 'bg-emerald-600' : 'bg-gray-500'} text-white text-[10px] font-extrabold tracking-wide">${open ? 'OPEN' : 'CLOSED'}</span>
-          <span class="text-[9.5px] font-bold text-gray-500">${esc(r.hours_text || '')}</span>
-          <button type="button" data-act="rest" data-id="${r.id}" class="px-3 py-1 rounded-xl bg-gradient-to-r ${r.is_featured ? 'from-red-600 to-bhookzy-crimson' : 'from-bhookzy-orange to-bhookzy-crimson'} text-white text-[11px] font-extrabold shadow-2xs hover:brightness-105">View Menu ➔</button>
+        <div class="flex flex-col items-end gap-1 sm:gap-1.5 shrink-0">
+          <span class="px-2 sm:px-2.5 py-0.5 rounded-md ${open ? 'bg-emerald-600' : 'bg-gray-500'} text-white text-[9.5px] sm:text-[10px] font-extrabold tracking-wide">${open ? 'OPEN' : 'CLOSED'}</span>
+          ${r.hours_text ? `<span class="text-[9.5px] font-bold text-gray-500">${esc(r.hours_text)}</span>` : ''}
+          <button type="button" data-act="rest" data-id="${r.id}" class="px-2.5 sm:px-3 py-1 rounded-xl bg-gradient-to-r ${r.is_featured ? 'from-red-600 to-bhookzy-crimson' : 'from-bhookzy-orange to-bhookzy-crimson'} text-white text-[10.5px] sm:text-[11px] font-extrabold shadow-2xs hover:brightness-105 whitespace-nowrap">View Menu ➔</button>
         </div>
       </div>
       ${(r.address || (r.contact_numbers && r.contact_numbers.length) || r.maps_url) ? `<div class="mt-2 pt-2 border-t border-bhookzy-border/60 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-gray-600">
@@ -260,7 +260,7 @@ function dishCard(p) {
     ${qty === 0 ? `<button type="button" data-act="quickadd" data-id="${p.id}" aria-label="Add ${esc(p.name)}" class="px-3 py-1 rounded-lg bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson hover:brightness-105 text-white font-extrabold text-[11px] tracking-wide shadow-2xs transition-all active:scale-95">+ ADD</button>`
       : `<div class="inline-flex items-center gap-2 px-2 py-1 rounded-lg bg-bhookzy-veg text-white font-extrabold text-[11px] shadow-2xs"><button type="button" data-act="dec" data-id="${p.id}" aria-label="Remove one ${esc(p.name)}" class="hover:opacity-75 px-1">−</button><span aria-live="polite">${qty}</span><button type="button" data-act="quickadd" data-id="${p.id}" aria-label="Add one more ${esc(p.name)}" class="hover:opacity-75 px-1">+</button></div>`}`;
   return `<article data-card="${p.id}" class="dish-card group bg-white rounded-2xl border ${feat ? 'border-red-200/80' : 'border-bhookzy-border'} shadow-lux-card hover:shadow-lux-hover hover:border-orange-300/80 overflow-hidden flex flex-row sm:flex-col justify-between transition-all duration-200 ${out ? 'opacity-60' : ''}">
-    <button type="button" ${out ? 'disabled' : ''} data-act="custom" data-id="${p.id}" tabindex="-1" aria-hidden="true" class="relative w-28 sm:w-full h-auto sm:h-[132px] shrink-0 overflow-hidden bg-orange-50 block">
+    <button type="button" ${out ? 'disabled' : ''} data-act="custom" data-id="${p.id}" tabindex="-1" aria-hidden="true" class="relative w-24 sm:w-full min-h-[108px] sm:min-h-0 sm:h-[132px] shrink-0 overflow-hidden bg-orange-50 block">
       <img src="${esc(BK.img(p.image_url, 400))}" alt="" width="400" height="300" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
       <span class="hidden sm:block absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent"></span>
       ${p.is_bestseller ? '<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-100/95 border border-amber-300 text-amber-900 text-[9px] font-extrabold shadow-2xs">★ Bestseller</span>' : (feat ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-red-600 text-white text-[8.5px] font-extrabold shadow-2xs">🔥 ${esc(p.rest.name)}</span>` : '')}
@@ -276,7 +276,7 @@ function dishCard(p) {
       </div>
       <div class="pt-2 mt-1.5 border-t border-bhookzy-border/60 flex items-center justify-between gap-1.5">
         <div class="flex items-baseline gap-1"><span class="font-display text-sm sm:text-[15px] font-extrabold text-bhookzy-charcoal">${inr(v.price)}</span>${d > 0 ? `<span class="text-[10px] text-gray-400 line-through font-semibold">${inr(v.mrp)}</span>` : ''}</div>
-        <div class="flex items-center gap-1.5">${control}</div>
+        <div class="flex items-center gap-1 sm:gap-1.5">${control}</div>
       </div>
     </div></article>`;
 }
