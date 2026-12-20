@@ -38,7 +38,9 @@ async function loadOrderParts(client, orderId) {
     `SELECT o.*, p.status AS payment_status, p.amount_received, p.paid_at, p.reference AS payment_reference,
             p.screenshot_url AS payment_screenshot_url, p.rejection_reason AS payment_rejection_reason, p.verified_at AS payment_verified_at,
             dp.full_name AS partner_name, dp.partner_code AS partner_code, dp.phone AS partner_phone,
-            r.phone AS restaurant_phone
+            dp.vehicle_type AS partner_vehicle_type, dp.current_lat AS partner_current_lat, dp.current_lng AS partner_current_lng, dp.location_updated_at AS partner_location_at,
+            r.phone AS restaurant_phone, r.address AS restaurant_address, r.area AS restaurant_area,
+            r.latitude AS restaurant_lat, r.longitude AS restaurant_lng, r.maps_url AS restaurant_maps_url
        FROM orders o
        JOIN payments p ON p.order_id = o.id
        LEFT JOIN delivery_partners dp ON dp.id = o.delivery_partner_id
@@ -104,13 +106,13 @@ async function createOrder(input, { userId = null } = {}) {
           `INSERT INTO orders (order_code, restaurant_id, restaurant_name, customer_id, user_id, customer_name, customer_phone, address_tag,
               address_house, address_area, address_landmark, delivery_instructions, zone_id, status,
               mrp_total, subtotal, item_discount, coupon_code, coupon_discount, delivery_fee, total, est_ingredient_cost,
-              payment_method, idempotency_key, items_hash, tracking_token)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'new',$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+              payment_method, idempotency_key, items_hash, tracking_token, customer_lat, customer_lng)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'new',$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
            ON CONFLICT (order_code) DO NOTHING RETURNING id`,
           [code, q.restaurant.id, q.restaurant.name, cust.id, userId, input.customer.name, input.customer.phone, input.address.tag,
             input.address.house, area, input.address.landmark || null, input.address.instructions || null, q.zone?.id || null,
             q.mrp_total, q.subtotal, q.item_discount, q.coupon?.code || null, q.coupon_discount, q.delivery_fee, q.total, q.est_ingredient_cost,
-            input.payment_method, input.idempotency_key, q.items_hash, token]);
+            input.payment_method, input.idempotency_key, q.items_hash, token, input.customer_lat ?? null, input.customer_lng ?? null]);
         if (ins.rows[0]) orderId = ins.rows[0].id;
       }
       if (!orderId) throw new HttpError(503, 'Could not allocate an order number. Please try again.', 'ORDER_CODE_BUSY');
@@ -227,6 +229,29 @@ function customerView(order, items, history, whatsappUrl) {
     address: { tag: order.address_tag, house: order.address_house, area: order.address_area, landmark: order.address_landmark, instructions: order.delivery_instructions },
     cancel_reason: order.status === 'cancelled' ? order.cancel_reason : null,
     timeline,
+    tracking_map: {
+      restaurant: {
+        name: order.restaurant_name,
+        address: order.restaurant_address || null,
+        area: order.restaurant_area || null,
+        lat: order.restaurant_lat ?? null,
+        lng: order.restaurant_lng ?? null,
+        maps_url: order.restaurant_maps_url || null,
+      },
+      customer: {
+        house: order.address_house || null,
+        area: order.address_area || null,
+        lat: order.customer_lat ?? null,
+        lng: order.customer_lng ?? null,
+      },
+      rider: order.delivery_partner_id ? {
+        first_name: String(order.partner_name || 'Delivery Partner').trim().split(/\s+/)[0],
+        vehicle_type: order.partner_vehicle_type || null,
+        lat: order.rider_lat ?? order.partner_current_lat ?? null,
+        lng: order.rider_lng ?? order.partner_current_lng ?? null,
+        updated_at: order.rider_location_at ?? order.partner_location_at ?? null,
+      } : null,
+    },
     whatsapp_url: whatsappUrl,
   };
 }
@@ -272,8 +297,13 @@ async function listUserOrders(userId, { filter = 'all', limit = 40 } = {}) {
   else if (filter === 'past') extra = ` AND o.status IN ('delivered', 'cancelled')`;
   const orders = (await db.query(
     `SELECT o.*, p.status AS payment_status, p.amount_received, p.paid_at, p.reference AS payment_reference,
-            p.screenshot_url AS payment_screenshot_url, p.rejection_reason AS payment_rejection_reason, p.verified_at AS payment_verified_at
-       FROM orders o JOIN payments p ON p.order_id = o.id
+            p.screenshot_url AS payment_screenshot_url, p.rejection_reason AS payment_rejection_reason, p.verified_at AS payment_verified_at,
+            dp.full_name AS partner_name, dp.vehicle_type AS partner_vehicle_type, dp.current_lat AS partner_current_lat, dp.current_lng AS partner_current_lng, dp.location_updated_at AS partner_location_at,
+            r.address AS restaurant_address, r.area AS restaurant_area, r.latitude AS restaurant_lat, r.longitude AS restaurant_lng, r.maps_url AS restaurant_maps_url
+       FROM orders o
+       JOIN payments p ON p.order_id = o.id
+       LEFT JOIN delivery_partners dp ON dp.id = o.delivery_partner_id
+       LEFT JOIN restaurants r ON r.id = o.restaurant_id
       WHERE o.user_id = $1${extra}
       ORDER BY o.created_at DESC, o.id DESC
       LIMIT $2`,

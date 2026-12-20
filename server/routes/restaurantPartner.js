@@ -58,8 +58,8 @@ const restPartnerView = (p, docTypes = []) => ({
   maps_url: p.maps_url || null,
   fssai_number: p.fssai_number,
   gst_number: p.gst_number || null,
-  pan_number: p.pan_number,
-  aadhaar_masked: p.aadhaar_masked,
+  pan_number: p.pan_number || null,
+  aadhaar_masked: p.aadhaar_masked || null,
   bank_account_holder: p.bank_account_holder || null,
   bank_account_number: p.bank_account_number || null,
   bank_ifsc: p.bank_ifsc || null,
@@ -78,23 +78,17 @@ const restPartnerView = (p, docTypes = []) => ({
 });
 
 const registerSchema = z.object({
-  owner_name: text(2, 80),
   restaurant_name: text(2, 80),
+  fssai_number: z.string().transform((s) => String(s || '').replace(/\D/g, '')).refine((d) => /^\d{14}$/.test(d), 'Enter a valid 14-digit FSSAI Licence Number'),
+  owner_name: text(2, 80),
   phone,
   email: z.string().trim().toLowerCase().email('Enter a valid email address').max(120),
   password: z.string().max(200),
-  address: text(10, 300),
+  address: text(5, 300),
   city_area: text(2, 80),
   description: optText(400, true),
   cuisine_text: optText(160),
   maps_url: mapsUrl.transform((s) => s || null),
-  fssai_number: z.string().transform((s) => String(s || '').replace(/\D/g, '')).refine((d) => /^\d{14}$/.test(d), 'Enter a valid 14-digit FSSAI registration/licence number'),
-  gst_number: optText(20),
-  pan_number: z.string().trim().toUpperCase().regex(/^[A-Z]{5}\d{4}[A-Z]$/, 'Enter a valid 10-character PAN number (e.g. ABCDE1234F)'),
-  aadhaar_number: z.string().transform((s) => String(s || '').replace(/\D/g, '')).refine((d) => /^\d{12}$/.test(d), 'Enter a valid 12-digit Owner Aadhaar number'),
-  bank_account_holder: optText(80),
-  bank_account_number: z.string().nullish().transform((s) => (s ? s.replace(/\s+/g, '') : null)).refine((v) => !v || /^\d{9,20}$/.test(v), 'Enter a valid 9-20 digit Bank Account number'),
-  bank_ifsc: z.string().nullish().transform((s) => (s ? s.trim().toUpperCase() : null)).refine((v) => !v || /^[A-Z]{4}0[A-Z0-9]{6}$/.test(v), 'Enter a valid 11-character IFSC code'),
   upi_id: z.string().nullish().transform((s) => (s ? s.trim().toLowerCase() : null)).refine((v) => !v || /^[a-z0-9._-]{2,64}@[a-z]{2,32}$/.test(v), 'Enter a valid UPI ID (e.g. kitchen@upi)'),
   terms_accepted: bool.refine((v) => v === true, 'You must accept the Restaurant Partner Terms & Conditions'),
 });
@@ -156,41 +150,13 @@ router.get('/program-info', asyncH(async (req, res) => {
   });
 }));
 
-router.post('/register', registerLimit, kycUpload.fields([
-  { name: 'restaurant_photo', maxCount: 1 },
-  { name: 'owner_photo', maxCount: 1 },
-  { name: 'fssai', maxCount: 1 },
-  { name: 'pan', maxCount: 1 },
-  { name: 'aadhaar', maxCount: 1 },
-]), asyncH(async (req, res) => {
+router.post('/register', registerLimit, asyncH(async (req, res) => {
   const b = parse(registerSchema, req.body);
   const problem = passwordProblem(b.password, { min: 8 });
   if (problem) throw new HttpError(400, problem, 'WEAK_PASSWORD');
 
-  const hasBank = !!(b.bank_account_holder && b.bank_account_number && b.bank_ifsc);
-  const hasUpi = !!b.upi_id;
-  if (!hasBank && !hasUpi) {
-    throw badRequest('Provide either a valid UPI ID or complete Bank Account details (holder, account number, and IFSC).', 'PAYOUT_DETAILS_REQUIRED');
-  }
-
-  const files = req.files || {};
-  const processedDocs = {};
-  const labels = {
-    restaurant_photo: 'Restaurant Front / Kitchen Photo',
-    owner_photo: 'Owner Photograph',
-    fssai: 'FSSAI Licence Image',
-    pan: 'PAN Card Image',
-    aadhaar: 'Owner Aadhaar Card Image',
-  };
-  for (const docType of DOC_TYPES) {
-    const file = Array.isArray(files[docType]) ? files[docType][0] : null;
-    processedDocs[docType] = await processDocImage(file, labels[docType]);
-  }
-
   const s = await getSettings();
   const pwHash = await hashPassword(b.password);
-  const aadhaarMasked = `XXXX-XXXX-${b.aadhaar_number.slice(-4)}`;
-  const aadhaarHash = sha256(b.aadhaar_number);
 
   const partner = await db.tx(async (client) => {
     const dupPhone = await client.query('SELECT id FROM restaurant_partners WHERE phone = $1', [b.phone]);
@@ -205,14 +171,12 @@ router.post('/register', registerLimit, kycUpload.fields([
         inserted = (await client.query(
           `INSERT INTO restaurant_partners (
              partner_code, owner_name, restaurant_name, phone, email, password_hash, address, city_area,
-             description, cuisine_text, maps_url, fssai_number, gst_number, pan_number, aadhaar_masked, aadhaar_hash,
-             bank_account_holder, bank_account_number, bank_ifsc, upi_id, status, terms_version
-           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'pending',$21)
+             description, cuisine_text, maps_url, fssai_number, upi_id, status, terms_version
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending',$14)
            RETURNING *`,
           [
             code, b.owner_name, b.restaurant_name, b.phone, b.email, pwHash, b.address, b.city_area,
-            b.description || null, b.cuisine_text || null, b.maps_url || null, b.fssai_number, b.gst_number || null, b.pan_number,
-            aadhaarMasked, aadhaarHash, b.bank_account_holder || null, b.bank_account_number || null, b.bank_ifsc || null, b.upi_id || null,
+            b.description || null, b.cuisine_text || null, b.maps_url || null, b.fssai_number, b.upi_id || null,
             s.restaurant_program.policy_version || '1.0',
           ],
         )).rows[0];
@@ -223,20 +187,12 @@ router.post('/register', registerLimit, kycUpload.fields([
       }
     }
     if (!inserted) throw new HttpError(503, 'Could not allocate restaurant partner code. Please try again.');
-
-    for (const docType of DOC_TYPES) {
-      const doc = processedDocs[docType];
-      await client.query(
-        `INSERT INTO restaurant_partner_documents (partner_id, doc_type, mime, data, size_bytes) VALUES ($1,$2,$3,$4,$5)`,
-        [inserted.id, docType, doc.mime, doc.data, doc.size_bytes],
-      );
-    }
     return inserted;
   });
 
   const token = await createRestaurantPartnerSession(partner.id, req);
   setSessionCookie(req, res, 'restaurant_partner', token, config.sessionMaxDays * 86400_000);
-  res.status(201).json({ partner: restPartnerView(partner, DOC_TYPES) });
+  res.status(201).json({ partner: restPartnerView(partner, []) });
 }));
 
 router.post('/login', loginLimit, asyncH(async (req, res) => {

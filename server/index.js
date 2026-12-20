@@ -21,7 +21,7 @@ const PUBLIC_CSP = {
   'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
   'img-src': ["'self'", 'data:', 'blob:', 'https:'],
   'connect-src': ["'self'", 'https://api.razorpay.com', 'https://lumberjack.razorpay.com'],
-  'frame-src': ["'self'", 'https://api.razorpay.com', 'https://checkout.razorpay.com'],
+  'frame-src': ["'self'", 'https://api.razorpay.com', 'https://checkout.razorpay.com', 'https://maps.google.com', 'https://www.google.com'],
   'frame-ancestors': ["'none'"], 'base-uri': ["'self'"], 'form-action': ["'self'"], 'object-src': ["'none'"],
 };
 const ADMIN_CSP = { ...PUBLIC_CSP, 'script-src': ["'self'"] };       // admin dashboard: no inline scripts at all

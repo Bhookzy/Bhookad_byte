@@ -463,6 +463,8 @@ async function finalizeCustomerOrder() {
       restaurant_id: BK.cart.restaurant_id, zone_id: S.zoneId, payment_method: f.payment, coupon_code: BK.coupon || undefined, items: BK.cart.lines.map(toItem),
       customer: { name: f.name.trim(), phone: f.phone }, address: { tag: f.tag, house: f.house.trim(), area: z && z.is_custom_area ? S.customArea.trim() : undefined, landmark: (f.landmark || '').trim() || undefined, instructions: (f.instructions || '').trim() || undefined },
       save_address: !!f.saveAddress,
+      customer_lat: BK.customerCoords ? BK.customerCoords.lat : undefined,
+      customer_lng: BK.customerCoords ? BK.customerCoords.lng : undefined,
       idempotency_key: currentOrderKey(), expected_total: q ? q.total : undefined } });
     if (f.payment === 'razorpay') {
       try {

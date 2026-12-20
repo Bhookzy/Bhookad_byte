@@ -148,6 +148,7 @@ function detectCurrentLocation() {
   if (!navigator.geolocation) return showToast('Location is not available on this device. Please pick your area from the list.');
   showToast('Detecting your location…');
   navigator.geolocation.getCurrentPosition((pos) => {
+    BK.customerCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     // Approximate centre of Ranchi — used only to tell people whether they are roughly inside the service area.
     const R = 6371; const toRad = (x) => (x * Math.PI) / 180; const dLat = toRad(pos.coords.latitude - 23.37); const dLon = toRad(pos.coords.longitude - 85.325);
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(23.37)) * Math.cos(toRad(pos.coords.latitude)) * Math.sin(dLon / 2) ** 2;

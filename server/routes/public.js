@@ -43,6 +43,8 @@ const orderSchema = z.object({
     house: text(2, 200), area: optEmptyText(200), landmark: optEmptyText(120), instructions: optEmptyText(300, true),
   }),
   save_address: z.boolean().optional().default(false),
+  customer_lat: z.coerce.number().min(-90).max(90).optional().nullable(),
+  customer_lng: z.coerce.number().min(-180).max(180).optional().nullable(),
   idempotency_key: z.string().min(16).max(80).regex(/^[A-Za-z0-9_-]+$/),
   expected_total: z.coerce.number().int().min(0).optional().nullable(),
 });

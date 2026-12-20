@@ -76,7 +76,7 @@
       <tbody class="divide-y divide-bhookzy-border/60">${rows.map((r) => `
         <tr>
           <td class="py-2.5 pr-3"><div class="font-extrabold">${esc(r.restaurant_name)} <span class="text-[11px] text-gray-400">${esc(r.partner_code)}</span></div><div class="text-[11px] text-gray-500">${esc(r.owner_name)} · ${esc(r.phone)} · ${esc(r.city_area)}</div></td>
-          <td class="py-2.5 pr-3"><div>FSSAI: <strong>${esc(r.fssai_number)}</strong></div><div class="text-[11px] text-gray-500">PAN: ${esc(r.pan_number)} · Aadhaar: ${esc(r.aadhaar_masked)}</div></td>
+          <td class="py-2.5 pr-3"><div>FSSAI: <strong>${esc(r.fssai_number)}</strong></div><div class="text-[11px] text-gray-500">${(r.pan_number || r.aadhaar_masked) ? `${r.pan_number ? `PAN: ${esc(r.pan_number)}` : ''}${r.aadhaar_masked ? ` · ${esc(r.aadhaar_masked)}` : ''}` : 'Fast FSSAI Onboarding'}</div></td>
           <td class="py-2.5 pr-3 font-bold">${r.delivered_count} delivered</td>
           <td class="py-2.5 pr-3 font-extrabold text-emerald-700">${inr(r.total_earnings)}</td>
           <td class="py-2.5 pr-3">${statusPill(r.status)}${r.is_online ? ' <span class="text-[10px] font-bold text-emerald-700">● Online</span>' : ''}</td>
@@ -178,13 +178,13 @@
           <div><strong>Owner:</strong> ${esc(p.owner_name)} · <strong>Phone:</strong> ${esc(p.phone)} · <strong>Email:</strong> ${esc(p.email)}</div>
           <div><strong>Address:</strong> ${esc(p.address)} (${esc(p.city_area)})</div>
           <div><strong>Cuisine:</strong> ${esc(p.cuisine_text || '—')} ${p.maps_url ? `· <a href="${esc(p.maps_url)}" target="_blank" rel="noopener" class="text-bhookzy-crimson underline">Maps</a>` : ''}</div>
-          <div><strong>FSSAI:</strong> ${esc(p.fssai_number)} · <strong>GST:</strong> ${esc(p.gst_number || '—')}</div>
-          <div><strong>PAN:</strong> ${esc(p.pan_number)} · <strong>Aadhaar:</strong> ${esc(p.aadhaar_masked)}</div>
+          <div><strong>FSSAI:</strong> ${esc(p.fssai_number)}${p.gst_number ? ` · <strong>GST:</strong> ${esc(p.gst_number)}` : ''}</div>
+          ${(p.pan_number || p.aadhaar_masked) ? `<div>${p.pan_number ? `<strong>PAN:</strong> ${esc(p.pan_number)}` : ''}${p.aadhaar_masked ? ` · <strong>Aadhaar:</strong> ${esc(p.aadhaar_masked)}` : ''}</div>` : ''}
           <div><strong>UPI:</strong> ${esc(p.upi_id || '—')} · <strong>Bank:</strong> ${p.bank_account_number ? `${esc(p.bank_account_holder || '')} (${esc(p.bank_account_number)} / ${esc(p.bank_ifsc)})` : '—'}</div>
           <div><strong>Linked Storefront Kitchen:</strong> ${p.linked_restaurant_name ? esc(p.linked_restaurant_name) : 'Will be auto-created on Approve'}</div>
         </div>
-        <section>
-          <h4 class="text-[11px] font-extrabold uppercase text-gray-500 mb-2">Confidential Kitchen KYC Documents</h4>
+        ${(d.docs || []).length ? `<section>
+          <h4 class="text-[11px] font-extrabold uppercase text-gray-500 mb-2">Kitchen Documents</h4>
           <div class="grid grid-cols-2 gap-2">
             ${(d.docs || []).map((doc) => `
               <a href="/api/admin/restaurant-partners/${p.id}/documents/${doc.doc_type}" target="_blank" rel="noopener" class="block rounded-xl border border-bhookzy-border p-2 bg-white text-center">
@@ -192,7 +192,7 @@
                 <span class="font-bold text-gray-700">${esc(labels[doc.doc_type] || doc.doc_type)}</span>
               </a>`).join('')}
           </div>
-        </section>
+        </section>` : '<div class="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] font-semibold text-emerald-800">⚡ Simplified FSSAI registration (no document uploads required).</div>'}
         <form data-submit="rp-approve" data-id="${p.id}" class="space-y-2.5 pt-2 border-t border-bhookzy-border">
           ${A.select('Link to existing Restaurant (or leave auto-create)', 'restaurant_id', [['', 'Auto-create new restaurant listing on website'], ...(d.restaurants || []).map((r) => [r.id, `${r.name} (${r.area || 'Ranchi'})`])], p.restaurant_id || '')}
           <div class="flex flex-wrap gap-2">

@@ -131,13 +131,11 @@
     const share = Number(prog.partner_share_pct ?? 85);
     const fee = 100 - share;
     const reqDocs = [
-      'Restaurant / Kitchen Name, Address & City Area',
-      'Owner Full Name, Mobile Number & Email ID',
-      'Google Maps Location Link & Cuisine Details',
-      '14-Digit FSSAI Registration / Licence Number + Photo',
-      'Restaurant Front / Kitchen Photo & Owner Photo',
-      'PAN Card & Owner Aadhaar Card (Private KYC)',
-      'Bank Account / UPI Payout Details',
+      'Restaurant / Kitchen Name',
+      '14-Digit FSSAI Licence Number',
+      'Owner Name, Mobile Number & Email ID',
+      'Complete Kitchen Address & Locality',
+      'No lengthy document uploads needed — fast 30-second signup!',
     ];
     return `
       <section class="rounded-3xl bg-gradient-to-br from-bhookzy-charcoal via-[#231917] to-[#3B1712] text-white p-5 sm:p-7 shadow-xl border border-amber-400/20">
@@ -175,9 +173,9 @@
       ${renderGuestNav()}
       <div class="grid md:grid-cols-12 gap-4">
         <section class="md:col-span-5 bg-white rounded-3xl border border-bhookzy-border p-5 space-y-3 shadow-sm">
-          <h2 class="font-display font-extrabold text-base">Required Restaurant KYC & Details</h2>
+          <h2 class="font-display font-extrabold text-base">Simple Partner Onboarding</h2>
           <ul class="space-y-2">${reqDocs.map((d) => `<li class="flex items-start gap-2 text-xs font-semibold text-gray-700"><span class="text-emerald-600 font-extrabold">✓</span><span>${esc(d)}</span></li>`).join('')}</ul>
-          <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-[11px] text-emerald-900 font-semibold">🔒 Aadhaar, PAN & FSSAI images stay strictly confidential inside Admin verification storage.</div>
+          <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-[11px] text-emerald-900 font-semibold">⚡ Quick Setup: Only your Restaurant Name and FSSAI Licence Number are required — no document uploads needed!</div>
           <button type="button" data-act="guest-tab" data-view="register" class="w-full py-3 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold shadow">Register Your Restaurant →</button>
         </section>
         <section class="md:col-span-7 bg-white rounded-3xl border border-bhookzy-border p-5 space-y-3 shadow-sm">
@@ -197,64 +195,34 @@
   function renderRegisterForm() {
     const prog = STATE.program || {};
     const cls = 'mt-1 w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange';
-    const fileField = (name, label, hint) => `
-      <label class="block rounded-2xl border border-dashed border-bhookzy-border bg-[#FAF8F5] p-3 hover:border-bhookzy-orange transition cursor-pointer">
-        <span class="block text-xs font-extrabold text-gray-800">${label} *</span>
-        <span class="block text-[11px] text-gray-500 mb-2">${hint}</span>
-        <input name="${name}" type="file" accept="image/*" required data-preview="rprev_${name}" class="block w-full text-xs text-gray-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-bhookzy-charcoal file:text-white">
-        <img id="rprev_${name}" alt="" class="hidden mt-2 h-20 w-auto rounded-lg border border-bhookzy-border object-cover">
-      </label>
-    `;
     return `
       ${renderGuestNav()}
-      <form data-submit="register" class="bg-white rounded-3xl border border-bhookzy-border p-5 sm:p-7 space-y-6 shadow-sm">
+      <form data-submit="register" class="bg-white rounded-3xl border border-bhookzy-border p-5 sm:p-7 space-y-5 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-bhookzy-border pb-4">
           <div>
-            <h2 class="font-display font-extrabold text-xl">Restaurant Partner Registration</h2>
-            <p class="text-xs text-gray-500 mt-0.5">Submit your kitchen KYC details to go live on Bhookzy. Share: <strong>${Number(prog.partner_share_pct ?? 85)}%</strong> to your kitchen.</p>
+            <h2 class="font-display font-extrabold text-xl">Quick Restaurant Partner Registration</h2>
+            <p class="text-xs text-gray-500 mt-0.5">Just enter your Restaurant Name and FSSAI Licence Number — no document uploads required. Share: <strong>${Number(prog.partner_share_pct ?? 85)}%</strong> to your kitchen.</p>
           </div>
-          <span class="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">🔒 Confidential KYC</span>
+          <span class="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">⚡ No Docs Needed</span>
         </div>
 
         <div class="grid sm:grid-cols-2 gap-3.5">
           <label class="block"><span class="text-xs font-bold text-gray-700">Restaurant / Cloud Kitchen Name *</span><input name="restaurant_name" required minlength="2" maxlength="80" placeholder="e.g. Shudh Rasoi Kitchen" class="${cls}"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">Owner Full Name *</span><input name="owner_name" required minlength="2" maxlength="80" placeholder="Legal owner name" class="${cls}"></label>
+          <label class="block"><span class="text-xs font-bold text-gray-700">14-Digit FSSAI Licence Number *</span><input name="fssai_number" required inputmode="numeric" maxlength="14" placeholder="14-digit FSSAI number" class="${cls}"></label>
+          <label class="block"><span class="text-xs font-bold text-gray-700">Owner Full Name *</span><input name="owner_name" required minlength="2" maxlength="80" placeholder="Owner name" class="${cls}"></label>
           <label class="block"><span class="text-xs font-bold text-gray-700">Mobile Number (10 digits) *</span><input name="phone" type="tel" required placeholder="9876543210" class="${cls}"></label>
           <label class="block"><span class="text-xs font-bold text-gray-700">Email ID *</span><input name="email" type="email" required placeholder="kitchen@example.com" class="${cls}"></label>
           <label class="block"><span class="text-xs font-bold text-gray-700">Locality / Area *</span><input name="city_area" required minlength="2" maxlength="80" placeholder="e.g. Kanke Road, Ranchi" class="${cls}"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">Cuisine Specialties</span><input name="cuisine_text" maxlength="160" placeholder="North Indian, Pure Veg Thali, Chinese" class="${cls}"></label>
-          <label class="block sm:col-span-2"><span class="text-xs font-bold text-gray-700">Complete Kitchen Address *</span><input name="address" required minlength="10" maxlength="300" placeholder="Shop/Floor, Building, Road, Landmark, City, PIN" class="${cls}"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">Google Maps Link (https://)</span><input name="maps_url" type="url" placeholder="https://maps.google.com/..." class="${cls}"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">Short Kitchen Description</span><input name="description" maxlength="400" placeholder="Pure-veg homemade hygienic dishes..." class="${cls}"></label>
+          <label class="block sm:col-span-2"><span class="text-xs font-bold text-gray-700">Complete Kitchen Address *</span><input name="address" required minlength="5" maxlength="300" placeholder="Shop/Floor, Road, Landmark, City" class="${cls}"></label>
+          <label class="block"><span class="text-xs font-bold text-gray-700">Cuisine Specialties (Optional)</span><input name="cuisine_text" maxlength="160" placeholder="Pure Veg Thali, North Indian, Chinese" class="${cls}"></label>
+          <label class="block"><span class="text-xs font-bold text-gray-700">UPI ID for Payouts (Optional)</span><input name="upi_id" placeholder="kitchen@okaxis (can add later)" class="${cls}"></label>
           <label class="block sm:col-span-2"><span class="text-xs font-bold text-gray-700">Create Dashboard Password (min 8 chars, letters + number) *</span>
             <div class="relative mt-1"><input name="password" type="password" required minlength="8" class="w-full px-3 py-2.5 pr-16 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"><button type="button" data-act="toggle-pw" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-extrabold text-gray-600 px-2 py-1">Show</button></div></label>
         </div>
 
-        <div class="grid sm:grid-cols-2 gap-3.5">
-          <label class="block"><span class="text-xs font-bold text-gray-700">14-Digit FSSAI Licence Number *</span><input name="fssai_number" required inputmode="numeric" maxlength="14" placeholder="14-digit FSSAI number" class="${cls}"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">GSTIN (Optional)</span><input name="gst_number" maxlength="20" placeholder="If GST registered" class="${cls} uppercase"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">Business / Owner PAN Card *</span><input name="pan_number" required maxlength="10" placeholder="ABCDE1234F" class="${cls} uppercase"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">Owner 12-Digit Aadhaar Number *</span><input name="aadhaar_number" required inputmode="numeric" maxlength="14" placeholder="Stored masked & hashed" class="${cls}"></label>
-        </div>
-
-        <div class="grid sm:grid-cols-2 gap-3.5">
-          <label class="block"><span class="text-xs font-bold text-gray-700">UPI ID</span><input name="upi_id" placeholder="kitchen@okaxis" class="${cls}"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">Bank Account Holder</span><input name="bank_account_holder" maxlength="80" class="${cls}"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">Bank Account Number</span><input name="bank_account_number" inputmode="numeric" maxlength="20" class="${cls}"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">Bank IFSC Code</span><input name="bank_ifsc" maxlength="11" class="${cls} uppercase"></label>
-        </div>
-
-        <div class="grid sm:grid-cols-2 gap-3.5">
-          ${fileField('restaurant_photo', 'Restaurant / Kitchen Photo', 'Shown on storefront after approval')}
-          ${fileField('owner_photo', 'Owner Photograph', 'Clear front-facing photo')}
-          ${fileField('fssai', 'FSSAI Certificate Image', 'Clear FSSAI certificate photo')}
-          ${fileField('pan', 'PAN Card Image', 'Clear PAN photo')}
-          ${fileField('aadhaar', 'Owner Aadhaar Image', 'Clear Aadhaar photo')}
-        </div>
-
         <div class="rounded-2xl bg-[#FAF8F5] border border-bhookzy-border p-4 space-y-3">
           <div class="text-xs font-extrabold">Restaurant Partner Terms & Conditions (v${esc(prog.policy_version || '1.0')})</div>
-          <div class="max-h-44 overflow-y-auto bg-white rounded-xl border border-bhookzy-border p-3">${renderTermsHtml(prog.terms_text)}</div>
+          <div class="max-h-40 overflow-y-auto bg-white rounded-xl border border-bhookzy-border p-3">${renderTermsHtml(prog.terms_text)}</div>
           <label class="flex items-start gap-2.5 cursor-pointer">
             <input name="terms_accepted" type="checkbox" value="true" required class="mt-0.5 w-4 h-4 accent-bhookzy-crimson">
             <span class="text-xs font-bold text-gray-800">I confirm 100% pure-veg compliance and accept the Restaurant Partner Terms & Conditions (${Number(prog.partner_share_pct ?? 85)}% Kitchen Share).</span>
@@ -262,7 +230,7 @@
         </div>
 
         <p id="regError" role="alert" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700"></p>
-        <button id="regSubmitBtn" type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-sm shadow-lg">Submit Kitchen Registration →</button>
+        <button id="regSubmitBtn" type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-sm shadow-lg">Register Kitchen Now →</button>
       </form>
     `;
   }
@@ -414,12 +382,12 @@
               <div><strong>Code:</strong> ${esc(p.partner_code)}</div>
               <div><strong>Kitchen:</strong> ${esc(p.restaurant_name)} (${esc(p.city_area)})</div>
               <div><strong>Owner:</strong> ${esc(p.owner_name)} · ${esc(p.phone)}</div>
-              <div><strong>FSSAI:</strong> ${esc(p.fssai_number)} · <strong>PAN:</strong> ${esc(p.pan_number)}</div>
-              <div><strong>Aadhaar:</strong> ${esc(p.aadhaar_masked)}</div>
+              <div><strong>FSSAI Licence:</strong> ${esc(p.fssai_number)}</div>
+              ${p.upi_id ? `<div><strong>UPI ID:</strong> ${esc(p.upi_id)}</div>` : ''}
             </div>
-            <div class="grid grid-cols-2 gap-2">
+            ${(p.documents || []).length ? `<div class="grid grid-cols-2 gap-2">
               ${(p.documents || []).map((k) => `<a href="/api/restaurant-partner/documents/${k}" target="_blank" rel="noopener" class="block rounded-xl border border-bhookzy-border p-2 text-center bg-white"><img src="/api/restaurant-partner/documents/${k}" alt="" class="w-full h-20 object-cover rounded-lg mb-1"><span class="font-bold">${esc(labels[k] || k)}</span></a>`).join('')}
-            </div>
+            </div>` : ''}
           </div>
           <div class="md:col-span-7 space-y-2">
             <h3 class="font-display font-extrabold text-sm">Updated Company Policies (v${esc(prog.policy_version || '1.0')})</h3>
@@ -660,18 +628,21 @@
       const btn = $('regSubmitBtn');
       errEl.classList.add('hidden');
       btn.disabled = true;
-      btn.textContent = 'Submitting Kitchen KYC…';
+      btn.textContent = 'Creating Kitchen Account…';
       try {
-        const res = await api('/api/restaurant-partner/register', { method: 'POST', body: new FormData(form) });
+        const fd = new FormData(form);
+        const body = Object.fromEntries(fd.entries());
+        body.terms_accepted = fd.get('terms_accepted') === 'true';
+        const res = await api('/api/restaurant-partner/register', { method: 'POST', body });
         STATE.partner = res.partner;
         await loadDashboard();
         render();
-        toast('Kitchen registration submitted! Pending Admin verification.');
+        toast('Kitchen registered! Pending Admin verification.');
       } catch (err) {
         errEl.textContent = err.message;
         errEl.classList.remove('hidden');
         btn.disabled = false;
-        btn.textContent = 'Submit Kitchen Registration →';
+        btn.textContent = 'Register Kitchen Now →';
       }
     } else if (kind === 'login') {
       const errEl = $('loginError');

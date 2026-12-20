@@ -18,6 +18,9 @@
     pollTimer: null,
     swReg: null,
     notifPerm: (typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'),
+    gpsWatchId: null,
+    gpsActive: false,
+    lastGpsSentAt: 0,
   };
 
   function playAlertRing() {
@@ -434,12 +437,14 @@
                     <div class="text-[10px] uppercase font-bold text-gray-400">Pickup Kitchen</div>
                     <div class="font-bold">${esc(o.restaurant_name)}</div>
                     ${o.restaurant_address ? `<div class="text-[11px] text-gray-500">${esc(o.restaurant_address)}</div>` : ''}
+                    ${active ? `<a href="${esc(o.restaurant_maps_url || (o.restaurant_lat != null && o.restaurant_lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${o.restaurant_lat},${o.restaurant_lng}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((o.restaurant_name || '') + ' ' + (o.restaurant_address || 'Ranchi'))}`))}" target="_blank" rel="noopener" class="inline-block mt-1 text-[11px] font-extrabold text-blue-700 hover:underline">🗺️ Kitchen Map →</a>` : ''}
                   </div>
                   <div>
                     <div class="text-[10px] uppercase font-bold text-gray-400">Deliver To</div>
                     <div class="font-bold">${esc(o.customer_name)} · ${esc(o.customer_phone)}</div>
                     <div class="text-[11px] text-gray-500">${esc(o.delivery_address)}</div>
                     ${o.delivery_instructions ? `<div class="text-[11px] text-amber-700 font-semibold">Note: ${esc(o.delivery_instructions)}</div>` : ''}
+                    ${active ? `<a href="${esc(o.customer_lat != null && o.customer_lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${o.customer_lat},${o.customer_lng}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((o.delivery_address || '') + ' Ranchi')}`)}" target="_blank" rel="noopener" class="inline-block mt-1 text-[11px] font-extrabold text-emerald-700 hover:underline">🗺️ Navigate to Customer →</a>` : ''}
                   </div>
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-bhookzy-border/70 text-[11px] text-gray-500">
@@ -612,6 +617,9 @@
                 <span class="w-2 h-2 rounded-full ${p.is_online ? 'bg-lime-300 animate-pulse' : 'bg-gray-400'}"></span>
                 ${p.is_online ? 'Connected / Online' : 'Offline · Go Online'}
               </button>
+              <button type="button" data-act="share-gps" class="px-3 py-2 rounded-xl text-xs font-extrabold border transition flex items-center gap-1.5 ${
+                STATE.gpsActive ? 'bg-blue-600 text-white border-blue-700' : 'bg-white text-gray-700 border-bhookzy-border'
+              }">📍 ${STATE.gpsActive ? 'Live GPS ON' : 'Share Live GPS'}</button>
               ${STATE.notifPerm !== 'granted' && STATE.notifPerm !== 'unsupported' ? `<button type="button" data-act="enable-alerts" class="px-3 py-2 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-xs font-extrabold">🔔 Enable Phone Alerts</button>` : ''}
             ` : ''}
             <button type="button" data-act="refresh" class="px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-extrabold hover:bg-gray-100">↻ Refresh</button>
@@ -702,6 +710,42 @@
     if (STATE.pollTimer) { clearInterval(STATE.pollTimer); STATE.pollTimer = null; }
   }
 
+  function stopGpsWatch() {
+    if (STATE.gpsWatchId != null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(STATE.gpsWatchId);
+    }
+    STATE.gpsWatchId = null;
+    STATE.gpsActive = false;
+  }
+
+  function startGpsWatch(userTriggered = false) {
+    if (!navigator.geolocation || !STATE.partner || STATE.partner.status !== 'approved') {
+      if (userTriggered) toast('GPS is not supported on this browser.', true);
+      return;
+    }
+    if (STATE.gpsWatchId != null) return;
+    STATE.gpsActive = true;
+    STATE.gpsWatchId = navigator.geolocation.watchPosition(
+      async (pos) => {
+        const now = Date.now();
+        if (now - STATE.lastGpsSentAt < 9000) return;
+        STATE.lastGpsSentAt = now;
+        try {
+          await api('/api/partner/location', {
+            method: 'POST',
+            body: { lat: pos.coords.latitude, lng: pos.coords.longitude },
+          });
+        } catch (_) { /* ignore transient network error */ }
+      },
+      () => {
+        if (userTriggered) toast('Allow Location permission on your mobile to broadcast live GPS.', true);
+        stopGpsWatch();
+        render();
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
+    );
+  }
+
   function startBroadcastPoll() {
     stopBroadcastPoll();
     if (!STATE.partner || STATE.partner.status !== 'approved' || !STATE.partner.is_online) return;
@@ -747,6 +791,7 @@
     }
     render();
     startBroadcastPoll();
+    if (STATE.partner && STATE.partner.status === 'approved' && STATE.partner.is_online) startGpsWatch(false);
   }
 
   document.addEventListener('click', async (e) => {
@@ -777,10 +822,21 @@
         await loadDashboard();
         render();
         startBroadcastPoll();
+        if (STATE.partner.is_online) startGpsWatch(true); else stopGpsWatch();
         toast(STATE.partner.is_online ? '🟢 You are Online! You will receive incoming order alerts.' : '⚪ You are now Offline.');
       } catch (err) {
         btn.disabled = false;
         toast(err.message, true);
+      }
+    } else if (act === 'share-gps') {
+      if (STATE.gpsActive) {
+        stopGpsWatch();
+        render();
+        toast('Live GPS sharing paused');
+      } else {
+        startGpsWatch(true);
+        render();
+        toast('📍 Live GPS sharing enabled for customer tracking!');
       }
     } else if (act === 'enable-alerts') {
       if (typeof Notification !== 'undefined') {
@@ -919,6 +975,7 @@
 
   $('hdrSignOutBtn').addEventListener('click', async () => {
     stopBroadcastPoll();
+    stopGpsWatch();
     await api('/api/partner/logout', { method: 'POST' }).catch(() => {});
     STATE.partner = null;
     STATE.dash = null;

@@ -55,6 +55,9 @@ const partnerView = (p, docTypes = []) => ({
   upi_id: p.upi_id || null,
   is_online: !!p.is_online,
   last_seen_online_at: p.last_seen_online_at || null,
+  current_lat: p.current_lat ?? null,
+  current_lng: p.current_lng ?? null,
+  location_updated_at: p.location_updated_at || null,
   status: p.status,
   rejection_reason: p.rejection_reason || null,
   terms_accepted_at: p.terms_accepted_at,
@@ -331,6 +334,28 @@ router.post('/online', requireApprovedPartner, asyncH(async (req, res) => {
   res.json(row);
 }));
 
+// Update delivery partner's live GPS coordinates (broadcasts to assigned active orders for live Google Map customer tracking)
+router.post('/location', requireApprovedPartner, asyncH(async (req, res) => {
+  const b = parse(z.object({
+    lat: z.coerce.number().min(-90).max(90),
+    lng: z.coerce.number().min(-180).max(180),
+  }), req.body);
+  const row = await db.tx(async (client) => {
+    const dp = (await client.query(
+      `UPDATE delivery_partners SET current_lat = $2, current_lng = $3, location_updated_at = now() WHERE id = $1
+       RETURNING current_lat, current_lng, location_updated_at`,
+      [req.partner.id, b.lat, b.lng],
+    )).rows[0];
+    await client.query(
+      `UPDATE orders SET rider_lat = $2, rider_lng = $3, rider_location_at = now()
+        WHERE delivery_partner_id = $1 AND status IN ('confirmed', 'preparing', 'out_for_delivery')`,
+      [req.partner.id, b.lat, b.lng],
+    );
+    return dp;
+  });
+  res.json({ ok: true, lat: row.current_lat, lng: row.current_lng, updated_at: row.location_updated_at });
+}));
+
 // Lightweight poll for connected partners to receive unassigned incoming order broadcasts
 router.get('/available', requirePartner, asyncH(async (req, res) => {
   if (req.partner.status !== 'approved' || !req.partner.is_online) {
@@ -400,7 +425,8 @@ router.get('/dashboard', requirePartner, asyncH(async (req, res) => {
     : [];
   const deliveries = (await db.query(
     `SELECT o.id, o.order_code, o.status, o.restaurant_name, r.address AS restaurant_address, r.phone AS restaurant_phone,
-            o.customer_name,
+            r.latitude AS restaurant_lat, r.longitude AS restaurant_lng, r.maps_url AS restaurant_maps_url,
+            o.customer_name, o.customer_lat, o.customer_lng,
             CASE WHEN o.status IN ('delivered', 'cancelled') THEN ('XXXXXX' || RIGHT(o.customer_phone, 4)) ELSE o.customer_phone END AS customer_phone,
             CASE WHEN o.status IN ('delivered', 'cancelled') THEN o.address_area ELSE CONCAT_WS(', ', o.address_house, o.address_area, NULLIF(o.address_landmark, '')) END AS delivery_address,
             o.delivery_instructions,

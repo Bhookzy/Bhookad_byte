@@ -27,6 +27,7 @@ async function attachPartner(req, res, next) {
       `SELECT s.id AS session_id, s.created_at AS session_created, s.last_seen_at,
               p.id, p.partner_code, p.full_name, p.phone, p.email, p.address, p.emergency_contact,
               p.status, p.rejection_reason, p.is_online, p.last_seen_online_at,
+              p.current_lat, p.current_lng, p.location_updated_at,
               p.vehicle_type, p.vehicle_number, p.aadhaar_masked, p.pan_number, p.dl_number,
               p.bank_account_holder, p.bank_account_number,
               p.bank_ifsc, p.upi_id, p.terms_version, p.terms_accepted_at, p.created_at

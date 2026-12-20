@@ -24,6 +24,9 @@ const PAY_STATUS = {
 let myOrders = [];
 let tracked = null;
 let pollTimer = null;
+let guestTrackTimer = null;
+let guestTrackDigest = '';
+let ordersDigest = '';
 let focusOrder = null;
 let orderFilter = 'all';
 let currentAccTab = 'orders';
@@ -95,7 +98,12 @@ function openAuthModal(tab = 'login', message = '') {
   loadAuthBranding();
   openModal('authModal');
 }
-function closeAuthModal() { closeModal('authModal'); }
+function closeAuthModal() {
+  clearInterval(guestTrackTimer);
+  guestTrackTimer = null;
+  guestTrackDigest = '';
+  closeModal('authModal');
+}
 function handleAccountHeaderClick() {
   if (BK.user) openCustomerAccountModal();
   else openAuthModal('login');
@@ -324,25 +332,50 @@ function openCustomerAccountModal(tab = 'orders', focusId = null) {
   clearInterval(pollTimer);
   pollTimer = setInterval(() => {
     if (!document.hidden && currentAccTab === 'orders' && BK.user) refreshMyOrders(true);
-  }, 20000);
+  }, 8000);
 }
 
 function closeCustomerAccountModal() {
   clearInterval(pollTimer);
+  ordersDigest = '';
   closeModal('customerAccountModal');
 }
 BK.modalClosers = Object.assign(BK.modalClosers || {}, { customerAccountModal: closeCustomerAccountModal, authModal: closeAuthModal });
 
-async function lookupGuestOrder(payload) {
+function orderDigest(o) {
+  if (!o) return '';
+  const r = o.tracking_map && o.tracking_map.rider;
+  return `${o.order_id}|${o.status}|${o.payment && o.payment.status}|${r ? `${r.lat || ''},${r.lng || ''},${r.updated_at || ''}` : ''}`;
+}
+
+async function lookupGuestOrder(payload, silent = false) {
   const box = $('guestTrackResult');
   if (!box) return;
   box.classList.remove('hidden');
-  box.innerHTML = '<p class="text-[11px] text-gray-500">Checking order…</p>';
+  if (!silent) {
+    box.innerHTML = '<p class="text-[11px] text-gray-500">Checking live order location…</p>';
+    clearInterval(guestTrackTimer);
+    guestTrackTimer = null;
+    guestTrackDigest = '';
+  }
   try {
     const r = await BK.api('/orders/track', { method: 'POST', body: payload });
-    box.innerHTML = orderCardHtml(r.order, true);
+    const d = orderDigest(r.order);
+    if (!silent || d !== guestTrackDigest) {
+      guestTrackDigest = d;
+      box.innerHTML = orderCardHtml(r.order, true);
+    }
+    if (!silent && r.order && r.order.is_active) {
+      guestTrackTimer = setInterval(() => {
+        const modal = $('authModal');
+        if (!document.hidden && modal && !modal.classList.contains('hidden')) lookupGuestOrder(payload, true);
+      }, 8000);
+    } else if (r.order && !r.order.is_active) {
+      clearInterval(guestTrackTimer);
+      guestTrackTimer = null;
+    }
   } catch (er) {
-    box.innerHTML = `<p class="text-[11px] font-bold text-rose-600">${esc(er.status === 404 ? 'No order found with those details.' : er.message)}</p>`;
+    if (!silent) box.innerHTML = `<p class="text-[11px] font-bold text-rose-600">${esc(er.status === 404 ? 'No order found with those details.' : er.message)}</p>`;
   }
 }
 
@@ -357,6 +390,68 @@ async function handleGuestTrackSubmit(e) {
 /* =========================================================================
  * Orders, Live Tracking & Reorder
  * ========================================================================= */
+function liveMapSectionHtml(o, expanded) {
+  if (o.status === 'cancelled' || (!o.is_active && !expanded)) return '';
+  const stages = [
+    ['new', 'Placed'],
+    ['confirmed', 'Confirmed'],
+    ['preparing', 'Preparing'],
+    ['out_for_delivery', 'On the Way'],
+    ['delivered', 'Delivered'],
+  ];
+  const orderFlow = ['new', 'pending_confirmation', 'confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'delivered'];
+  const curIdx = orderFlow.indexOf(o.status);
+  const stageIdx = (k) => orderFlow.indexOf(k);
+  const stepper = `<div class="grid grid-cols-5 gap-1 pt-1 pb-1.5">
+    ${stages.map(([k, lbl]) => {
+      const done = curIdx >= stageIdx(k);
+      return `<div class="text-center">
+        <div class="h-1.5 rounded-full ${done ? 'bg-bhookzy-veg' : 'bg-gray-200'}"></div>
+        <span class="block text-[9.5px] mt-1 ${done ? 'font-extrabold text-bhookzy-charcoal' : 'font-semibold text-gray-400'}">${lbl}</span>
+      </div>`;
+    }).join('')}
+  </div>`;
+
+  const tm = o.tracking_map || {};
+  const rest = tm.restaurant || { name: o.restaurant };
+  const cust = tm.customer || o.address || {};
+  const rider = tm.rider;
+  const restQuery = rest.lat != null && rest.lng != null ? `${rest.lat},${rest.lng}` : `${rest.name || o.restaurant}, ${rest.address || rest.area || 'Ranchi'}`;
+  const destQuery = cust.lat != null && cust.lng != null ? `${cust.lat},${cust.lng}` : `${cust.house || ''}, ${cust.area || ''}, Ranchi`;
+
+  let badge = '';
+  let embedUrl = '';
+  let dirUrl = '';
+  if (o.status === 'delivered') {
+    badge = '✅ Order Delivered to your doorstep';
+    embedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(destQuery)}&z=15&output=embed`;
+  } else if (rider && rider.lat != null && rider.lng != null) {
+    badge = `🟢 Live GPS: ${esc(rider.first_name || 'Rider')}${rider.vehicle_type ? ` (${esc(rider.vehicle_type)})` : ''} • Updated ${esc(BK.fmtDate(rider.updated_at))}`;
+    embedUrl = `https://maps.google.com/maps?q=${rider.lat},${rider.lng}&z=16&output=embed`;
+    dirUrl = `https://www.google.com/maps/dir/?api=1&origin=${rider.lat},${rider.lng}&destination=${encodeURIComponent(destQuery)}`;
+  } else {
+    badge = o.status === 'out_for_delivery'
+      ? '🛵 Rider is on the way (awaiting live GPS signal)'
+      : o.status === 'preparing'
+        ? `🍳 Preparing fresh at ${esc(rest.name || o.restaurant)}`
+        : `📍 Kitchen: ${esc(rest.name || o.restaurant)}`;
+    embedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(restQuery)}&z=15&output=embed`;
+    dirUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(restQuery)}&destination=${encodeURIComponent(destQuery)}`;
+  }
+
+  return `<div class="rounded-xl border border-bhookzy-border bg-[#FAF8F5] p-2.5 space-y-2">
+    <div class="flex items-center justify-between gap-2 text-[10.5px] font-extrabold text-bhookzy-charcoal">
+      <span>${badge}</span>
+      ${o.is_active ? '<span class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9px] shrink-0">● LIVE MAP</span>' : ''}
+    </div>
+    ${stepper}
+    ${expanded || o.is_active ? `<div class="rounded-xl overflow-hidden border border-bhookzy-border bg-white">
+      <iframe title="Live Google Map Order Tracking" src="${esc(embedUrl)}" class="w-full h-44 border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+    </div>` : ''}
+    ${dirUrl ? `<a href="${esc(dirUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1 w-full py-1.5 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-extrabold">🗺️ Open Live Route in Google Maps ↗</a>` : ''}
+  </div>`;
+}
+
 function orderCardHtml(o, expanded) {
   const st = STATUS_STYLE[o.status] || STATUS_STYLE.new;
   const items = o.items.map((i) => `<li>${i.qty}× ${esc(i.name)}${i.variant && i.variant !== 'Regular' ? ` (${esc(i.variant)})` : ''}${i.addons.length ? ` <span class="text-gray-400">+${esc(i.addons.join(', '))}</span>` : ''}</li>`).join('');
@@ -380,6 +475,7 @@ function orderCardHtml(o, expanded) {
     ${o.address ? `<p class="text-[10.5px] text-gray-500 truncate">📍 ${esc(o.address.tag)}: ${esc(o.address.house)}, ${esc(o.address.area)}</p>` : ''}
     ${o.cancel_reason ? `<p class="text-[11px] font-bold text-rose-700">Reason: ${esc(o.cancel_reason)}</p>` : ''}
     ${o.awaiting_confirmation ? '<p class="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">Not confirmed yet. If you have not sent the WhatsApp message, tap “Send on WhatsApp”.</p>' : ''}
+    ${liveMapSectionHtml(o, expanded)}
     <details ${expanded ? 'open' : ''} class="text-[11px]">
       <summary class="cursor-pointer font-extrabold text-bhookzy-crimson">Order progress</summary>
       <ul class="mt-1.5 space-y-1">${tl}</ul>
@@ -434,9 +530,14 @@ async function refreshMyOrders(silent) {
   if (!BK.user) return;
   try {
     const r = await BK.api(`/account/orders?filter=${encodeURIComponent(orderFilter)}`);
-    myOrders = r.orders || [];
+    const nextOrders = r.orders || [];
+    const nextDigest = nextOrders.map(orderDigest).join(';') + '|' + (tracked ? orderDigest(tracked) : '');
+    myOrders = nextOrders;
     if (tracked && myOrders.some((o) => o.order_id === tracked.order_id)) tracked = null;
-    renderMyOrders();
+    if (!silent || nextDigest !== ordersDigest) {
+      ordersDigest = nextDigest;
+      renderMyOrders();
+    }
   } catch (e) {
     if (!silent) showToast(e.message);
   }
