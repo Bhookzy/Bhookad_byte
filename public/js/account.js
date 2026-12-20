@@ -36,6 +36,14 @@ let editAddrTag = 'Home';
  * Auth Modal (Sign In / Sign Up — opened only on user click)
  * ========================================================================= */
 async function loadAuthBranding() {
+  if (BK.menu && BK.menu.settings) {
+    const b = BK.menu.settings.business || {};
+    const br = BK.menu.settings.branding || {};
+    if ($('authBrandName')) $('authBrandName').textContent = b.name || 'Bhookzy';
+    if ($('authBrandTagline')) $('authBrandTagline').textContent = b.tagline || '';
+    if (br.logo_url && $('authBrandLogo')) $('authBrandLogo').src = br.logo_url;
+    return;
+  }
   try {
     const b = await BK.api('/auth/branding');
     if (b.business) {
@@ -43,8 +51,6 @@ async function loadAuthBranding() {
       $('authBrandTagline').textContent = b.business.tagline || '';
     }
     if (b.branding && b.branding.logo_url) $('authBrandLogo').src = b.branding.logo_url;
-    BK.admin = b.admin || null;
-    BK.syncAdminEntry && BK.syncAdminEntry();
   } catch (_) { /* keep defaults */ }
 }
 BK.loadAuthBranding = loadAuthBranding;
@@ -58,25 +64,20 @@ function showAuthError(msg) {
 
 let curAuthTab = 'login';
 function switchAuthTab(tab, focus = true) {
-  curAuthTab = tab;
-  const isLogin = tab === 'login';
-  const isSignup = tab === 'signup';
-  const isAdmin = tab === 'admin';
-  const isAdminForgot = tab === 'admin-forgot';
+  curAuthTab = tab === 'signup' ? 'signup' : 'login';
+  const isLogin = curAuthTab === 'login';
+  const isSignup = curAuthTab === 'signup';
   showAuthError('');
   $('authLoginForm').classList.toggle('hidden', !isLogin);
   $('authSignupForm').classList.toggle('hidden', !isSignup);
-  if ($('authAdminForm')) $('authAdminForm').classList.toggle('hidden', !isAdmin);
-  if ($('authAdminForgotForm')) $('authAdminForgotForm').classList.toggle('hidden', !isAdminForgot);
-  if ($('guestTrackDetails')) $('guestTrackDetails').classList.toggle('hidden', isAdmin || isAdminForgot);
+  if ($('guestTrackDetails')) $('guestTrackDetails').classList.remove('hidden');
   $('authTabLogin').className = `py-2 rounded-xl text-xs transition-all ${isLogin ? 'bg-white text-bhookzy-crimson shadow-2xs font-extrabold' : 'text-gray-600 font-bold'}`;
   $('authTabSignup').className = `py-2 rounded-xl text-xs transition-all ${isSignup ? 'bg-white text-bhookzy-crimson shadow-2xs font-extrabold' : 'text-gray-600 font-bold'}`;
   $('authTabLogin').setAttribute('aria-selected', String(isLogin));
   $('authTabSignup').setAttribute('aria-selected', String(isSignup));
-  BK.syncAdminEntry && BK.syncAdminEntry();
   if (focus) {
     setTimeout(() => {
-      const targetId = isAdmin ? 'adminLoginEmailInput' : isAdminForgot ? 'adminForgotEmailInput' : isSignup ? 'signupNameInput' : 'loginIdentInput';
+      const targetId = isSignup ? 'signupNameInput' : 'loginIdentInput';
       const first = $(targetId);
       if (first) first.focus();
     }, 20);
@@ -149,12 +150,10 @@ async function handleAuthLogin(e) {
   } catch (err) {
     if ((err.status === 401 || err.status === 429) && identifier.includes('@')) {
       try {
-        const adm = await BK.api('/admin/auth/login', { method: 'POST', body: { email: identifier, password } });
+        await BK.api('/admin/auth/login', { method: 'POST', body: { email: identifier, password } });
         $('loginPassInput').value = '';
-        BK.admin = adm.user;
-        BK.syncAdminEntry && BK.syncAdminEntry();
         closeAuthModal();
-        showToast('Signed in as Admin — opening Admin Panel…');
+        showToast('Signing in…');
         location.href = '/admin';
         return;
       } catch (admErr) {
@@ -165,61 +164,6 @@ async function handleAuthLogin(e) {
   } finally {
     btn.disabled = false;
     btn.textContent = 'Sign In ➔';
-  }
-}
-
-async function handleAdminModalLogin(e) {
-  e.preventDefault();
-  showAuthError('');
-  const email = $('adminLoginEmailInput').value.trim();
-  const password = $('adminLoginPassInput').value;
-  if (!email || !password) return showAuthError('Enter your Admin ID email and password.');
-  const btn = $('adminLoginSubmitBtn');
-  btn.disabled = true;
-  btn.textContent = 'Signing in…';
-  try {
-    const r = await BK.api('/admin/auth/login', { method: 'POST', body: { email, password } });
-    $('adminLoginPassInput').value = '';
-    BK.admin = r.user;
-    BK.syncAdminEntry && BK.syncAdminEntry();
-    closeAuthModal();
-    showToast('Signed in as Admin — opening Admin Panel…');
-    location.href = '/admin';
-  } catch (err) {
-    showAuthError(err.message);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Sign In to Admin ➔';
-  }
-}
-
-async function handleAdminModalForgot(e) {
-  e.preventDefault();
-  showAuthError('');
-  const email = $('adminForgotEmailInput').value.trim();
-  const recovery_key = $('adminForgotRecInput').value.trim();
-  const new_password = $('adminForgotNewPassInput').value;
-  const pass2 = $('adminForgotNewPass2Input').value;
-  if (!email || !recovery_key) return showAuthError('Enter your Admin ID email and Recovery Key.');
-  if (new_password.length < 10 || !/[a-z]/i.test(new_password) || !/\d/.test(new_password)) {
-    return showAuthError('New password must be at least 10 characters with letters and at least one number.');
-  }
-  if (new_password !== pass2) return showAuthError('New passwords do not match.');
-  const btn = $('adminForgotSubmitBtn');
-  btn.disabled = true;
-  btn.textContent = 'Resetting…';
-  try {
-    const r = await BK.api('/admin/auth/forgot-password', { method: 'POST', body: { email, recovery_key, new_password } });
-    $('adminForgotRecInput').value = '';
-    $('adminForgotNewPassInput').value = '';
-    $('adminForgotNewPass2Input').value = '';
-    switchAuthTab('admin');
-    showToast(r.message || 'Password reset. You can sign in now.');
-  } catch (err) {
-    showAuthError(err.message);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Reset Admin Password ➔';
   }
 }
 
@@ -864,30 +808,3 @@ function setBottomNavTab(tab) {
   else if (BK.user) openCustomerAccountModal('profile');
   else openAuthModal('login');
 }
-
-/* =========================================================================
- * Admin Entry (inside Sign In modal via Admin ID & password, plus discreet trigger)
- * ========================================================================= */
-function syncAdminEntry() {
-  const entry = $('authAdminEntryBtn');
-  if (entry) entry.classList.toggle('hidden', curAuthTab === 'admin' || curAuthTab === 'admin-forgot');
-}
-BK.syncAdminEntry = syncAdminEntry;
-
-(() => {
-  let taps = 0; let timer = null;
-  const openAdmin = () => { location.href = '/admin'; };
-  ['brandLogo', 'authBrandLogo', 'footerText'].forEach((id) => {
-    const el = $(id);
-    if (!el) return;
-    el.addEventListener('click', (e) => {
-      taps += 1;
-      clearTimeout(timer);
-      if (taps >= 5) { taps = 0; e.preventDefault(); e.stopPropagation(); openAdmin(); return; }
-      timer = setTimeout(() => { taps = 0; }, 2200);
-    });
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') { e.preventDefault(); openAdmin(); }
-  });
-})();

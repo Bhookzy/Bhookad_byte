@@ -1,22 +1,40 @@
-/* Bhookzy storefront — start-up & session lifecycle (storefront opens immediately without a login gate). */
+/* Bhookzy storefront — instant start-up with parallel data & stale-while-revalidate menu cache. */
 'use strict';
-BK.enterApp = async function enterApp() {
+BK.boot = async function boot() {
   BK.syncOnline();
-  BK.syncAdminEntry && BK.syncAdminEntry();
   BK.loadCart();
   BK.applyUserDefaultsToForm();
   BK.fillFormInputs();
   renderAccountLabels();
 
-  try {
-    await loadMenu();
-  } catch (e) {
-    $('websiteMenuGrid').innerHTML = `<div class="bg-white rounded-2xl border border-bhookzy-border shadow-lux-card p-6 text-center space-y-2"><div class="text-2xl">📡</div><h3 class="font-display text-base font-extrabold">We couldn't load the menu</h3><p class="text-xs text-gray-500">${esc(e.message)}</p><button type="button" data-act="retry" class="px-5 py-2 rounded-full bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold">Try again</button></div>`;
+  // Paint immediately from cached menu if present (0ms perceived load), then refresh live in parallel.
+  const paintedCached = BK.loadCachedMenu && BK.loadCachedMenu();
+  if (paintedCached) {
+    pruneCart();
+    renderAll();
+    renderCart();
+  }
+
+  const [authRes, menuRes] = await Promise.allSettled([
+    BK.api('/auth/me'),
+    loadMenu(),
+  ]);
+
+  if (authRes.status === 'fulfilled' && authRes.value && authRes.value.user) {
+    BK.user = authRes.value.user;
+  } else {
+    BK.user = null;
+  }
+
+  if (menuRes.status === 'rejected' && !paintedCached) {
+    $('websiteMenuGrid').innerHTML = `<div class="bg-white rounded-2xl border border-bhookzy-border shadow-lux-card p-6 text-center space-y-2"><div class="text-2xl">📡</div><h3 class="font-display text-base font-extrabold">We couldn't load the menu</h3><p class="text-xs text-gray-500">${esc(menuRes.reason?.message || 'Network error')}</p><button type="button" data-act="retry" class="px-5 py-2 rounded-full bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold">Try again</button></div>`;
     $('restaurantCards').innerHTML = '';
     return;
   }
 
   if (BK.user) await BK.refreshAddresses(true);
+  BK.applyUserDefaultsToForm();
+  BK.fillFormInputs();
   pruneCart();
   saveCart();
   renderAll();
@@ -26,10 +44,10 @@ BK.enterApp = async function enterApp() {
   scheduleQuote();
 
   const slug = new URLSearchParams(location.search).get('r');
-  if (slug) { const r = BK.menu.restaurants.find((x) => x.slug === slug); if (r) selectRestaurant(r.id, { scroll: false }); }
+  if (slug && BK.menu) { const r = BK.menu.restaurants.find((x) => x.slug === slug); if (r) selectRestaurant(r.id, { scroll: false }); }
   if (!BK.bootDone) {
     BK.bootDone = true;
-    setInterval(() => { if (!document.hidden) BK.refreshMenu(); }, 20000);
+    setInterval(() => { if (!document.hidden) BK.refreshMenu(); }, 25000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) BK.refreshMenu(); });
     document.addEventListener('click', (e) => {
       const d = $('locationDropdown');
@@ -39,19 +57,5 @@ BK.enterApp = async function enterApp() {
       }
     });
   }
-};
-
-BK.boot = async function boot() {
-  BK.syncOnline();
-  try {
-    const r = await BK.api('/auth/me');
-    BK.user = r.user;
-    BK.admin = r.admin || null;
-  } catch (e) {
-    BK.user = null;
-    BK.admin = null;
-    BK.loadAuthBranding && BK.loadAuthBranding();
-  }
-  await BK.enterApp();
 };
 BK.boot();

@@ -80,12 +80,12 @@ router.invalidateMenuCache = invalidateMenuCache;
 
 router.get('/menu', asyncH(async (req, res) => {
   const now = Date.now();
-  if (!menuCache.body || now - menuCache.at > 10_000) {
+  if (!menuCache.body || now - menuCache.at > 60_000) {
     const [menu, settings] = await Promise.all([loadPublicMenu(), getSettings({ fresh: true })]);
     const body = JSON.stringify({ ...menu, settings: publicSettings(settings), server_time: new Date().toISOString() });
     menuCache = { at: now, body, etag: `W/"m${menu.version}-${body.length}-${require('crypto').createHash('sha1').update(body.replace(/"server_time":"[^"]+"/, '')).digest('hex').slice(0, 12)}"` };
   }
-  res.set('Cache-Control', 'private, no-cache');
+  res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
   res.set('ETag', menuCache.etag);
   if (req.get('if-none-match') === menuCache.etag) return res.status(304).end();
   res.type('json').send(menuCache.body);

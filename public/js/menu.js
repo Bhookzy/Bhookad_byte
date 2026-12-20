@@ -3,8 +3,9 @@
 const S = BK.S;
 const DIET_KEY = 'bkz_diet_v1';
 const savedDiet = BK.store.get(DIET_KEY, 'all');
-Object.assign(S, { q: '', restaurantId: null, category: 'All', dietary: ['all', 'no_og', 'with_og'].includes(savedDiet) ? savedDiet : 'all', bestseller: false, under99: false, halfFull: false, offers: false, saved: false, sort: 'rec', zoneId: null, customArea: '', limit: 48, cardVariant: {} });
-const PAGE_SIZE = 48;
+const PAGE_SIZE = 24;
+const MENU_CACHE_KEY = 'bkz_menu_cache_v1';
+Object.assign(S, { q: '', restaurantId: null, category: 'All', dietary: ['all', 'no_og', 'with_og'].includes(savedDiet) ? savedDiet : 'all', bestseller: false, under99: false, halfFull: false, offers: false, saved: false, sort: 'rec', zoneId: null, customArea: '', limit: PAGE_SIZE, cardVariant: {} });
 const CAT_ICONS = { Burger: '🍔', Momos: '🥟', Biryani: '🍛', Rolls: '🌯', Beverages: '🥤' };
 const FAV_KEY = 'bkz_favs_v1';
 let favSet = new Set(Array.isArray(BK.store.get(FAV_KEY, [])) ? BK.store.get(FAV_KEY, []).map(Number) : []);
@@ -31,14 +32,29 @@ const pct = (v) => (v.mrp > v.price ? Math.round(((v.mrp - v.price) / v.mrp) * 1
 const fmt12 = (hhmm) => { const [h, m] = String(hhmm || '').split(':').map(Number); if (Number.isNaN(h)) return ''; return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 Object.assign(BK, { defaultVariant, defaultSpice, fmt12 });
 
-async function loadMenu() {
-  const m = await BK.api('/menu');
+function applyMenuData(m) {
   BK.menu = m; BK.version = m.version; indexMenu(m);
   const zone = BK.store.get(BK.KEYS.zone, null);
-  const zones = m.zones;
+  const zones = m.zones || [];
   const z = zones.find((x) => x.id === (zone && zone.id)) || zones.find((x) => x.is_default) || zones[0];
   S.zoneId = z ? z.id : null; S.customArea = (zone && zone.customArea) || '';
 }
+function loadCachedMenu() {
+  try {
+    const raw = localStorage.getItem(MENU_CACHE_KEY);
+    if (!raw) return false;
+    const m = JSON.parse(raw);
+    if (!m || !Array.isArray(m.products) || !Array.isArray(m.restaurants)) return false;
+    applyMenuData(m);
+    return true;
+  } catch (_) { return false; }
+}
+async function loadMenu() {
+  const m = await BK.api('/menu');
+  applyMenuData(m);
+  try { localStorage.setItem(MENU_CACHE_KEY, JSON.stringify(m)); } catch (_) { /* quota */ }
+}
+BK.loadCachedMenu = loadCachedMenu;
 BK.refreshMenu = async (force) => {
   try {
     if (!force && BK.menu) { const v = await BK.api('/menu/version'); if (v.version === BK.version) return; }

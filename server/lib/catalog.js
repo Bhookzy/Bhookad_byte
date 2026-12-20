@@ -66,30 +66,60 @@ function publicRestaurant(r, svc) {
 }
 
 async function loadPublicMenu() {
-  const settings = await getSettings();
-  const restaurants = (await loadRestaurants()).filter(Boolean);
+  const [settings, rawRestaurants] = await Promise.all([getSettings(), loadRestaurants()]);
+  const restaurants = rawRestaurants.filter(Boolean);
   const rids = restaurants.map((r) => r.id);
 
-  const cats = (await db.query(
-    `SELECT id, restaurant_id, name, slug, image_url, sort_order FROM restaurant_categories
-      WHERE is_active AND restaurant_id = ANY($1) ORDER BY sort_order, id`, [rids])).rows;
-  const activeCat = new Set(cats.map((c) => c.id));
+  const [catsRes, prodsRes, zonesRes, couponsRes, reviewsRes] = await Promise.all([
+    db.query(
+      `SELECT id, restaurant_id, name, slug, image_url, sort_order FROM restaurant_categories
+        WHERE is_active AND restaurant_id = ANY($1) ORDER BY sort_order, id`,
+      [rids],
+    ),
+    db.query(
+      `SELECT p.id, p.restaurant_id, p.category_id, p.name, p.description, p.keywords, p.image_url, p.food_type,
+              p.is_bestseller, p.is_featured, p.prep_time_min, p.spice_options, p.sort_order,
+              COALESCE(a.in_stock, TRUE) AS in_stock, a.available_from, a.available_to, a.unavailable_until
+         FROM products p LEFT JOIN product_availability a ON a.product_id = p.id
+        WHERE p.is_active AND p.restaurant_id = ANY($1)
+        ORDER BY p.sort_order, p.id`,
+      [rids],
+    ),
+    db.query(
+      `SELECT id, name, short_name, delivery_charge, free_delivery_threshold, min_order_value, is_default, is_custom_area
+         FROM delivery_zones WHERE is_active ORDER BY sort_order, id`,
+    ),
+    db.query(
+      `SELECT code, description, discount_type, discount_value, max_discount, min_order, expires_at, restaurant_id
+         FROM coupons WHERE is_active AND is_public AND (starts_at IS NULL OR starts_at <= now()) AND (expires_at IS NULL OR expires_at > now())
+        ORDER BY id`,
+    ),
+    db.query(
+      `SELECT customer_name, rating, comment, created_at FROM reviews WHERE status = 'approved' ORDER BY created_at DESC LIMIT 12`,
+    ),
+  ]);
 
-  const prods = (await db.query(
-    `SELECT p.id, p.restaurant_id, p.category_id, p.name, p.description, p.keywords, p.image_url, p.food_type,
-            p.is_bestseller, p.is_featured, p.prep_time_min, p.spice_options, p.sort_order,
-            COALESCE(a.in_stock, TRUE) AS in_stock, a.available_from, a.available_to, a.unavailable_until
-       FROM products p LEFT JOIN product_availability a ON a.product_id = p.id
-      WHERE p.is_active AND p.restaurant_id = ANY($1)
-      ORDER BY p.sort_order, p.id`, [rids])).rows.filter((p) => activeCat.has(p.category_id));
+  const cats = catsRes.rows;
+  const activeCat = new Set(cats.map((c) => c.id));
+  const prods = prodsRes.rows.filter((p) => activeCat.has(p.category_id));
   const pids = prods.map((p) => p.id);
 
-  const vars = (await db.query(
-    `SELECT id, product_id, label, price, mrp, is_default FROM product_variants
-      WHERE is_active AND product_id = ANY($1) ORDER BY sort_order, id`, [pids])).rows;
-  const adds = (await db.query(
-    `SELECT id, product_id, name, price FROM product_addons
-      WHERE is_active AND product_id = ANY($1) ORDER BY sort_order, id`, [pids])).rows;
+  const [varsRes, addsRes] = pids.length
+    ? await Promise.all([
+      db.query(
+        `SELECT id, product_id, label, price, mrp, is_default FROM product_variants
+          WHERE is_active AND product_id = ANY($1) ORDER BY sort_order, id`,
+        [pids],
+      ),
+      db.query(
+        `SELECT id, product_id, name, price FROM product_addons
+          WHERE is_active AND product_id = ANY($1) ORDER BY sort_order, id`,
+        [pids],
+      ),
+    ])
+    : [{ rows: [] }, { rows: [] }];
+  const vars = varsRes.rows;
+  const adds = addsRes.rows;
   const vBy = {}; for (const v of vars) (vBy[v.product_id] ||= []).push({ id: v.id, label: v.label, price: v.price, mrp: v.mrp, is_default: v.is_default });
   const aBy = {}; for (const a of adds) (aBy[a.product_id] ||= []).push({ id: a.id, name: a.name, price: a.price });
 
@@ -101,24 +131,14 @@ async function loadPublicMenu() {
     available: isAvailableNow(p, now), variants: vBy[p.id], addons: aBy[p.id] || [],
   }));
 
-  const zones = (await db.query(
-    `SELECT id, name, short_name, delivery_charge, free_delivery_threshold, min_order_value, is_default, is_custom_area
-       FROM delivery_zones WHERE is_active ORDER BY sort_order, id`)).rows;
-  const coupons = (await db.query(
-    `SELECT code, description, discount_type, discount_value, max_discount, min_order, expires_at, restaurant_id
-       FROM coupons WHERE is_active AND is_public AND (starts_at IS NULL OR starts_at <= now()) AND (expires_at IS NULL OR expires_at > now())
-      ORDER BY id`)).rows;
-  const reviews = (await db.query(
-    `SELECT customer_name, rating, comment, created_at FROM reviews WHERE status = 'approved' ORDER BY created_at DESC LIMIT 12`)).rows;
-
   return {
     version: settings.menu_version,
     restaurants: restaurants.map((r) => publicRestaurant(r, settings.service)),
     categories: cats,
     products,
-    zones,
-    coupons,
-    reviews,
+    zones: zonesRes.rows,
+    coupons: couponsRes.rows,
+    reviews: reviewsRes.rows,
   };
 }
 
