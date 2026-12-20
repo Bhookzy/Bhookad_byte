@@ -31,26 +31,40 @@
     toast._t = setTimeout(() => el.classList.add('hidden'), 3200);
   }
 
-  function playAlertRing() {
+  let sharedAudioCtx = null;
+  function unlockAlertAudio() {
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
-      const ctx = new Ctx();
+      sharedAudioCtx = sharedAudioCtx || new Ctx();
+      if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume().catch(() => {});
+    } catch (_) { /* ignore */ }
+  }
+  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, unlockAlertAudio, { passive: true }));
+
+  function playAlertRing() {
+    try {
+      unlockAlertAudio();
+      const ctx = sharedAudioCtx;
+      if (!ctx) return;
       const now = ctx.currentTime;
-      [0, 0.2].forEach((offset, idx) => {
+      const notes = [784, 1046.5, 1318.5, 784, 1046.5, 1318.5];
+      const offsets = [0, 0.14, 0.28, 0.55, 0.69, 0.83];
+      notes.forEach((freq, idx) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(idx === 0 ? 784 : 1046.5, now + offset);
-        gain.gain.setValueAtTime(0.24, now + offset);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.2);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + offsets[idx]);
+        gain.gain.setValueAtTime(0.001, now + offsets[idx]);
+        gain.gain.exponentialRampToValueAtTime(0.32, now + offsets[idx] + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offsets[idx] + 0.14);
         osc.connect(gain);
         gain.connect(ctx.destination);
-        osc.start(now + offset);
-        osc.stop(now + offset + 0.22);
+        osc.start(now + offsets[idx]);
+        osc.stop(now + offsets[idx] + 0.15);
       });
     } catch (_) { /* ignore */ }
-    try { if (navigator.vibrate) navigator.vibrate([300, 120, 300]); } catch (_) { /* ignore */ }
+    try { if (navigator.vibrate) navigator.vibrate([300, 120, 300, 120, 300]); } catch (_) { /* ignore */ }
   }
 
   async function notifyNewKitchenOrders(newOrders) {
@@ -343,7 +357,14 @@
               <button type="submit" ${canWd ? '' : 'disabled'} class="w-full py-2.5 rounded-xl bg-bhookzy-charcoal text-white text-xs font-extrabold disabled:opacity-40">Request Payout →</button>
             </form>
           </div>
-          <div class="md:col-span-7 space-y-2">
+          <div class="md:col-span-7 space-y-3">
+            ${(w.daily || []).length ? `<div class="rounded-2xl border border-bhookzy-border p-3 bg-[#FAF8F5] space-y-1.5">
+              <h3 class="font-display font-extrabold text-xs uppercase text-gray-600">📅 Daily Kitchen Earnings Breakdown</h3>
+              <div class="overflow-x-auto"><table class="w-full text-left text-xs">
+                <thead class="border-b border-bhookzy-border text-[11px] text-gray-500 uppercase"><tr><th class="py-1.5 pr-2">Date</th><th class="py-1.5 pr-2">Orders</th><th class="py-1.5 pr-2">Food Total</th><th class="py-1.5 pr-2">Fee (${100 - share}%)</th><th class="py-1.5 text-right">Kitchen (${share}%)</th></tr></thead>
+                <tbody class="divide-y divide-bhookzy-border/50">${(w.daily || []).map((day) => `<tr><td class="py-1.5 pr-2 font-bold">${esc(day.date)}</td><td class="py-1.5 pr-2 font-extrabold">${day.orders}</td><td class="py-1.5 pr-2">${rs(day.food_total)}</td><td class="py-1.5 pr-2 text-gray-500">${rs(day.platform_fee)}</td><td class="py-1.5 text-right font-extrabold text-emerald-700">${rs(day.kitchen_earnings)}</td></tr>`).join('')}</tbody>
+              </table></div>
+            </div>` : ''}
             <h3 class="font-display font-extrabold text-sm">Payout History</h3>
             ${(d.withdrawals || []).length ? (d.withdrawals || []).map((wd) => `
               <div class="rounded-2xl border border-bhookzy-border p-3 flex items-center justify-between gap-2 text-xs">
@@ -414,6 +435,7 @@
               }"><span class="w-2 h-2 rounded-full ${p.is_online ? 'bg-lime-300 animate-pulse' : 'bg-gray-400'}"></span>${p.is_online ? 'Kitchen Online · Orders ON' : 'Offline · Turn Kitchen ON'}</button>
               ${STATE.notifPerm !== 'granted' && STATE.notifPerm !== 'unsupported' ? `<button type="button" data-act="enable-alerts" class="px-3 py-2 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-xs font-extrabold">🔔 Enable Alerts</button>` : ''}
             ` : ''}
+            <button type="button" data-act="test-sound" class="px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-extrabold hover:bg-gray-100">🔊 Test Sound</button>
             <button type="button" data-act="refresh" class="px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-extrabold">↻ Refresh</button>
           </div>
         </div>
@@ -439,9 +461,9 @@
           ` : '';
         })() : ''}
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5"><div class="text-[11px] font-bold text-emerald-800">Available Wallet</div><div class="font-display text-2xl font-extrabold text-emerald-900 mt-0.5">${rs(w.available_balance)}</div></div>
-          <div class="rounded-2xl bg-[#FAF8F5] border border-bhookzy-border p-3.5"><div class="text-[11px] font-bold text-gray-500">Total Kitchen Earnings</div><div class="font-display text-2xl font-extrabold mt-0.5">${rs(w.total_earnings)}</div></div>
-          <div class="rounded-2xl bg-[#FAF8F5] border border-bhookzy-border p-3.5"><div class="text-[11px] font-bold text-gray-500">Delivered Orders</div><div class="font-display text-2xl font-extrabold mt-0.5">${Number(w.delivered_count || 0)}</div></div>
+          <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5"><div class="text-[11px] font-bold text-emerald-800">Today's Orders (Aaj)</div><div class="font-display text-2xl font-extrabold text-emerald-900 mt-0.5">${Number(w.today_orders || 0)} <span class="text-xs font-bold">· ${rs(w.today_earnings)}</span></div><div class="text-[10.5px] text-emerald-800 mt-0.5">Platform Fee: ${rs(w.today_platform_fee)}</div></div>
+          <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5"><div class="text-[11px] font-bold text-emerald-800">Wallet Balance Due</div><div class="font-display text-2xl font-extrabold text-emerald-900 mt-0.5">${rs(w.available_balance)}</div></div>
+          <div class="rounded-2xl bg-[#FAF8F5] border border-bhookzy-border p-3.5"><div class="text-[11px] font-bold text-gray-500">Lifetime Earned (${Number(w.delivered_count || 0)})</div><div class="font-display text-2xl font-extrabold mt-0.5">${rs(w.total_earnings)}</div></div>
           <div class="rounded-2xl bg-amber-50 border border-amber-200 p-3.5"><div class="text-[11px] font-bold text-amber-800">Kitchen Share</div><div class="font-display text-2xl font-extrabold text-amber-900 mt-0.5">${share}%</div></div>
         </div>
       </section>
@@ -539,6 +561,9 @@
     } else if (act === 'dash-tab') {
       STATE.dashTab = btn.dataset.tab || 'orders';
       render();
+    } else if (act === 'test-sound') {
+      playAlertRing();
+      toast('🔔 Kitchen order alert bell tested!');
     } else if (act === 'refresh') {
       await loadDashboard();
       render();

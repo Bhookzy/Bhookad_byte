@@ -2,7 +2,9 @@
 const express = require('express');
 const { z } = require('zod');
 const db = require('../db');
-const { asyncH, parse, badRequest, notFound, conflict, slugify } = require('../lib/util');
+const { asyncH, parse, badRequest, notFound, conflict, slugify, todayStr } = require('../lib/util');
+const config = require('../config');
+const A = require('../lib/analytics');
 const { text, optText, id } = require('../lib/schemas');
 const { getSettings, saveGroup, bumpMenuVersion } = require('../lib/settings');
 const { saveImage } = require('../lib/media');
@@ -31,6 +33,94 @@ router.put('/program', requireOwner, asyncH(async (req, res) => {
     policy_version: b.policy_version,
   });
   res.json(b);
+}));
+
+// Restaurant Partner Today & Period Settlement Ledger
+router.get('/settlements', asyncH(async (req, res) => {
+  const q = req.query;
+  const isAll = q.range === 'all';
+  const range = isAll ? { range: 'all', from: null, to: null, label: 'All time' } : A.resolveRange({ range: q.range || 'today', from: q.from, to: q.to });
+  const today = todayStr();
+  const params = [config.timezone, today];
+  let periodCond = `o.status = 'delivered'`;
+  if (range.from && range.to) {
+    params.push(range.from, range.to);
+    periodCond += ` AND (COALESCE(o.delivered_at, o.created_at) AT TIME ZONE $1)::date BETWEEN $3::date AND $4::date`;
+  }
+
+  const rows = (await db.query(
+    `SELECT rp.id, rp.partner_code, rp.restaurant_name, rp.owner_name, rp.phone, rp.fssai_number,
+            rp.restaurant_id, rp.status, rp.is_online, rp.upi_id, rp.bank_account_holder, rp.bank_account_number, rp.bank_ifsc,
+            COUNT(*) FILTER (WHERE o.status = 'delivered' AND (COALESCE(o.delivered_at, o.created_at) AT TIME ZONE $1)::date = $2::date)::int AS today_orders,
+            COALESCE(SUM(GREATEST(0, o.subtotal - COALESCE(o.coupon_discount, 0))) FILTER (WHERE o.status = 'delivered' AND (COALESCE(o.delivered_at, o.created_at) AT TIME ZONE $1)::date = $2::date), 0)::int AS today_food_total,
+            COALESCE(SUM(o.restaurant_net_earning) FILTER (WHERE o.status = 'delivered' AND (COALESCE(o.delivered_at, o.created_at) AT TIME ZONE $1)::date = $2::date), 0)::int AS today_kitchen_share,
+            COUNT(*) FILTER (WHERE ${periodCond})::int AS period_orders,
+            COALESCE(SUM(GREATEST(0, o.subtotal - COALESCE(o.coupon_discount, 0))) FILTER (WHERE ${periodCond}), 0)::int AS period_food_total,
+            COALESCE(SUM(o.restaurant_net_earning) FILTER (WHERE ${periodCond}), 0)::int AS period_kitchen_share,
+            COALESCE(SUM(o.restaurant_net_earning) FILTER (WHERE o.status = 'delivered'), 0)::int AS lifetime_earned,
+            (SELECT COALESCE(SUM(w.amount), 0)::int FROM restaurant_partner_withdrawals w WHERE w.partner_id = rp.id AND w.status = 'paid') AS total_paid,
+            (SELECT COALESCE(SUM(w.amount), 0)::int FROM restaurant_partner_withdrawals w WHERE w.partner_id = rp.id AND w.status = 'pending') AS pending_payouts
+       FROM restaurant_partners rp
+       LEFT JOIN orders o ON o.restaurant_id = rp.restaurant_id
+      GROUP BY rp.id
+      ORDER BY today_orders DESC, period_orders DESC, rp.created_at DESC`,
+    params,
+  )).rows.map((r) => ({
+    ...r,
+    today_platform_fee: Math.max(0, (r.today_food_total || 0) - (r.today_kitchen_share || 0)),
+    period_platform_fee: Math.max(0, (r.period_food_total || 0) - (r.period_kitchen_share || 0)),
+    balance_due: Math.max(0, (r.lifetime_earned || 0) - (r.total_paid || 0) - (r.pending_payouts || 0)),
+  }));
+
+  const totals = rows.reduce((t, r) => ({
+    today_orders: t.today_orders + r.today_orders,
+    today_food_total: t.today_food_total + r.today_food_total,
+    today_kitchen_share: t.today_kitchen_share + r.today_kitchen_share,
+    today_platform_fee: t.today_platform_fee + r.today_platform_fee,
+    period_orders: t.period_orders + r.period_orders,
+    period_kitchen_share: t.period_kitchen_share + r.period_kitchen_share,
+    total_paid: t.total_paid + r.total_paid,
+    balance_due: t.balance_due + r.balance_due,
+  }), { today_orders: 0, today_food_total: 0, today_kitchen_share: 0, today_platform_fee: 0, period_orders: 0, period_kitchen_share: 0, total_paid: 0, balance_due: 0 });
+
+  res.json({ range, today_date: today, rows, totals });
+}));
+
+router.post('/:id/settle', requireOwner, asyncH(async (req, res) => {
+  const partnerId = parse(id, req.params.id);
+  const b = parse(z.object({
+    amount: z.coerce.number().int().min(1, 'Enter payout amount'),
+    payout_method: z.enum(['upi', 'bank']),
+    transaction_ref: text(2, 120),
+    admin_note: optText(300),
+  }), req.body);
+
+  const row = await db.tx(async (client) => {
+    const rp = (await client.query('SELECT * FROM restaurant_partners WHERE id = $1 FOR UPDATE', [partnerId])).rows[0];
+    if (!rp) throw notFound('Restaurant partner not found.');
+    const earned = rp.restaurant_id ? ((await client.query(
+      `SELECT COALESCE(SUM(restaurant_net_earning) FILTER (WHERE status = 'delivered'), 0)::int AS e FROM orders WHERE restaurant_id = $1`,
+      [rp.restaurant_id],
+    )).rows[0].e || 0) : 0;
+    const paidOrPending = (await client.query(
+      `SELECT COALESCE(SUM(amount) FILTER (WHERE status IN ('paid', 'pending')), 0)::int AS p FROM restaurant_partner_withdrawals WHERE partner_id = $1`,
+      [partnerId],
+    )).rows[0].p || 0;
+    const available = Math.max(0, earned - paidOrPending);
+    if (b.amount > available) throw badRequest(`Amount exceeds kitchen balance due (₹${available}).`, 'EXCEEDS_BALANCE');
+
+    const details = b.payout_method === 'upi'
+      ? { upi_id: rp.upi_id || 'Direct UPI' }
+      : { account_holder: rp.bank_account_holder || rp.owner_name, account_number_masked: rp.bank_account_number ? `XXXX${rp.bank_account_number.slice(-4)}` : 'Bank', ifsc: rp.bank_ifsc || '' };
+
+    return (await client.query(
+      `INSERT INTO restaurant_partner_withdrawals (partner_id, amount, payout_method, payout_details, status, transaction_ref, admin_note, processed_by, processed_at)
+       VALUES ($1,$2,$3,$4::jsonb,'paid',$5,$6,$7,now()) RETURNING *`,
+      [partnerId, b.amount, b.payout_method, JSON.stringify(details), b.transaction_ref, b.admin_note || 'Direct Admin settlement', req.admin.id],
+    )).rows[0];
+  });
+  await audit(req, 'restaurant_partner.direct_settle', 'restaurant_partner', partnerId, { amount: b.amount, ref: b.transaction_ref });
+  res.status(201).json(row);
 }));
 
 router.get('/withdrawals', asyncH(async (req, res) => {

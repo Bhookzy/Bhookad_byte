@@ -2,7 +2,9 @@
 const express = require('express');
 const { z } = require('zod');
 const db = require('../db');
-const { asyncH, parse, badRequest, notFound, conflict } = require('../lib/util');
+const { asyncH, parse, badRequest, notFound, conflict, todayStr } = require('../lib/util');
+const config = require('../config');
+const A = require('../lib/analytics');
 const { text, optText, id } = require('../lib/schemas');
 const { getSettings, saveGroup } = require('../lib/settings');
 const { requireOwner, audit } = require('../middleware/auth');
@@ -31,6 +33,95 @@ router.put('/program', requireOwner, asyncH(async (req, res) => {
     policy_version: b.policy_version,
   });
   res.json(b);
+}));
+
+// Delivery Partner Today & Period Settlement Ledger
+router.get('/settlements', asyncH(async (req, res) => {
+  const q = req.query;
+  const isAll = q.range === 'all';
+  const range = isAll ? { range: 'all', from: null, to: null, label: 'All time' } : A.resolveRange({ range: q.range || 'today', from: q.from, to: q.to });
+  const today = todayStr();
+  const params = [config.timezone, today];
+  let periodCond = `o.status = 'delivered'`;
+  if (range.from && range.to) {
+    params.push(range.from, range.to);
+    periodCond += ` AND (COALESCE(o.delivered_at, o.created_at) AT TIME ZONE $1)::date BETWEEN $3::date AND $4::date`;
+  }
+
+  const rows = (await db.query(
+    `SELECT dp.id, dp.partner_code, dp.full_name, dp.phone, dp.vehicle_type, dp.status, dp.is_online,
+            dp.upi_id, dp.bank_account_holder, dp.bank_account_number, dp.bank_ifsc,
+            COUNT(*) FILTER (WHERE o.status = 'delivered' AND (COALESCE(o.delivered_at, o.created_at) AT TIME ZONE $1)::date = $2::date)::int AS today_deliveries,
+            COALESCE(SUM(o.delivery_fee) FILTER (WHERE o.status = 'delivered' AND (COALESCE(o.delivered_at, o.created_at) AT TIME ZONE $1)::date = $2::date), 0)::int AS today_delivery_fees,
+            COALESCE(SUM(o.partner_earning) FILTER (WHERE o.status = 'delivered' AND (COALESCE(o.delivered_at, o.created_at) AT TIME ZONE $1)::date = $2::date), 0)::int AS today_partner_share,
+            COUNT(*) FILTER (WHERE ${periodCond})::int AS period_deliveries,
+            COALESCE(SUM(o.delivery_fee) FILTER (WHERE ${periodCond}), 0)::int AS period_delivery_fees,
+            COALESCE(SUM(o.partner_earning) FILTER (WHERE ${periodCond}), 0)::int AS period_partner_share,
+            COALESCE(SUM(o.partner_earning) FILTER (WHERE o.status = 'delivered'), 0)::int AS lifetime_earned,
+            (SELECT COALESCE(SUM(w.amount), 0)::int FROM partner_withdrawals w WHERE w.partner_id = dp.id AND w.status = 'paid') AS total_paid,
+            (SELECT COALESCE(SUM(w.amount), 0)::int FROM partner_withdrawals w WHERE w.partner_id = dp.id AND w.status = 'pending') AS pending_payouts
+       FROM delivery_partners dp
+       LEFT JOIN orders o ON o.delivery_partner_id = dp.id
+      GROUP BY dp.id
+      ORDER BY today_deliveries DESC, period_deliveries DESC, dp.created_at DESC`,
+    params,
+  )).rows.map((r) => ({
+    ...r,
+    today_company_share: Math.max(0, (r.today_delivery_fees || 0) - (r.today_partner_share || 0)),
+    period_company_share: Math.max(0, (r.period_delivery_fees || 0) - (r.period_partner_share || 0)),
+    balance_due: Math.max(0, (r.lifetime_earned || 0) - (r.total_paid || 0) - (r.pending_payouts || 0)),
+  }));
+
+  const totals = rows.reduce((t, r) => ({
+    today_deliveries: t.today_deliveries + r.today_deliveries,
+    today_delivery_fees: t.today_delivery_fees + r.today_delivery_fees,
+    today_partner_share: t.today_partner_share + r.today_partner_share,
+    today_company_share: t.today_company_share + r.today_company_share,
+    period_deliveries: t.period_deliveries + r.period_deliveries,
+    period_partner_share: t.period_partner_share + r.period_partner_share,
+    total_paid: t.total_paid + r.total_paid,
+    balance_due: t.balance_due + r.balance_due,
+  }), { today_deliveries: 0, today_delivery_fees: 0, today_partner_share: 0, today_company_share: 0, period_deliveries: 0, period_partner_share: 0, total_paid: 0, balance_due: 0 });
+
+  res.json({ range, today_date: today, rows, totals });
+}));
+
+// Direct Admin Payout Settlement for a Delivery Partner
+router.post('/:id/settle', requireOwner, asyncH(async (req, res) => {
+  const partnerId = parse(id, req.params.id);
+  const b = parse(z.object({
+    amount: z.coerce.number().int().min(1, 'Enter payout amount'),
+    payout_method: z.enum(['upi', 'bank']),
+    transaction_ref: text(2, 120),
+    admin_note: optText(300),
+  }), req.body);
+
+  const row = await db.tx(async (client) => {
+    const dp = (await client.query('SELECT * FROM delivery_partners WHERE id = $1 FOR UPDATE', [partnerId])).rows[0];
+    if (!dp) throw notFound('Delivery partner not found.');
+    const earned = (await client.query(
+      `SELECT COALESCE(SUM(partner_earning) FILTER (WHERE status = 'delivered'), 0)::int AS e FROM orders WHERE delivery_partner_id = $1`,
+      [partnerId],
+    )).rows[0].e || 0;
+    const paidOrPending = (await client.query(
+      `SELECT COALESCE(SUM(amount) FILTER (WHERE status IN ('paid', 'pending')), 0)::int AS p FROM partner_withdrawals WHERE partner_id = $1`,
+      [partnerId],
+    )).rows[0].p || 0;
+    const available = Math.max(0, earned - paidOrPending);
+    if (b.amount > available) throw badRequest(`Amount exceeds partner balance due (₹${available}).`, 'EXCEEDS_BALANCE');
+
+    const details = b.payout_method === 'upi'
+      ? { upi_id: dp.upi_id || 'Direct UPI' }
+      : { account_holder: dp.bank_account_holder || dp.full_name, account_number_masked: dp.bank_account_number ? `XXXX${dp.bank_account_number.slice(-4)}` : 'Bank', ifsc: dp.bank_ifsc || '' };
+
+    return (await client.query(
+      `INSERT INTO partner_withdrawals (partner_id, amount, payout_method, payout_details, status, transaction_ref, admin_note, processed_by, processed_at)
+       VALUES ($1,$2,$3,$4::jsonb,'paid',$5,$6,$7,now()) RETURNING *`,
+      [partnerId, b.amount, b.payout_method, JSON.stringify(details), b.transaction_ref, b.admin_note || 'Direct Admin settlement', req.admin.id],
+    )).rows[0];
+  });
+  await audit(req, 'partner.direct_settle', 'delivery_partner', partnerId, { amount: b.amount, ref: b.transaction_ref });
+  res.status(201).json(row);
 }));
 
 // Delivery partner withdrawals & payout history

@@ -6,7 +6,7 @@ const sharp = require('sharp');
 const { z } = require('zod');
 const db = require('../db');
 const config = require('../config');
-const { asyncH, parse, HttpError, badRequest, notFound, conflict, forbidden, sha256 } = require('../lib/util');
+const { asyncH, parse, HttpError, badRequest, notFound, conflict, forbidden, sha256, todayStr } = require('../lib/util');
 const { text, optText, phone, normalisePhone, bool } = require('../lib/schemas');
 const { hashPassword, verifyPassword, dummyVerify, passwordProblem } = require('../lib/security');
 const { sniff } = require('../lib/media');
@@ -108,14 +108,30 @@ async function processDocImage(file, field) {
 }
 
 async function computeWallet(partnerId) {
+  const today = todayStr();
   const earnRow = (await db.query(
     `SELECT COALESCE(SUM(delivery_fee) FILTER (WHERE status = 'delivered'), 0)::int AS total_delivery_fees,
             COALESCE(SUM(partner_earning) FILTER (WHERE status = 'delivered'), 0)::int AS total_earnings,
             COUNT(*) FILTER (WHERE status = 'delivered')::int AS delivered_count,
-            COUNT(*) FILTER (WHERE status NOT IN ('delivered', 'cancelled'))::int AS active_count
+            COUNT(*) FILTER (WHERE status NOT IN ('delivered', 'cancelled'))::int AS active_count,
+            COUNT(*) FILTER (WHERE status = 'delivered' AND (COALESCE(delivered_at, created_at) AT TIME ZONE $2)::date = $3::date)::int AS today_deliveries,
+            COALESCE(SUM(delivery_fee) FILTER (WHERE status = 'delivered' AND (COALESCE(delivered_at, created_at) AT TIME ZONE $2)::date = $3::date), 0)::int AS today_delivery_fees,
+            COALESCE(SUM(partner_earning) FILTER (WHERE status = 'delivered' AND (COALESCE(delivered_at, created_at) AT TIME ZONE $2)::date = $3::date), 0)::int AS today_earnings
        FROM orders WHERE delivery_partner_id = $1`,
-    [partnerId],
+    [partnerId, config.timezone, today],
   )).rows[0];
+  const daily = (await db.query(
+    `SELECT ((COALESCE(delivered_at, created_at) AT TIME ZONE $2)::date)::text AS date,
+            COUNT(*)::int AS deliveries,
+            COALESCE(SUM(delivery_fee), 0)::int AS delivery_fees,
+            COALESCE(SUM(partner_earning), 0)::int AS partner_earnings
+       FROM orders
+      WHERE delivery_partner_id = $1 AND status = 'delivered'
+      GROUP BY 1
+      ORDER BY 1 DESC
+      LIMIT 30`,
+    [partnerId, config.timezone],
+  )).rows.map((r) => ({ ...r, company_share: Math.max(0, (r.delivery_fees || 0) - (r.partner_earnings || 0)) }));
   const wdRow = (await db.query(
     `SELECT COALESCE(SUM(amount) FILTER (WHERE status = 'paid'), 0)::int AS withdrawn_paid,
             COALESCE(SUM(amount) FILTER (WHERE status = 'pending'), 0)::int AS withdrawn_pending
@@ -133,6 +149,12 @@ async function computeWallet(partnerId) {
     available_balance: Math.max(0, totalEarnings - paid - pending),
     delivered_count: earnRow.delivered_count || 0,
     active_count: earnRow.active_count || 0,
+    today_date: today,
+    today_deliveries: earnRow.today_deliveries || 0,
+    today_delivery_fees: earnRow.today_delivery_fees || 0,
+    today_earnings: earnRow.today_earnings || 0,
+    today_company_share: Math.max(0, (earnRow.today_delivery_fees || 0) - (earnRow.today_earnings || 0)),
+    daily,
   };
 }
 

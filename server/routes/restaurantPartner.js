@@ -6,7 +6,7 @@ const sharp = require('sharp');
 const { z } = require('zod');
 const db = require('../db');
 const config = require('../config');
-const { asyncH, parse, HttpError, badRequest, notFound, conflict, forbidden, sha256, slugify } = require('../lib/util');
+const { asyncH, parse, HttpError, badRequest, notFound, conflict, forbidden, sha256, slugify, todayStr } = require('../lib/util');
 const { text, optText, phone, normalisePhone, bool, money } = require('../lib/schemas');
 const { hashPassword, verifyPassword, dummyVerify, passwordProblem } = require('../lib/security');
 const { sniff, saveImage } = require('../lib/media');
@@ -114,13 +114,30 @@ async function processDocImage(file, label) {
 }
 
 async function computeWallet(partnerId, restaurantId) {
+  const today = todayStr();
   const earnRow = restaurantId ? (await db.query(
     `SELECT COALESCE(SUM(restaurant_net_earning) FILTER (WHERE status = 'delivered'), 0)::int AS total_earnings,
             COUNT(*) FILTER (WHERE status = 'delivered')::int AS delivered_count,
-            COUNT(*) FILTER (WHERE status NOT IN ('delivered', 'cancelled'))::int AS active_count
+            COUNT(*) FILTER (WHERE status NOT IN ('delivered', 'cancelled'))::int AS active_count,
+            COUNT(*) FILTER (WHERE status = 'delivered' AND (COALESCE(delivered_at, created_at) AT TIME ZONE $2)::date = $3::date)::int AS today_orders,
+            COALESCE(SUM(GREATEST(0, subtotal - COALESCE(coupon_discount, 0))) FILTER (WHERE status = 'delivered' AND (COALESCE(delivered_at, created_at) AT TIME ZONE $2)::date = $3::date), 0)::int AS today_food_total,
+            COALESCE(SUM(restaurant_net_earning) FILTER (WHERE status = 'delivered' AND (COALESCE(delivered_at, created_at) AT TIME ZONE $2)::date = $3::date), 0)::int AS today_earnings
        FROM orders WHERE restaurant_id = $1`,
-    [restaurantId],
-  )).rows[0] : { total_earnings: 0, delivered_count: 0, active_count: 0 };
+    [restaurantId, config.timezone, today],
+  )).rows[0] : { total_earnings: 0, delivered_count: 0, active_count: 0, today_orders: 0, today_food_total: 0, today_earnings: 0 };
+
+  const daily = restaurantId ? (await db.query(
+    `SELECT ((COALESCE(delivered_at, created_at) AT TIME ZONE $2)::date)::text AS date,
+            COUNT(*)::int AS orders,
+            COALESCE(SUM(GREATEST(0, subtotal - COALESCE(coupon_discount, 0))), 0)::int AS food_total,
+            COALESCE(SUM(restaurant_net_earning), 0)::int AS kitchen_earnings
+       FROM orders
+      WHERE restaurant_id = $1 AND status = 'delivered'
+      GROUP BY 1
+      ORDER BY 1 DESC
+      LIMIT 30`,
+    [restaurantId, config.timezone],
+  )).rows.map((r) => ({ ...r, platform_fee: Math.max(0, (r.food_total || 0) - (r.kitchen_earnings || 0)) })) : [];
 
   const wdRow = (await db.query(
     `SELECT COALESCE(SUM(amount) FILTER (WHERE status = 'paid'), 0)::int AS withdrawn_paid,
@@ -138,6 +155,12 @@ async function computeWallet(partnerId, restaurantId) {
     available_balance: Math.max(0, totalEarnings - paid - pending),
     delivered_count: earnRow.delivered_count || 0,
     active_count: earnRow.active_count || 0,
+    today_date: today,
+    today_orders: earnRow.today_orders || 0,
+    today_food_total: earnRow.today_food_total || 0,
+    today_earnings: earnRow.today_earnings || 0,
+    today_platform_fee: Math.max(0, (earnRow.today_food_total || 0) - (earnRow.today_earnings || 0)),
+    daily,
   };
 }
 

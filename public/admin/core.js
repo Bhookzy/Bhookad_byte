@@ -192,7 +192,7 @@ A.actions['change-password'] = () => {
 /* ---------------- navigation / router ---------------- */
 A.NAV = [
   ['dashboard', 'Dashboard', '📊'], ['orders', 'Orders', '🧾'], ['payments', 'Payments', '💳'], ['reports', 'Sales & Reports', '💹'], ['menu', 'Menu & Dishes', '🍽️'],
-  ['restaurants', 'Restaurants', '🏪', true], ['coupons', 'Coupons', '🎟️', true], ['customers', 'Customers', '👥', true], ['partners', 'Delivery Partners', '🛵', true], ['restaurantPartners', 'Restaurant Partners', '🏬', true], ['reviews', 'Reviews', '⭐', true],
+  ['restaurants', 'Restaurants', '🏪', true], ['coupons', 'Coupons', '🎟️', true], ['customers', 'Customers', '👥', true], ['partners', 'Delivery Partners', '🛵', true], ['restaurantPartners', 'Restaurant Partners', '🏬', true], ['settlements', 'Partner Settlements', '💼', true], ['reviews', 'Reviews', '⭐', true],
   ['settings', 'Settings', '⚙️', true], ['team', 'Team', '🔐', true], ['activity', 'Activity Log', '📜', true],
 ];
 A.isOwner = () => A.user && A.user.role === 'owner';
@@ -215,7 +215,7 @@ window.addEventListener('hashchange', () => A.route());
 A.start = (user) => {
   A.user = user; $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden');
   $('#userName').textContent = user.full_name; $('#userRole').textContent = user.role === 'owner' ? 'Owner' : 'Restaurant manager';
-  $('#loginError').classList.add('hidden'); A.renderNav(); A.setSound(A.store.get('bkz_admin_sound', false)); A.startPolling(); A.route();
+  $('#loginError').classList.add('hidden'); A.renderNav(); A.setSound(A.store.get('bkz_admin_sound', true)); A.startPolling(); A.route();
 };
 
 /* ---------------- store on/close system + live order polling + optional sound ---------------- */
@@ -277,18 +277,48 @@ A.submits['confirm-close-store'] = async (f) => {
   btn.disabled = false;
   if (ok && closeStoreModal) { closeStoreModal.close(); closeStoreModal = null; }
 };
-A.setSound = (on) => { A.state.sound = on; A.store.set('bkz_admin_sound', on); const b = $('#soundBtn'); b.textContent = on ? '🔔 Sound on' : '🔕 Sound off'; b.setAttribute('aria-pressed', String(on)); };
+function unlockAdminAudio() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  } catch (_) { /* unsupported */ }
+}
+['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, unlockAdminAudio, { passive: true }));
+A.setSound = (on) => { A.state.sound = on; A.store.set('bkz_admin_sound', on); const b = $('#soundBtn'); if (b) { b.textContent = on ? '🔔 Sound on' : '🔕 Sound off'; b.setAttribute('aria-pressed', String(on)); } };
 A.actions['toggle-sound'] = () => {
   const on = !A.state.sound;
   A.setSound(on);
   if (on) {
-    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); A.beep(); } catch (_) { /* unsupported */ }
+    unlockAdminAudio();
+    A.beep();
     if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
       try { Notification.requestPermission().catch(() => {}); } catch (_) { /* ignore */ }
     }
   }
 };
-A.beep = () => { if (!A.state.sound) return; try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); [880, 1175].forEach((f, i) => { const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.frequency.value = f; o.connect(g); g.connect(audioCtx.destination); const t = audioCtx.currentTime + i * 0.2; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18); o.start(t); o.stop(t + 0.2); }); } catch (_) { /* needs a user gesture first */ } };
+A.beep = () => {
+  if (!A.state.sound) return;
+  try {
+    unlockAdminAudio();
+    if (!audioCtx) return;
+    const notes = [880, 1175, 1568, 880, 1175, 1568];
+    const offsets = [0, 0.14, 0.28, 0.55, 0.69, 0.83];
+    notes.forEach((f, i) => {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'triangle';
+      o.frequency.value = f;
+      o.connect(g);
+      g.connect(audioCtx.destination);
+      const t = audioCtx.currentTime + offsets[i];
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.32, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+      o.start(t);
+      o.stop(t + 0.14);
+    });
+  } catch (_) { /* needs a user gesture first */ }
+};
 async function pollOnce() {
   if (!A.user || document.hidden) return;
   try {
