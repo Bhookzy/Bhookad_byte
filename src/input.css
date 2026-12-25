@@ -35,4 +35,32 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
 img { content-visibility: auto; }
 .dish-card { content-visibility: auto; contain-intrinsic-size: 0 150px; }
+
+/* ---------- Two Food Worlds: Veg (Forest Green) & Non-Veg (Deep Crimson) ---------- */
+body.world-veg { background-color: #F4F9F5; }
+body.world-nonveg { background-color: #FDF5F5; }
+
+body.world-veg .ff-world-header {
+  background: linear-gradient(135deg, #084C24 0%, #0F6E37 100%);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+body.world-nonveg .ff-world-header {
+  background: linear-gradient(135deg, #7A0E12 0%, #B91C22 100%);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+body.world-veg .ff-world-hero {
+  background: linear-gradient(135deg, #07431F 0%, #0D6532 55%, #16803E 100%);
+}
+body.world-nonveg .ff-world-hero {
+  background: linear-gradient(135deg, #6A0B0F 0%, #A9151B 55%, #D12529 100%);
+}
+
+body.world-veg .ff-world-cartbar {
+  background: linear-gradient(90deg, #084C24 0%, #12733A 100%);
+}
+body.world-nonveg .ff-world-cartbar {
+  background: linear-gradient(90deg, #7A0E12 0%, #C61D22 100%);
+}
+
 @media print { header, nav, aside, #mobileBottomBar, #toastBanner { display: none !important; } }

@@ -14,6 +14,7 @@ const schema = z.object({
   name: text(2, 80),
   description: optText(600, true),
   cuisine_text: optText(160),
+  food_scope: z.enum(['veg', 'non_veg', 'both']).default('veg'),
   logo_url: imageUrl, cover_url: imageUrl,
   address: optText(240), area: optText(80), phone: optText(20),
   contact_numbers: z.array(text(5, 20)).max(6).optional().default([]),
@@ -39,7 +40,7 @@ const schema = z.object({
     return { ...r, contact_numbers: nums, phone: nums[0] || r.phone || null };
   });
 
-const COLS = ['name', 'description', 'cuisine_text', 'logo_url', 'cover_url', 'address', 'area', 'phone', 'contact_numbers', 'maps_url', 'latitude', 'longitude', 'delivery_available',
+const COLS = ['name', 'description', 'cuisine_text', 'food_scope', 'logo_url', 'cover_url', 'address', 'area', 'phone', 'contact_numbers', 'maps_url', 'latitude', 'longitude', 'delivery_available',
   'min_order_value', 'delivery_charge', 'free_delivery_above', 'prep_time_min', 'est_delivery_min', 'est_delivery_max', 'online_ordering_enabled',
   'is_featured', 'is_active', 'sort_order', 'rating', 'rating_count_text'];
 

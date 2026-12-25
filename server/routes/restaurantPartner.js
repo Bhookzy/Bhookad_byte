@@ -440,7 +440,7 @@ router.post('/dishes', requireApprovedRestaurantPartner, dishUpload.single('imag
     price: money.refine((v) => v >= 1, 'Enter a valid selling price'),
     mrp: money.optional(),
     description: optText(500, true),
-    food_type: z.enum(['veg', 'vegan', 'other']).default('veg'),
+    food_type: z.enum(['veg', 'vegan', 'non_veg', 'egg', 'other']).default('veg'),
   }), req.body);
   const mrp = b.mrp && b.mrp >= b.price ? b.mrp : b.price;
   const restId = req.restPartner.restaurant_id;

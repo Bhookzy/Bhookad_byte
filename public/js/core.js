@@ -14,10 +14,13 @@ BK.store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* quota / private mode */ } },
   del(k) { try { localStorage.removeItem(k); } catch (_) { /* ignore */ } },
 };
-const KEYS = { cart: 'bkz_cart_v2', profile: 'bkz_profile_v2', orders: 'bkz_orders_v2', zone: 'bkz_zone_v2', coupon: 'bkz_coupon_v2' };
+const KEYS = { cart: 'bkz_cart_v2', profile: 'bkz_profile_v2', orders: 'bkz_orders_v2', zone: 'bkz_zone_v2', coupon: 'bkz_coupon_v2', world: 'bkz_world_v1' };
 BK.KEYS = KEYS;
-BK.cartKey = () => (BK.user ? `bkz_cart_u_${BK.user.id}` : KEYS.cart);
-BK.couponKey = () => (BK.user ? `bkz_coupon_u_${BK.user.id}` : KEYS.coupon);
+const savedWorld = BK.store.get(KEYS.world, 'veg');
+BK.world = savedWorld === 'nonveg' ? 'nonveg' : 'veg';
+BK.cartKey = () => (BK.user ? `bkz_cart_u_${BK.user.id}_${BK.world}` : `${KEYS.cart}_${BK.world}`);
+BK.legacyCartKey = () => (BK.user ? `bkz_cart_u_${BK.user.id}` : KEYS.cart);
+BK.couponKey = () => (BK.user ? `bkz_coupon_u_${BK.user.id}_${BK.world}` : `${KEYS.coupon}_${BK.world}`);
 
 /* ---------- API ---------- */
 async function api(path, { method = 'GET', body, signal } = {}) {

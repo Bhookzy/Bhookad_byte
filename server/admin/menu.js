@@ -114,7 +114,7 @@ const variantSchema = z.object({
 const addonSchema = z.object({ id: id.optional().nullable(), name: text(1, 60), price: money, cost: money.default(0), is_active: bool.default(true) });
 const productSchema = z.object({
   restaurant_id: id, category_id: id, name: text(2, 120), description: optText(500, true), keywords: optText(300),
-  image_url: imageUrl, food_type: z.enum(['veg', 'vegan', 'other']).default('veg'),
+  image_url: imageUrl, food_type: z.enum(['veg', 'vegan', 'non_veg', 'egg', 'other']).default('veg'),
   is_bestseller: bool.default(false), is_featured: bool.default(false), is_active: bool.default(true),
   prep_time_min: z.union([z.null(), z.literal(''), z.coerce.number().int().min(0).max(240)]).optional().transform((v) => (v === '' || v === undefined ? null : v)),
   spice_options: z.array(text(1, 24)).max(6).default([]),
@@ -145,6 +145,11 @@ router.get('/products', asyncH(async (req, res) => {
   else if (q.status === 'inactive') where += ' AND NOT p.is_active';
   else if (q.status === 'out_of_stock') where += ' AND COALESCE(a.in_stock, TRUE) = FALSE';
   else if (q.status === 'bestseller') where += ' AND p.is_bestseller';
+  else if (q.status === 'veg') where += ` AND p.food_type IN ('veg','vegan')`;
+  else if (q.status === 'non_veg') where += ` AND p.food_type IN ('non_veg','egg')`;
+  if (q.food_type && ['veg', 'vegan', 'non_veg', 'egg', 'other'].includes(q.food_type)) {
+    params.push(q.food_type); where += ` AND p.food_type = $${params.length}`;
+  }
   if (q.q) { params.push(`%${String(q.q).slice(0, 60).replace(/[%_\\]/g, '\\$&')}%`); where += ` AND (p.name ILIKE $${params.length} OR p.keywords ILIKE $${params.length})`; }
   const total = (await db.query(`SELECT count(*)::int AS n FROM products p LEFT JOIN product_availability a ON a.product_id = p.id WHERE ${where}`, params)).rows[0].n;
   const pageSize = Math.min(200, Math.max(1, parseInt(q.page_size, 10) || 50));

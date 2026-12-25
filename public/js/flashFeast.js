@@ -47,7 +47,12 @@
 
   function syncFromMenu() {
     if (BK.menu && Array.isArray(BK.menu.hot_deals)) {
-      deals = BK.menu.hot_deals.filter((d) => d.available_qty > 0 && new Date(d.expires_at).getTime() > Date.now());
+      const wantNonVeg = BK.world === 'nonveg';
+      deals = BK.menu.hot_deals.filter((d) => {
+        if (d.available_qty <= 0 || new Date(d.expires_at).getTime() <= Date.now()) return false;
+        const isNV = d.food_type === 'non_veg' || d.food_type === 'egg';
+        return d.food_type === 'other' || (wantNonVeg ? isNV : !isNV);
+      });
     }
   }
 

@@ -505,9 +505,12 @@
       tabBody = `
         <div class="grid md:grid-cols-12 gap-4">
           <form data-submit="add-dish" class="md:col-span-5 rounded-2xl border border-bhookzy-border p-4 space-y-3 bg-[#FAF8F5]">
-            <h3 class="font-display font-extrabold text-sm">Add New Pure-Veg Dish</h3>
+            <h3 class="font-display font-extrabold text-sm">Add New Dish (Veg or Non-Veg)</h3>
             <label class="block"><span class="text-xs font-bold text-gray-700">Dish Name *</span><input name="name" required minlength="2" maxlength="120" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold"></label>
-            <label class="block"><span class="text-xs font-bold text-gray-700">Category *</span><input name="category_name" required minlength="2" maxlength="60" placeholder="e.g. Paneer Specials / Thali" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold"></label>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block"><span class="text-xs font-bold text-gray-700">Category *</span><input name="category_name" required minlength="2" maxlength="60" placeholder="e.g. Chicken / Paneer / Biryani" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold"></label>
+              <label class="block"><span class="text-xs font-bold text-gray-700">Food Type *</span><select name="food_type" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-bold"><option value="veg">🌿 Veg</option><option value="non_veg">🍗 Non-Veg</option><option value="egg">🥚 Egg (Non-Veg)</option><option value="vegan">🌱 Vegan</option></select></label>
+            </div>
             <div class="grid grid-cols-2 gap-2">
               <label class="block"><span class="text-xs font-bold text-gray-700">Selling Price (₹) *</span><input name="price" type="number" min="1" required class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-bold"></label>
               <label class="block"><span class="text-xs font-bold text-gray-700">MRP (₹)</span><input name="mrp" type="number" min="1" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-bold"></label>

@@ -2,6 +2,7 @@
 'use strict';
 BK.boot = async function boot() {
   BK.syncOnline();
+  BK.applyWorldTheme && BK.applyWorldTheme();
   BK.loadCart();
   BK.applyUserDefaultsToForm();
   BK.fillFormInputs();

@@ -475,13 +475,15 @@ async function listPublicHotDeals() {
 
   const { rows } = await db.query(
     `SELECT hd.id, hd.deal_code, hd.restaurant_id, hd.restaurant_name, r.slug AS restaurant_slug,
-            r.logo_url AS restaurant_logo, r.area AS restaurant_area,
+            r.logo_url AS restaurant_logo, r.area AS restaurant_area, r.food_scope AS restaurant_food_scope,
             hd.product_id, hd.variant_id, hd.food_name, hd.food_image,
+            COALESCE(p.food_type, CASE WHEN r.food_scope = 'non_veg' THEN 'non_veg' ELSE 'veg' END) AS food_type,
             hd.original_price, hd.discount_percent, hd.discounted_price,
             hd.initial_qty, hd.available_qty, hd.duration_hours, hd.starts_at, hd.expires_at,
             GREATEST(0, EXTRACT(EPOCH FROM (hd.expires_at - now())))::int AS seconds_left
        FROM hot_deals hd
        JOIN restaurants r ON r.id = hd.restaurant_id AND r.is_active
+       LEFT JOIN products p ON p.id = hd.product_id
       WHERE hd.status = 'ACTIVE'
         AND hd.available_qty > 0
         AND hd.expires_at > now()
@@ -497,6 +499,7 @@ async function listPublicHotDeals() {
     restaurant_slug: d.restaurant_slug,
     restaurant_logo: d.restaurant_logo,
     restaurant_area: d.restaurant_area,
+    food_type: d.food_type || 'veg',
     product_id: d.product_id,
     variant_id: d.variant_id,
     food_name: d.food_name,

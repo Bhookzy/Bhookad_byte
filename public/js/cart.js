@@ -9,11 +9,14 @@ const MAX_QTY = 25;
 
 /* ================= persistence ================= */
 function loadCart() {
-  const c = BK.store.get(BK.cartKey(), null);
+  let c = BK.store.get(BK.cartKey(), null);
+  if (!c && BK.world === 'veg' && BK.legacyCartKey) c = BK.store.get(BK.legacyCartKey(), null);
   if (c && Array.isArray(c.lines)) BK.cart = { restaurant_id: c.restaurant_id || null, lines: c.lines.filter((l) => l && l.pid && l.vid && l.qty > 0).slice(0, 40) };
   else BK.cart = { restaurant_id: null, lines: [] };
   BK.coupon = BK.store.get(BK.couponKey(), null);
 }
+BK.loadCart = loadCart;
+BK.saveCart = saveCart;
 const saveCart = () => { BK.store.set(BK.cartKey(), BK.cart); BK.store.set(BK.couponKey(), BK.coupon); };
 const saveProfile = () => { /* profile & addresses are persisted on the server */ };
 function applyUserDefaultsToForm() {
@@ -258,9 +261,10 @@ function renderCart() {
   const p = Math.min(100, thr ? Math.round((subtotal / thr) * 100) : 100); const remaining = Math.max(0, thr - subtotal);
   const msg = n === 0 ? `Add ${inr(thr)} for FREE delivery!` : subtotal >= thr ? `🎉 Unlocked FREE delivery (saved ${inr(chg)})!` : `Add ${inr(remaining)} more for FREE delivery!`;
   const rest = BK.idx.r.get(BK.cart.restaurant_id);
-  const etaTxt = rest && rest.est_delivery_min ? `⚡ ~${rest.est_delivery_min}–${rest.est_delivery_max || rest.est_delivery_min + 5} min delivery • 100% Pure Veg` : '100% Pure Veg • 3 KM Express';
-  if ($('deskBagSubLabel')) $('deskBagSubLabel').textContent = n > 0 ? etaTxt : '100% Pure Veg • 3 KM Express';
-  if ($('mobDrawerSubLabel')) $('mobDrawerSubLabel').textContent = n > 0 ? etaTxt : `100% Pure Veg • Free Delivery ${inr(thr)}+ (3 KM)`;
+  const worldLbl = BK.world === 'nonveg' ? 'Fresh Non-Veg Kitchens' : '100% Pure Veg';
+  const etaTxt = rest && rest.est_delivery_min ? `⚡ ~${rest.est_delivery_min}–${rest.est_delivery_max || rest.est_delivery_min + 5} min delivery • ${worldLbl}` : `${worldLbl} • 3 KM Express`;
+  if ($('deskBagSubLabel')) $('deskBagSubLabel').textContent = n > 0 ? etaTxt : `${worldLbl} • 3 KM Express`;
+  if ($('mobDrawerSubLabel')) $('mobDrawerSubLabel').textContent = n > 0 ? etaTxt : `${worldLbl} • Free Delivery ${inr(thr)}+ (3 KM)`;
   const note = n > 0 && rest && BK.menu.restaurants.length > 1 ? `🍽️ Your bag is from <strong>${esc(rest.name)}</strong>. Each order is prepared by one kitchen.` : '';
   const ups = n > 0 ? suggestAddons() : [];
   ['desk', 'mob'].forEach((pre) => {
