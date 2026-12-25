@@ -11,6 +11,7 @@ const { getSettings, publicSettings } = require('../lib/settings');
 const { loadPublicMenu } = require('../lib/catalog');
 const { quote, publicQuote } = require('../lib/pricing');
 const { createOrder, trackOrder, lookupDeviceOrders, cancelByCustomer } = require('../lib/orders');
+const { submitDeliveredOrderReview } = require('../lib/reviews');
 const { listPublicHotDeals, quoteHotDeal, placeHotDealOrder } = require('../lib/flashFeast');
 const { buildUpiPayload } = require('../lib/upi');
 const { saveImage } = require('../lib/media');
@@ -387,6 +388,40 @@ router.post('/hot-deals/:id/order', orderLimit, asyncH(async (req, res) => {
 }));
 
 // ---- reviews -------------------------------------------------------------------------------------------------
+router.get('/restaurants/:id/reviews', quoteLimit, asyncH(async (req, res) => {
+  const rid = parse(id, req.params.id);
+  const rows = (await db.query(
+    `SELECT id, restaurant_id, customer_name, rating, comment, is_verified_order, partner_reply, partner_replied_at, created_at
+       FROM reviews
+      WHERE restaurant_id = $1 AND status = 'approved'
+      ORDER BY created_at DESC LIMIT 80`,
+    [rid],
+  )).rows;
+  res.json({ reviews: rows });
+}));
+
+router.post('/orders/track/review', reviewLimit, asyncH(async (req, res) => {
+  const body = parse(z.object({
+    order_id: z.string().min(6).max(20),
+    phone: phone.optional(),
+    token: z.string().max(100).optional(),
+    rating: z.coerce.number().int().min(1).max(5),
+    comment: optText(500, true).transform((s) => s || ''),
+    feedback_text: optText(600, true).transform((s) => s || ''),
+  }), req.body);
+  const out = await submitDeliveredOrderReview({
+    orderCode: body.order_id,
+    userId: req.customer ? req.customer.id : null,
+    phone: body.phone || null,
+    trackingToken: body.token || null,
+    rating: body.rating,
+    comment: body.comment,
+    feedbackText: body.feedback_text,
+  });
+  invalidateMenuCache();
+  res.status(201).json(out);
+}));
+
 router.post('/reviews', reviewLimit, asyncH(async (req, res) => {
   const body = parse(z.object({
     customer_name: text(2, 80), rating: z.coerce.number().int().min(1).max(5), comment: text(3, 500), restaurant_id: id.optional().nullable(),

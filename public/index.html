@@ -392,8 +392,8 @@
                     <h2 id="restaurantsHeading" class="font-display text-sm sm:text-base font-extrabold text-bhookzy-charcoal flex items-center gap-1.5"><span>🏪</span> <span data-i18n="our_kitchens">Our Kitchens</span></h2>
                     <button type="button" id="allRestaurantsBtn" onclick="selectRestaurant(null)" data-i18n="all_dishes_link" class="hidden text-xs font-extrabold text-bhookzy-crimson hover:underline">All dishes ➔</button>
                 </div>
-                <div id="restaurantCards" class="grid grid-cols-1 gap-2.5">
-                    <div class="skeleton h-24"></div>
+                <div id="restaurantCards" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="skeleton h-48"></div>
                 </div>
             </section>
 
@@ -432,18 +432,32 @@
                 </div>
             </div>
 
-            <!-- Selected-restaurant bar with sub-category pills -->
-            <div id="restaurantBar" class="hidden rounded-2xl bg-gradient-to-r from-red-50 via-amber-50 to-orange-50 border border-red-200 p-3 space-y-2 shadow-2xs">
-                <div class="flex flex-wrap items-center justify-between gap-2">
+            <!-- Selected-restaurant detail header (Zomato-inspired: rating pill, tabs, dishes/deals/reviews) -->
+            <div id="restaurantBar" class="hidden rounded-2xl bg-white border border-bhookzy-border p-3.5 sm:p-4 space-y-2.5 shadow-lux-card">
+                <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
-                        <span id="restaurantBarBadge" class="px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold tracking-wide">🔥 KITCHEN</span>
-                        <h2 id="restaurantBarTitle" class="font-display text-sm sm:text-base font-extrabold text-bhookzy-charcoal truncate"></h2>
+                        <button type="button" onclick="selectRestaurant(null)" class="px-2.5 py-1 rounded-full bg-[#FAF8F5] border border-bhookzy-border text-[11px] font-extrabold text-bhookzy-charcoal hover:border-bhookzy-orange shrink-0">← All Kitchens</button>
+                        <span id="restaurantBarBadge" class="px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold tracking-wide truncate">🔥 KITCHEN</span>
                     </div>
-                    <button type="button" onclick="selectRestaurant(null)" class="text-[11px] font-extrabold text-bhookzy-crimson hover:underline">← All Dishes</button>
+                    <span id="restaurantBarStatusPill" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white bg-emerald-600 shrink-0">OPEN</span>
                 </div>
-                <p id="restaurantBarMeta" class="text-[11px] font-semibold text-gray-600"></p>
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0 space-y-0.5">
+                        <h2 id="restaurantBarTitle" class="font-display text-base sm:text-xl font-extrabold text-bhookzy-charcoal leading-tight"></h2>
+                        <p id="restaurantBarMeta" class="text-[11px] font-semibold text-gray-500"></p>
+                    </div>
+                    <button type="button" onclick="BK.setRestTab('reviews')" class="shrink-0 flex flex-col items-end text-right group">
+                        <span id="restaurantBarRatingPill" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#0B6631] text-white font-extrabold text-xs shadow-2xs">★ 4.8</span>
+                        <span id="restaurantBarRevCount" class="text-[10px] font-bold text-gray-500 underline decoration-dotted group-hover:text-bhookzy-crimson mt-0.5">Reviews</span>
+                    </button>
+                </div>
+                <div id="restaurantBarNotice" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-[11px] font-bold text-amber-900"></div>
+                <div id="restaurantModeTabs" class="flex items-center gap-4 border-b border-bhookzy-border text-xs font-extrabold"></div>
                 <div id="restaurantSubPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5"></div>
             </div>
+
+            <!-- Dedicated Per-Restaurant Reviews & Ratings View -->
+            <div id="restaurantReviewsPanel" class="hidden space-y-3"></div>
 
             <!-- Dish catalogue -->
             <div id="websiteMenuGrid" class="space-y-4" aria-live="polite"><div class="skeleton h-28"></div><div class="skeleton h-28"></div><div class="skeleton h-28"></div></div>
@@ -464,6 +478,19 @@
                     Show Full Menu
                 </button>
             </div>
+
+            <!-- SECTION F2: Customer Reviews by Restaurant & Hotel -->
+            <section id="publicReviewsSection" aria-labelledby="publicReviewsHeading" class="bg-white rounded-2xl border border-bhookzy-border p-3.5 sm:p-4 shadow-2xs space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 id="publicReviewsHeading" class="font-display text-sm sm:text-base font-extrabold text-bhookzy-charcoal flex items-center gap-1.5"><span>⭐</span> <span>Customer Reviews &amp; Kitchen Ratings</span></h2>
+                        <p class="text-[10.5px] font-semibold text-gray-500">Verified order reviews per restaurant &amp; hotel • Rate delivered orders in My Orders</p>
+                    </div>
+                    <button type="button" onclick="openReviewsSupportModal(BK.S.restaurantId || BK.S.homeRevRestId || null)" class="px-3 py-1.5 rounded-xl bg-bhookzy-charcoal text-amber-300 text-[11px] font-extrabold shrink-0">✍️ Write Review</button>
+                </div>
+                <div id="homeRevRestTabs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
+                <div id="homeRevCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+            </section>
 
             <!-- SECTION G: Homepage Trust Badges (Fast Delivery, 100% Pure Veg, Hygienic, Best Quality, 4.8+ Rating) -->
             <section class="pt-3 space-y-3">
@@ -1084,7 +1111,12 @@
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div class="space-y-2.5">
-                    <h4 class="text-xs font-extrabold uppercase text-bhookzy-veg">Customer Reviews</h4>
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <h4 class="text-xs font-extrabold uppercase text-bhookzy-veg">Customer Reviews</h4>
+                        <select id="revRestSelect" onchange="renderReviews()" aria-label="Filter reviews by restaurant" class="px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-bhookzy-border text-[11px] font-bold text-bhookzy-charcoal max-w-[190px]">
+                            <option value="">All Restaurants &amp; Hotels</option>
+                        </select>
+                    </div>
                     <div id="modalReviewsList" class="space-y-2 max-h-48 overflow-y-auto"></div>
                     <div class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2">
                         <div class="flex gap-1.5">

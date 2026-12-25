@@ -7,6 +7,7 @@ const { text, optText, id, bool, phone } = require('../lib/schemas');
 const { getSettings } = require('../lib/settings');
 const { isAvailableNow } = require('../lib/catalog');
 const { listUserOrders, getUserOrder, getOrderForReorder, cancelByCustomer } = require('../lib/orders');
+const { submitDeliveredOrderReview } = require('../lib/reviews');
 const { originCheck } = require('../middleware/auth');
 const { requireCustomer } = require('../middleware/customerAuth');
 
@@ -281,6 +282,23 @@ router.post('/orders/:code/cancel', asyncH(async (req, res) => {
   const b = parse(z.object({ reason: text(3, 300) }), req.body);
   const out = await cancelByCustomer({ orderCode: code, userId: req.customer.id, reason: b.reason });
   res.json(out);
+}));
+
+router.post('/orders/:code/review', asyncH(async (req, res) => {
+  const b = parse(z.object({
+    rating: z.coerce.number().int().min(1).max(5),
+    comment: optText(500, true).transform((s) => s || ''),
+    feedback_text: optText(600, true).transform((s) => s || ''),
+  }), req.body);
+  const out = await submitDeliveredOrderReview({
+    orderCode: req.params.code,
+    userId: req.customer.id,
+    rating: b.rating,
+    comment: b.comment,
+    feedbackText: b.feedback_text,
+  });
+  if (req.app.locals.invalidateMenuCache) req.app.locals.invalidateMenuCache();
+  res.status(201).json(out);
 }));
 
 router.get('/notifications', asyncH(async (req, res) => {

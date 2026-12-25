@@ -43,11 +43,13 @@ async function loadRestaurants({ includeInactive = false, ids = null } = {}) {
   });
 }
 
-function publicRestaurant(r, svc) {
+function publicRestaurant(r, svc, reviewAgg = null) {
   const manualMode = svc && !svc.enforce_hours;
   const statusText = manualMode
     ? (r.orderable.ok ? 'Open now' : (r.orderable.code === 'ORDERING_DISABLED' ? 'Ordering paused' : r.orderable.code === 'DELIVERY_UNAVAILABLE' ? 'Delivery unavailable' : 'Closed'))
     : r.status.text;
+  const liveCount = reviewAgg ? Number(reviewAgg.review_count || 0) : 0;
+  const liveAvg = reviewAgg && reviewAgg.rating_avg != null ? Number(reviewAgg.rating_avg) : null;
   return {
     id: r.id, slug: r.slug, name: r.name, description: r.description, cuisine_text: r.cuisine_text,
     food_scope: r.food_scope || 'veg',
@@ -58,7 +60,11 @@ function publicRestaurant(r, svc) {
     delivery_charge: r.delivery_charge, free_delivery_above: r.free_delivery_above,
     prep_time_min: r.prep_time_min, est_delivery_min: r.est_delivery_min, est_delivery_max: r.est_delivery_max,
     online_ordering_enabled: r.online_ordering_enabled, is_featured: r.is_featured, sort_order: r.sort_order,
-    rating: r.rating, rating_count_text: r.rating_count_text, item_count: r.item_count,
+    rating: r.rating || liveAvg,
+    rating_count_text: r.rating_count_text,
+    live_rating_avg: liveAvg,
+    live_review_count: liveCount,
+    item_count: r.item_count,
     open_now: manualMode ? r.orderable.ok : r.status.open,
     status_text: statusText,
     hours_text: manualMode ? '' : r.hours_text,
@@ -96,9 +102,23 @@ async function loadPublicMenu() {
         ORDER BY id`,
     ),
     db.query(
-      `SELECT customer_name, rating, comment, created_at FROM reviews WHERE status = 'approved' ORDER BY created_at DESC LIMIT 12`,
+      `SELECT r.id, r.restaurant_id, r.customer_name, r.rating, r.comment, r.is_verified_order,
+              r.partner_reply, r.partner_replied_at, r.created_at, rs.name AS restaurant_name
+         FROM reviews r
+         LEFT JOIN restaurants rs ON rs.id = r.restaurant_id
+        WHERE r.status = 'approved'
+        ORDER BY r.created_at DESC LIMIT 120`,
     ),
   ]);
+
+  const reviewAggRes = rids.length ? await db.query(
+    `SELECT restaurant_id, ROUND(AVG(rating)::numeric, 1)::float AS rating_avg, count(*)::int AS review_count
+       FROM reviews
+      WHERE status = 'approved' AND restaurant_id = ANY($1)
+      GROUP BY restaurant_id`,
+    [rids],
+  ) : { rows: [] };
+  const revAggMap = new Map(reviewAggRes.rows.map((x) => [x.restaurant_id, x]));
 
   const cats = catsRes.rows;
   const activeCat = new Set(cats.map((c) => c.id));
@@ -134,7 +154,7 @@ async function loadPublicMenu() {
 
   return {
     version: settings.menu_version,
-    restaurants: restaurants.map((r) => publicRestaurant(r, settings.service)),
+    restaurants: restaurants.map((r) => publicRestaurant(r, settings.service, revAggMap.get(r.id))),
     categories: cats,
     products,
     zones: zonesRes.rows,

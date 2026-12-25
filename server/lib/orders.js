@@ -40,11 +40,14 @@ async function loadOrderParts(client, orderId) {
             dp.full_name AS partner_name, dp.partner_code AS partner_code, dp.phone AS partner_phone,
             dp.vehicle_type AS partner_vehicle_type, dp.current_lat AS partner_current_lat, dp.current_lng AS partner_current_lng, dp.location_updated_at AS partner_location_at,
             r.phone AS restaurant_phone, r.address AS restaurant_address, r.area AS restaurant_area,
-            r.latitude AS restaurant_lat, r.longitude AS restaurant_lng, r.maps_url AS restaurant_maps_url
+            r.latitude AS restaurant_lat, r.longitude AS restaurant_lng, r.maps_url AS restaurant_maps_url,
+            rv.rating AS review_rating, rv.comment AS review_comment, rv.feedback_text AS review_feedback_text,
+            rv.partner_reply AS review_partner_reply, rv.created_at AS review_created_at
        FROM orders o
        JOIN payments p ON p.order_id = o.id
        LEFT JOIN delivery_partners dp ON dp.id = o.delivery_partner_id
        LEFT JOIN restaurants r ON r.id = o.restaurant_id
+       LEFT JOIN reviews rv ON rv.order_id = o.id
       WHERE o.id = $1`, [orderId])).rows[0];
   const items = (await client.query('SELECT * FROM order_items WHERE order_id = $1 ORDER BY id', [orderId])).rows;
   const history = (await client.query('SELECT * FROM order_status_history WHERE order_id = $1 ORDER BY created_at, id', [orderId])).rows;
@@ -257,6 +260,13 @@ function customerView(order, items, history, whatsappUrl) {
       } : null,
     },
     whatsapp_url: whatsappUrl,
+    review: order.review_rating ? {
+      rating: order.review_rating,
+      comment: order.review_comment || '',
+      feedback_text: order.review_feedback_text || null,
+      partner_reply: order.review_partner_reply || null,
+      created_at: order.review_created_at,
+    } : null,
   };
 }
 
@@ -303,11 +313,14 @@ async function listUserOrders(userId, { filter = 'all', limit = 40 } = {}) {
     `SELECT o.*, p.status AS payment_status, p.amount_received, p.paid_at, p.reference AS payment_reference,
             p.screenshot_url AS payment_screenshot_url, p.rejection_reason AS payment_rejection_reason, p.verified_at AS payment_verified_at,
             dp.full_name AS partner_name, dp.vehicle_type AS partner_vehicle_type, dp.current_lat AS partner_current_lat, dp.current_lng AS partner_current_lng, dp.location_updated_at AS partner_location_at,
-            r.address AS restaurant_address, r.area AS restaurant_area, r.latitude AS restaurant_lat, r.longitude AS restaurant_lng, r.maps_url AS restaurant_maps_url
+            r.address AS restaurant_address, r.area AS restaurant_area, r.latitude AS restaurant_lat, r.longitude AS restaurant_lng, r.maps_url AS restaurant_maps_url,
+            rv.rating AS review_rating, rv.comment AS review_comment, rv.feedback_text AS review_feedback_text,
+            rv.partner_reply AS review_partner_reply, rv.created_at AS review_created_at
        FROM orders o
        JOIN payments p ON p.order_id = o.id
        LEFT JOIN delivery_partners dp ON dp.id = o.delivery_partner_id
        LEFT JOIN restaurants r ON r.id = o.restaurant_id
+       LEFT JOIN reviews rv ON rv.order_id = o.id
       WHERE o.user_id = $1${extra}
       ORDER BY o.created_at DESC, o.id DESC
       LIMIT $2`,

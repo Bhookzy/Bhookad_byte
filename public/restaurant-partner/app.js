@@ -425,6 +425,7 @@
       ['orders', `📦 Live Orders (${(d.orders || []).length})`],
       ['flash', `🔥 Hot Deals${eligPending.length ? ` (${eligPending.length} new!)` : ff.stats?.active_deals ? ` (${ff.stats.active_deals})` : ''}`],
       ['menu', `🍽️ My Menu (${(d.dishes || []).length})`],
+      ['reviews', `⭐ Reviews & Feedback (${(d.reviews_feedback || []).length})`],
       ['wallet', '🏦 Wallet & Withdrawals'],
       ['support', `🎧 Support (${(d.tickets || []).length})`],
       ['policies', '📜 Policies & KYC'],
@@ -568,6 +569,38 @@
                 ${statusBadge(wd.status)}
               </div>`).join('') : '<div class="text-xs text-gray-500 py-6">No payout requests yet.</div>'}
           </div>
+        </div>
+      `;
+    } else if (STATE.dashTab === 'reviews') {
+      const revs = d.reviews_feedback || [];
+      const avg = revs.length ? (revs.reduce((s, r) => s + Number(r.rating || 0), 0) / revs.length).toFixed(1) : '—';
+      const privCount = revs.filter((r) => r.feedback_text).length;
+      tabBody = `
+        <div class="space-y-4">
+          <div class="grid grid-cols-3 gap-2.5 text-xs">
+            <div class="rounded-2xl bg-amber-50 border border-amber-200 p-3"><div class="text-amber-900 font-bold">Kitchen Avg Rating</div><div class="font-display text-2xl font-extrabold text-bhookzy-charcoal">★ ${avg}</div></div>
+            <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3"><div class="text-emerald-800 font-bold">Total Ratings</div><div class="font-display text-2xl font-extrabold text-emerald-950">${revs.length}</div></div>
+            <div class="rounded-2xl bg-rose-50 border border-rose-200 p-3"><div class="text-rose-800 font-bold">Private Feedbacks</div><div class="font-display text-2xl font-extrabold text-rose-950">${privCount}</div></div>
+          </div>
+          ${revs.length ? `<div class="space-y-2.5">${revs.map((rv) => `
+            <div class="rounded-2xl border border-bhookzy-border bg-white p-3.5 space-y-2 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-extrabold text-sm">${esc(rv.customer_name)}</span>
+                  <span class="text-amber-500 font-extrabold">${'★'.repeat(rv.rating)}${'☆'.repeat(5 - rv.rating)}</span>
+                  ${rv.order_code ? `<span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-bold text-[10px]">${esc(rv.order_code)}</span>` : ''}
+                  ${rv.is_verified_order ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[10px]">✓ Delivered Order</span>' : ''}
+                </div>
+                <span class="text-[11px] text-gray-400">${dt(rv.created_at)}</span>
+              </div>
+              ${rv.comment ? `<div class="text-gray-800"><strong class="text-emerald-700">Public Review (on Bhookzy App):</strong> ${esc(rv.comment)}</div>` : ''}
+              ${rv.feedback_text ? `<div class="rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-amber-950"><strong class="block text-[11px]">💬 Private Feedback for Your Kitchen:</strong>${esc(rv.feedback_text)}</div>` : ''}
+              ${rv.partner_reply ? `<div class="rounded-xl bg-[#FAF8F5] border border-bhookzy-border p-2.5 text-gray-700"><strong>Your Reply:</strong> ${esc(rv.partner_reply)}</div>` : (p.status === 'approved' ? `
+                <form data-submit="rev-reply" data-id="${rv.id}" class="flex gap-2 pt-1">
+                  <input name="reply" required minlength="2" maxlength="500" placeholder="Reply to customer review / feedback..." class="flex-1 px-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
+                  <button type="submit" class="px-3 py-1.5 rounded-xl bg-bhookzy-charcoal text-amber-300 font-extrabold text-xs shrink-0">Reply</button>
+                </form>` : '')}
+            </div>`).join('')}</div>` : '<div class="text-xs text-gray-500 py-8 text-center">No customer reviews or feedback yet. When delivered orders are rated by customers, their public review &amp; private kitchen feedback appear here!</div>'}
         </div>
       `;
     } else if (STATE.dashTab === 'support') {
@@ -992,6 +1025,16 @@
         await loadDashboard();
         render();
         toast('Ticket submitted');
+      } catch (err) {
+        toast(err.message, true);
+      }
+    } else if (kind === 'rev-reply') {
+      try {
+        const fd = new FormData(form);
+        await api(`/api/restaurant-partner/reviews/${form.dataset.id}/reply`, { method: 'POST', body: { reply: fd.get('reply') } });
+        await loadDashboard();
+        render();
+        toast('Reply posted!');
       } catch (err) {
         toast(err.message, true);
       }

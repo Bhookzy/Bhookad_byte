@@ -394,6 +394,16 @@ router.get('/dashboard', requireRestaurantPartner, asyncH(async (req, res) => {
     [req.restPartner.id],
   )).rows;
 
+  const reviews_feedback = restId ? (await db.query(
+    `SELECT id, order_code, customer_name, rating, comment, feedback_text, status, is_verified_order,
+            partner_reply, partner_replied_at, created_at
+       FROM reviews
+      WHERE restaurant_id = $1
+      ORDER BY created_at DESC
+      LIMIT 100`,
+    [restId],
+  )).rows : [];
+
   res.json({
     wallet,
     orders,
@@ -401,8 +411,27 @@ router.get('/dashboard', requireRestaurantPartner, asyncH(async (req, res) => {
     dishes,
     withdrawals,
     tickets,
+    reviews_feedback,
     program: s.restaurant_program,
   });
+}));
+
+router.post('/reviews/:id/reply', requireApprovedRestaurantPartner, asyncH(async (req, res) => {
+  const rid = Number(req.params.id);
+  if (!Number.isInteger(rid) || rid <= 0) throw badRequest('Invalid review id');
+  const b = parse(z.object({ reply: text(2, 500) }), req.body);
+  const restId = req.restPartner.restaurant_id;
+  const row = (await db.query(
+    `UPDATE reviews
+        SET partner_reply = $3, partner_replied_at = now()
+      WHERE id = $1 AND restaurant_id = $2
+      RETURNING id, partner_reply, partner_replied_at`,
+    [rid, restId, b.reply],
+  )).rows[0];
+  if (!row) throw notFound('Review not found for your kitchen.');
+  await bumpMenuVersion(db);
+  if (req.app.locals.invalidateMenuCache) req.app.locals.invalidateMenuCache();
+  res.json({ review: row });
 }));
 
 // Accept/prepare/cancel orders belonging to this Restaurant Partner's kitchen

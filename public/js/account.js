@@ -396,6 +396,33 @@ function liveMapSectionHtml(o, expanded) {
   </div>`;
 }
 
+function orderReviewSectionHtml(o) {
+  if (o.status !== 'delivered') return '';
+  if (o.review) {
+    return `<div class="rounded-xl border border-amber-200 bg-amber-50/60 p-2.5 space-y-1 text-[11px]">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-extrabold text-bhookzy-charcoal">⭐ Your Review for ${esc(o.restaurant)}</span>
+        <span class="text-amber-500 font-extrabold">${'★'.repeat(o.review.rating)}${'☆'.repeat(5 - o.review.rating)}</span>
+      </div>
+      ${o.review.comment ? `<p class="text-gray-700"><strong class="text-bhookzy-veg">App Review:</strong> ${esc(o.review.comment)}</p>` : ''}
+      ${o.review.feedback_text ? `<p class="text-gray-600"><strong>Private Kitchen Feedback:</strong> ${esc(o.review.feedback_text)}</p>` : ''}
+      ${o.review.partner_reply ? `<p class="text-bhookzy-charcoal bg-white border border-bhookzy-border rounded-lg px-2 py-1"><strong>🏬 ${esc(o.restaurant)} replied:</strong> ${esc(o.review.partner_reply)}</p>` : ''}
+    </div>`;
+  }
+  return `<form onsubmit="return BK.submitOrderReview(event, '${esc(o.order_id)}')" class="rounded-xl border border-amber-300 bg-gradient-to-br from-amber-50/80 to-orange-50/50 p-2.5 space-y-2 text-[11px]" data-ordrev="${esc(o.order_id)}">
+    <div class="flex items-center justify-between gap-2 flex-wrap">
+      <span class="font-extrabold text-bhookzy-charcoal">⭐ Order Delivered! Rate ${esc(o.restaurant)}</span>
+      <div class="flex items-center gap-1" role="radiogroup" aria-label="Star rating">
+        ${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-act="ordrevstar" data-v="${n}" class="px-1.5 py-0.5 rounded-md border text-[10.5px] font-extrabold ${n <= 5 ? 'bg-amber-400 border-amber-500 text-black' : 'bg-white border-bhookzy-border text-gray-500'}">${n}★</button>`).join('')}
+      </div>
+      <input type="hidden" name="rating" value="5">
+    </div>
+    <input type="text" name="comment" maxlength="500" placeholder="Public review (shown on Bhookzy app under ${esc(o.restaurant)})..." class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-[11px] font-semibold">
+    <textarea name="feedback_text" rows="2" maxlength="600" placeholder="Private feedback for ${esc(o.restaurant)} owner (taste, packaging, suggestion)..." class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-[11px] font-semibold"></textarea>
+    <button type="submit" class="w-full py-1.5 px-3 rounded-lg bg-bhookzy-charcoal text-amber-300 text-[11px] font-extrabold">Submit Review &amp; Kitchen Feedback</button>
+  </form>`;
+}
+
 function orderCardHtml(o, expanded) {
   const st = STATUS_STYLE[o.status] || STATUS_STYLE.new;
   const items = o.items.map((i) => `<li>${i.qty}× ${esc(i.name)}${i.variant && i.variant !== 'Regular' ? ` (${esc(i.variant)})` : ''}${i.addons.length ? ` <span class="text-gray-400">+${esc(i.addons.join(', '))}</span>` : ''}</li>`).join('');
@@ -420,6 +447,7 @@ function orderCardHtml(o, expanded) {
     ${o.cancel_reason ? `<p class="text-[11px] font-bold text-rose-700">Reason: ${esc(o.cancel_reason)}</p>` : ''}
     ${o.awaiting_confirmation ? '<p class="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">Not confirmed yet. If you have not sent the WhatsApp message, tap “Send on WhatsApp”.</p>' : ''}
     ${liveMapSectionHtml(o, expanded)}
+    ${orderReviewSectionHtml(o)}
     <details ${expanded ? 'open' : ''} class="text-[11px]">
       <summary class="cursor-pointer font-extrabold text-bhookzy-crimson">Order progress</summary>
       <ul class="mt-1.5 space-y-1">${tl}</ul>
@@ -533,6 +561,62 @@ BK.actions.custcancel = async (el) => {
     showToast(e.message || 'Could not cancel order', 3500);
     el.disabled = false;
   }
+};
+
+BK.actions.ordrevstar = (el) => {
+  const form = el.closest('form');
+  if (!form) return;
+  const v = Number(el.dataset.v) || 5;
+  const inp = form.querySelector('input[name="rating"]');
+  if (inp) inp.value = String(v);
+  form.querySelectorAll('[data-act="ordrevstar"]').forEach((b) => {
+    const on = Number(b.dataset.v) <= v;
+    b.className = `px-1.5 py-0.5 rounded-md border text-[10.5px] font-extrabold ${on ? 'bg-amber-400 border-amber-500 text-black' : 'bg-white border-bhookzy-border text-gray-500'}`;
+  });
+};
+
+BK.submitOrderReview = async (e, orderCode) => {
+  e.preventDefault();
+  const form = e.target;
+  const rating = Number(form.rating.value || 5);
+  const comment = (form.comment.value || '').trim();
+  const feedback_text = (form.feedback_text.value || '').trim();
+  if (comment.length < 2 && feedback_text.length < 2) {
+    showToast('Please write an app review or kitchen feedback first.');
+    return false;
+  }
+  const btn = form.querySelector('button[type="submit"]');
+  if (btn) btn.disabled = true;
+  try {
+    let out;
+    if (BK.user) {
+      out = await BK.api(`/account/orders/${encodeURIComponent(orderCode)}/review`, {
+        method: 'POST',
+        body: { rating, comment, feedback_text },
+      });
+    } else {
+      out = await BK.api('/orders/track/review', {
+        method: 'POST',
+        body: {
+          order_id: orderCode,
+          token: BK.lastOrderToken || undefined,
+          phone: BK.form.phone || (tracked && tracked.customer && tracked.customer.phone) || undefined,
+          rating,
+          comment,
+          feedback_text,
+        },
+      });
+    }
+    const target = myOrders.find((x) => x.order_id === orderCode) || (tracked && tracked.order_id === orderCode ? tracked : null);
+    if (target && out.review) target.review = out.review;
+    renderMyOrders();
+    if (BK.refreshMenu) BK.refreshMenu(true);
+    showToast(out.published_to_app ? '⭐ Review published to app & feedback sent to kitchen!' : '💬 Feedback sent to restaurant kitchen!', 3800);
+  } catch (err) {
+    if (btn) btn.disabled = false;
+    showToast(err.message || 'Could not submit review', 3500);
+  }
+  return false;
 };
 
 async function handleTrackSubmit(e) {
@@ -778,15 +862,32 @@ async function handlePasswordChange(e) {
  * Reviews & Support
  * ========================================================================= */
 let reviewStars = 5;
-function renderReviews() {
-  const list = BK.menu ? (BK.menu.reviews || []) : [];
-  $('modalReviewsList').innerHTML = list.length ? list.map((r) => `<div class="p-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border"><div class="flex items-center justify-between text-[11px]"><strong class="text-bhookzy-charcoal">${esc(r.customer_name)}</strong><span class="text-amber-500 font-extrabold" aria-label="${r.rating} stars">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span></div><p class="text-[11px] text-gray-600 mt-0.5 leading-snug">${esc(r.comment)}</p></div>`).join('') : '<p class="text-[11px] text-gray-500">Be the first to review us!</p>';
+function populateReviewRestSelect() {
+  const sel = $('revRestSelect');
+  if (!sel || !BK.menu) return;
+  const cur = sel.value;
+  const rests = BK.menu.restaurants || [];
+  sel.innerHTML = `<option value="">All Restaurants &amp; Hotels</option>${rests.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}`;
+  if (cur && rests.some((r) => String(r.id) === String(cur))) sel.value = cur;
+  else if (BK.S && BK.S.restaurantId) sel.value = String(BK.S.restaurantId);
 }
-function openReviewsSupportModal() {
+function renderReviews() {
+  const box = $('modalReviewsList');
+  if (!box) return;
+  const sel = $('revRestSelect');
+  const rid = sel && sel.value ? Number(sel.value) : null;
+  const all = BK.menu ? (BK.menu.reviews || []) : [];
+  const list = rid ? all.filter((r) => Number(r.restaurant_id) === rid) : all;
+  box.innerHTML = list.length ? list.map((r) => `<div class="p-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-1"><div class="flex items-center justify-between gap-2 text-[11px]"><strong class="text-bhookzy-charcoal truncate">${esc(r.customer_name)}${r.is_verified_order ? ' <span class="text-[9.5px] font-bold text-bhookzy-veg">✓ Verified Order</span>' : ''}</strong><span class="text-amber-500 font-extrabold shrink-0" aria-label="${r.rating} stars">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span></div>${r.restaurant_name ? `<div class="text-[10px] font-bold text-gray-500">🏪 ${esc(r.restaurant_name)}</div>` : ''}<p class="text-[11px] text-gray-600 leading-snug">${esc(r.comment)}</p>${r.partner_reply ? `<p class="text-[10.5px] text-bhookzy-charcoal bg-white border border-bhookzy-border rounded-lg px-2 py-1"><strong>Reply:</strong> ${esc(r.partner_reply)}</p>` : ''}</div>`).join('') : '<p class="text-[11px] text-gray-500">No reviews for this kitchen yet — be the first to review!</p>';
+}
+function openReviewsSupportModal(restaurantId = null) {
+  populateReviewRestSelect();
+  if (restaurantId && $('revRestSelect')) $('revRestSelect').value = String(restaurantId);
   renderReviews();
   if (BK.user && !$('revNameInput').value) $('revNameInput').value = BK.user.full_name;
   openModal('reviewsSupportModal');
 }
+BK.openReviewsForRestaurant = (restaurantId) => openReviewsSupportModal(restaurantId);
 function closeReviewsSupportModal() { closeModal('reviewsSupportModal'); }
 function selectReviewStars(n, btn) {
   reviewStars = n;
@@ -800,11 +901,12 @@ function selectReviewStars(n, btn) {
 async function submitCustomerReview() {
   const name = $('revNameInput').value.trim();
   const comment = $('revTextInput').value.trim();
+  const rid = $('revRestSelect') && $('revRestSelect').value ? Number($('revRestSelect').value) : null;
   if (name.length < 2 || comment.length < 3) return showToast('Please add your name and a short comment');
   const btn = event && event.target && event.target.closest ? event.target.closest('button') : null;
   if (btn) btn.disabled = true;
   try {
-    const r = await BK.api('/reviews', { method: 'POST', body: { customer_name: name, rating: reviewStars, comment } });
+    const r = await BK.api('/reviews', { method: 'POST', body: { customer_name: name, rating: reviewStars, comment, restaurant_id: rid } });
     $('revNameInput').value = ''; $('revTextInput').value = '';
     showToast(r.message || 'Thank you! Your review will appear after approval.', 3600);
   } catch (e) { showToast(e.message); } finally { if (btn) btn.disabled = false; }
