@@ -15,9 +15,9 @@ function loadCart() {
   else BK.cart = { restaurant_id: null, lines: [] };
   BK.coupon = BK.store.get(BK.couponKey(), null);
 }
+const saveCart = () => { BK.store.set(BK.cartKey(), BK.cart); BK.store.set(BK.couponKey(), BK.coupon); };
 BK.loadCart = loadCart;
 BK.saveCart = saveCart;
-const saveCart = () => { BK.store.set(BK.cartKey(), BK.cart); BK.store.set(BK.couponKey(), BK.coupon); };
 const saveProfile = () => { /* profile & addresses are persisted on the server */ };
 function applyUserDefaultsToForm() {
   if (!BK.user) return;

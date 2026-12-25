@@ -45,6 +45,7 @@ BK.setFoodWorld = (mode) => {
   S.limit = PAGE_SIZE;
   if (next === 'nonveg') S.dietary = 'all';
   applyWorldTheme();
+  if (!BK.menu) return;
   if (BK.loadCart) BK.loadCart();
   if (window.pruneCart) pruneCart();
   renderAll();
@@ -141,6 +142,7 @@ const cartQtyFor = (pid) => (BK.cart ? BK.cart.lines.filter((l) => l.pid === pid
 /* ================= branding / hero / footer ================= */
 function renderBrand() {
   applyWorldTheme();
+  if (!BK.menu) return;
   const s = BK.menu.settings;
   const isNV = BK.world === 'nonveg';
   $('brandName').textContent = s.business.name || 'Bhookzy';
