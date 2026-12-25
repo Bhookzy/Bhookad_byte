@@ -336,8 +336,15 @@ router.post('/hot-deals/:id/quote', quoteLimit, asyncH(async (req, res) => {
   const body = parse(z.object({
     qty: z.coerce.number().int().min(1).max(25).default(1),
     zone_id: id.optional().nullable(),
+    phone: phone.optional(),
   }), req.body);
-  const q = await quoteHotDeal(db, { dealId, qty: body.qty, zoneId: body.zone_id || null });
+  const q = await quoteHotDeal(db, {
+    dealId,
+    qty: body.qty,
+    zoneId: body.zone_id || null,
+    phone: body.phone || null,
+    userId: req.customer ? req.customer.id : null,
+  });
   res.json({ quote: q });
 }));
 

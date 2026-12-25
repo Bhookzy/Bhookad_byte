@@ -514,7 +514,36 @@ async function listPublicHotDeals() {
   }));
 }
 
-async function quoteHotDeal(clientOrDb, { dealId, qty = 1, zoneId = null }) {
+async function hasRedeemedHotDeal(clientOrDb, { dealId, userId = null, phone = null }) {
+  if (!phone && !userId) return false;
+  const phones = new Set();
+  const cleanPhone = String(phone || '').replace(/\D/g, '').slice(-10);
+  if (/^[6-9]\d{9}$/.test(cleanPhone)) phones.add(cleanPhone);
+  if (userId) {
+    const u = (await clientOrDb.query('SELECT phone FROM users WHERE id = $1', [userId])).rows[0];
+    if (u && u.phone) phones.add(u.phone);
+  }
+  const phoneArr = [...phones];
+  const row = userId
+    ? (await clientOrDb.query(
+        `SELECT 1 FROM orders
+          WHERE hot_deal_id = $1 AND status <> 'cancelled'
+            AND (user_id = $2 OR (cardinality($3::text[]) > 0 AND customer_phone = ANY($3::text[])))
+          LIMIT 1`,
+        [dealId, userId, phoneArr],
+      )).rows[0]
+    : phoneArr.length
+      ? (await clientOrDb.query(
+          `SELECT 1 FROM orders
+            WHERE hot_deal_id = $1 AND status <> 'cancelled' AND customer_phone = ANY($2::text[])
+            LIMIT 1`,
+          [dealId, phoneArr],
+        )).rows[0]
+      : null;
+  return Boolean(row);
+}
+
+async function quoteHotDeal(clientOrDb, { dealId, qty = 1, zoneId = null, phone = null, userId = null }) {
   await syncExpiredHotDeals(clientOrDb);
   const settings = await getSettings();
   if (!settings.flash_feast?.enabled) throw conflict('Flash Feast Hot Deals are currently unavailable.', 'FLASH_FEAST_DISABLED');
@@ -552,6 +581,12 @@ async function quoteHotDeal(clientOrDb, { dealId, qty = 1, zoneId = null }) {
   if (svc.temporarily_closed) blockers.push({ code: 'STORE_CLOSED', message: svc.closed_message || 'Store is temporarily closed.' });
   else if (!svc.accepting_orders) blockers.push({ code: 'NOT_ACCEPTING', message: 'Store is not accepting orders right now.' });
   else if (!restaurant.orderable.ok) blockers.push({ code: restaurant.orderable.code, message: restaurant.orderable.message });
+  if (await hasRedeemedHotDeal(clientOrDb, { dealId: d.id, userId, phone })) {
+    blockers.push({
+      code: 'HOT_DEAL_ALREADY_USED',
+      message: 'You have already grabbed this Hot Deal. Each Hot Deal can only be used once per mobile number / ID.',
+    });
+  }
 
   return {
     deal: {
@@ -615,7 +650,14 @@ async function placeHotDealOrder(input, { userId = null } = {}) {
       );
     }
 
-    const q = await quoteHotDeal(client, { dealId: locked.id, qty, zoneId: input.zone_id });
+    if (await hasRedeemedHotDeal(client, { dealId: locked.id, userId, phone: input.customer.phone })) {
+      throw conflict(
+        'You have already grabbed this Hot Deal. Same mobile number or account ID cannot order it twice.',
+        'HOT_DEAL_ALREADY_USED',
+      );
+    }
+
+    const q = await quoteHotDeal(client, { dealId: locked.id, qty, zoneId: input.zone_id, phone: input.customer.phone, userId });
     if (!q.can_order) throw conflict(q.blockers[0].message, q.blockers[0].code);
     if (input.expected_total !== undefined && input.expected_total !== null && input.expected_total !== q.total) {
       throw conflict('Hot Deal price or delivery charge changed. Please review before confirming.', 'PRICE_CHANGED');

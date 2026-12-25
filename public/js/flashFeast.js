@@ -215,9 +215,10 @@
     if (!activeCheckoutDeal) return;
     try {
       const zoneId = Number($('ffChkZone').value) || S.zoneId || null;
+      const phoneRaw = BK.onlyDigits($('ffChkPhone')?.value || BK.form.phone || '').slice(-10);
       const r = await BK.api(`/hot-deals/${activeCheckoutDeal.id}/quote`, {
         method: 'POST',
-        body: { qty: checkoutQty, zone_id: zoneId },
+        body: { qty: checkoutQty, zone_id: zoneId, phone: /^[6-9]\d{9}$/.test(phoneRaw) ? phoneRaw : undefined },
       });
       const q = r.quote;
       $('ffChkBill').innerHTML = `
