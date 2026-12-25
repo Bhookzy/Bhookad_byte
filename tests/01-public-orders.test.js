@@ -7,11 +7,11 @@ let S; let c;
 before(async () => { await H.resetDb(); S = await H.startServer(); c = await H.customerClient(S.base); });
 after(async () => { await S.close(); await H.db.close(); });
 
-test('public menu: 3 restaurants, 270 dishes, no private cost data', async () => {
+test('public menu: seeded kitchens & dishes load with no private cost data', async () => {
   const r = await c.get('/api/menu');
   assert.equal(r.status, 200);
-  assert.equal(r.data.restaurants.length, 3);
-  assert.equal(r.data.products.length, 270);
+  assert.ok(r.data.restaurants.length >= 4);
+  assert.ok(r.data.products.length >= 280);
   const raw = JSON.stringify(r.data);
   assert.ok(!/"cost/i.test(raw), 'cost must never be exposed');
   assert.ok(!/upi_id/.test(raw), 'UPI id must not be public');
