@@ -893,7 +893,7 @@ function paintDietaryMode() {
     const b = $(`diet-${k}`); if (!b) return;
     const on = S.dietary === k;
     b.setAttribute('aria-checked', String(on));
-    b.className = `py-1.5 px-2 rounded-lg text-[10.5px] border text-center transition-all ${on ? activeCls : 'border-bhookzy-border bg-white text-gray-700 font-bold hover:border-bhookzy-orange'}`;
+    b.className = `py-1.5 px-1.5 rounded-lg text-[10px] leading-tight border text-center transition-all ${on ? activeCls : 'border-bhookzy-border bg-white text-gray-700 font-bold hover:border-bhookzy-orange'}`;
   });
   [['no_og', 'chip-no_og', 'bg-emerald-600 text-white border-emerald-600'],
    ['with_og', 'chip-with_og', 'bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal']].forEach(([k, id, activeCls]) => {

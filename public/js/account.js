@@ -216,7 +216,14 @@ function renderAccountLabels() {
   $('headerLoginLabel').textContent = first ? first.slice(0, 12) : signInLbl;
   $('headerAvatarCircle').textContent = first ? first[0].toUpperCase() : '👤';
   $('bottomAccountLabel').textContent = first ? first.slice(0, 8) : navAccLbl;
-  if ($('menuAuthBtn')) $('menuAuthBtn').textContent = first ? `👤 My Account (${first.slice(0, 14)})` : (BK.lang === 'hi' ? '👤 लॉगिन / नया अकाउंट' : '👤 Sign In / Create Account');
+  if ($('dirUserAvatar')) $('dirUserAvatar').textContent = first ? first[0].toUpperCase() : '👤';
+  if ($('dirUserName')) $('dirUserName').textContent = u && u.full_name ? u.full_name : (BK.lang === 'hi' ? 'भूक्ज़ी गेस्ट' : 'Guest Foodie');
+  if ($('dirUserActionLbl')) $('dirUserActionLbl').textContent = u ? (BK.lang === 'hi' ? 'प्रोफ़ाइल देखें / बदलें ▸' : 'Edit profile ▸') : (BK.lang === 'hi' ? 'लॉगिन / नया अकाउंट ▸' : 'Sign In / Create Account ▸');
+  if ($('menuAuthBtn')) {
+    const lbl = u ? (BK.lang === 'hi' ? 'लॉग आउट (Sign Out)' : 'Log out') : (BK.lang === 'hi' ? 'लॉगिन / नया अकाउंट' : 'Sign In / Create Account');
+    const ico = u ? '🚪' : '👤';
+    $('menuAuthBtn').innerHTML = `<span class="flex items-center gap-2.5 text-[13px] font-bold ${u ? 'text-[#E23744]' : 'text-gray-800'}"><span class="w-6 text-center">${ico}</span><span>${esc(lbl)}</span></span><span class="text-gray-400 text-base leading-none">›</span>`;
+  }
   if ($('accHeaderName')) $('accHeaderName').textContent = u ? u.full_name : 'My Account';
   if ($('accHeaderSub')) $('accHeaderSub').textContent = u ? `${u.email} • +91 ${u.phone}` : '';
   if ($('accModalAvatar')) $('accModalAvatar').textContent = first ? first[0].toUpperCase() : '👤';
