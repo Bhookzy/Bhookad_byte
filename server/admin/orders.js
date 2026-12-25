@@ -35,8 +35,13 @@ router.get('/poll', asyncH(async (req, res) => {
        FROM orders o WHERE TRUE ${sc}`, params)).rows[0];
   const latest = agg.new_count ? (await db.query(
     `SELECT o.id, o.order_code, o.customer_name, o.total, o.restaurant_name FROM orders o WHERE o.id > $1 ${sc} ORDER BY o.id DESC LIMIT 5`, params)).rows : [];
+  const ffCount = (await db.query(
+    `SELECT (SELECT count(*)::int FROM hot_deals WHERE status = 'PENDING_APPROVAL')
+          + (SELECT count(*)::int FROM cancelled_orders WHERE is_eligible_hot_deal AND owner_decision = 'PENDING') AS pending_ff,
+            (SELECT count(*)::int FROM flash_feast_notifications WHERE audience = 'admin' AND NOT is_read) AS unread_ff`,
+  )).rows[0];
   const settings = await getSettings();
-  res.json({ ...agg, latest, store: storeStatus(settings) });
+  res.json({ ...agg, latest, store: storeStatus(settings), flash_feast_badge: ffCount.pending_ff || ffCount.unread_ff });
 }));
 
 router.get('/:id', asyncH(async (req, res) => {

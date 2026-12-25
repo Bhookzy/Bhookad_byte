@@ -6,7 +6,7 @@ const { asyncH, parse, badRequest, notFound, conflict } = require('../lib/util')
 const { text, optText, id, bool, phone } = require('../lib/schemas');
 const { getSettings } = require('../lib/settings');
 const { isAvailableNow } = require('../lib/catalog');
-const { listUserOrders, getUserOrder, getOrderForReorder } = require('../lib/orders');
+const { listUserOrders, getUserOrder, getOrderForReorder, cancelByCustomer } = require('../lib/orders');
 const { originCheck } = require('../middleware/auth');
 const { requireCustomer } = require('../middleware/customerAuth');
 
@@ -273,6 +273,27 @@ router.post('/orders/:code/reorder', asyncH(async (req, res) => {
     items: ready,
     unavailable_items: unavailable,
   });
+}));
+
+router.post('/orders/:code/cancel', asyncH(async (req, res) => {
+  const code = String(req.params.code || '').trim().toUpperCase();
+  if (!/^BKZ-\d{6}$/.test(code)) throw notFound('Order not found');
+  const b = parse(z.object({ reason: text(3, 300) }), req.body);
+  const out = await cancelByCustomer({ orderCode: code, userId: req.customer.id, reason: b.reason });
+  res.json(out);
+}));
+
+router.get('/notifications', asyncH(async (req, res) => {
+  const { rows } = await db.query(
+    `SELECT id, hot_deal_id, order_id, type, title, message, payload, created_at
+       FROM flash_feast_notifications
+      WHERE audience = 'customer'
+        AND (user_id IS NULL OR user_id = $1 OR ($2::text IS NOT NULL AND customer_phone = $2))
+      ORDER BY created_at DESC
+      LIMIT 25`,
+    [req.customer.id, req.customer.phone || null],
+  );
+  res.json({ notifications: rows });
 }));
 
 module.exports = router;

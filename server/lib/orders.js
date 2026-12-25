@@ -210,6 +210,7 @@ function customerView(order, items, history, whatsappUrl) {
     status_label: CUSTOMER_LABEL[order.status],
     awaiting_confirmation: awaiting,
     is_active: !['delivered', 'cancelled'].includes(order.status),
+    is_hot_deal: !!order.is_hot_deal_order,
     created_at: order.created_at,
     items: items.map((i) => ({
       product_id: i.product_id, variant_id: i.variant_id,
@@ -469,6 +470,14 @@ async function changeStatus(id, { to, note, cancel_reason, collect_cod }, user, 
     await client.query(
       'INSERT INTO order_status_history(order_id, from_status, to_status, changed_by, note) VALUES ($1,$2,$3,$4,$5)',
       [id, cur.status, to, user && user.id ? user.id : null, (to === 'cancelled' ? cancel_reason : note) || null]);
+    if (to === 'cancelled') {
+      const { recordCancelledOrder } = require('./flashFeast');
+      await recordCancelledOrder(client, cur, {
+        fromStatus: cur.status,
+        cancelledBy: user && user.isPartner ? 'restaurant' : 'admin',
+        reason: cancel_reason.trim(),
+      });
+    }
     // Cash is only recorded when the owner explicitly says it was collected — never automatically.
     if (to === 'delivered' && collect_cod) {
       const pay = (await client.query('SELECT * FROM payments WHERE order_id = $1 FOR UPDATE', [id])).rows[0];
@@ -509,8 +518,53 @@ async function addNote(id, note, user, scope) {
   return { id };
 }
 
+async function cancelByCustomer({ orderCode, userId = null, phone = null, trackingToken = null, reason }) {
+  const cleanReason = String(reason || '').trim();
+  if (cleanReason.length < 3) throw badRequest('Please tell us why you want to cancel (at least 3 characters).', 'REASON_REQUIRED');
+  return db.tx(async (client) => {
+    const cur = (await client.query('SELECT * FROM orders WHERE order_code = $1 FOR UPDATE', [String(orderCode || '').trim().toUpperCase()])).rows[0];
+    if (!cur) throw notFound('Order not found');
+
+    const tokenMatch = trackingToken && cur.tracking_token && String(trackingToken) === String(cur.tracking_token);
+    const phoneMatch = phone && cur.customer_phone === String(phone);
+    const userMatch = userId && cur.user_id && Number(cur.user_id) === Number(userId);
+    if (!userMatch && !tokenMatch && !phoneMatch) {
+      throw notFound('Order not found');
+    }
+    if (cur.status === 'delivered') throw conflict('Delivered orders cannot be cancelled.', 'ALREADY_DELIVERED');
+    if (cur.status === 'cancelled') throw conflict('This order is already cancelled.', 'ALREADY_CANCELLED');
+
+    await client.query(
+      `UPDATE orders
+          SET status = 'cancelled', cancelled_at = now(), cancel_reason = $2,
+              partner_earning = 0, restaurant_net_earning = 0
+        WHERE id = $1`,
+      [cur.id, cleanReason.slice(0, 300)],
+    );
+    await client.query(
+      `INSERT INTO order_status_history(order_id, from_status, to_status, changed_by, note) VALUES ($1,$2,'cancelled',$3,$4)`,
+      [cur.id, cur.status, userId || null, `Customer cancelled: ${cleanReason.slice(0, 260)}`],
+    );
+    const { recordCancelledOrder } = require('./flashFeast');
+    const cancelledRecord = await recordCancelledOrder(client, cur, {
+      fromStatus: cur.status,
+      cancelledBy: 'customer',
+      reason: cleanReason.slice(0, 300),
+    });
+
+    const settings = await getSettings();
+    const { order, items, history } = await loadOrderParts(client, cur.id);
+    const { buildOrderWhatsApp } = require('./whatsapp');
+    const wa = buildOrderWhatsApp(settings.whatsapp.order_number, order, items);
+    return {
+      order: customerView(order, items, history, wa.url),
+      is_eligible_hot_deal: !!cancelledRecord.is_eligible_hot_deal,
+    };
+  });
+}
+
 module.exports = {
-  STATUSES, STATUS_LABEL, CUSTOMER_LABEL, canTransition, createOrder, trackOrder, lookupDeviceOrders,
-  listUserOrders, getUserOrder, getOrderForReorder,
+  STATUSES, STATUS_LABEL, CUSTOMER_LABEL, canTransition, createOrder, presentCreated, trackOrder, lookupDeviceOrders,
+  listUserOrders, getUserOrder, getOrderForReorder, cancelByCustomer,
   listOrders, orderFilter, getOrderAdmin, changeStatus, updatePayment, addNote, scopeSql, dateRangeSql,
 };

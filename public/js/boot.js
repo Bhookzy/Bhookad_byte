@@ -42,13 +42,14 @@ BK.boot = async function boot() {
   renderAccountLabels();
   BK.renderSavedAddressPickers && BK.renderSavedAddressPickers();
   scheduleQuote();
+  if (BK.refreshFlashFeast) setTimeout(() => BK.refreshFlashFeast(false), 900);
 
   const slug = new URLSearchParams(location.search).get('r');
   if (slug && BK.menu) { const r = BK.menu.restaurants.find((x) => x.slug === slug); if (r) selectRestaurant(r.id, { scroll: false }); }
   if (!BK.bootDone) {
     BK.bootDone = true;
-    setInterval(() => { if (!document.hidden) BK.refreshMenu(); }, 25000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) BK.refreshMenu(); });
+    setInterval(() => { if (!document.hidden) { BK.refreshMenu(); BK.refreshFlashFeast && BK.refreshFlashFeast(true); } }, 25000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { BK.refreshMenu(); BK.refreshFlashFeast && BK.refreshFlashFeast(true); } });
     document.addEventListener('click', (e) => {
       const d = $('locationDropdown');
       if (d && !d.classList.contains('hidden') && !e.target.closest('#locationDropdown, #locationBtn')) {

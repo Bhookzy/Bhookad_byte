@@ -426,6 +426,7 @@ function orderCardHtml(o, expanded) {
     </details>
     <div class="flex flex-wrap gap-1.5 pt-0.5">
       ${o.awaiting_confirmation ? `<a href="${esc(o.whatsapp_url)}" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-1.5 px-2 rounded-lg bg-[#25D366] text-white text-[11px] font-extrabold">💬 Send on WhatsApp</a>` : `<a href="https://wa.me/${esc(supNum)}?text=${encodeURIComponent('Hi Bhookzy, about order ' + o.order_id)}" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-1.5 px-2 rounded-lg bg-gray-100 text-gray-700 text-[11px] font-extrabold">💬 Help</a>`}
+      ${o.is_active ? `<button type="button" data-act="custcancel" data-id="${esc(o.order_id)}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-extrabold">Cancel</button>` : ''}
       <button type="button" data-act="reorder" data-id="${esc(o.order_id)}" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-[11px] font-extrabold">🔄 Reorder</button>
     </div>
   </article>`;
@@ -501,6 +502,35 @@ BK.actions.reorder = async (el) => {
   } catch (e) {
     showToast(e.message, 3500);
   } finally {
+    el.disabled = false;
+  }
+};
+
+BK.actions.custcancel = async (el) => {
+  const code = el.dataset.id;
+  if (!code) return;
+  const reason = prompt(`Why do you want to cancel order ${code}?`);
+  if (!reason || reason.trim().length < 3) {
+    if (reason !== null) showToast('Please enter at least 3 characters for cancel reason.', 3200);
+    return;
+  }
+  el.disabled = true;
+  try {
+    let out;
+    if (BK.user) {
+      out = await BK.api(`/account/orders/${encodeURIComponent(code)}/cancel`, { method: 'POST', body: { reason: reason.trim() } });
+      await refreshMyOrders(true);
+    } else {
+      out = await BK.api('/orders/track/cancel', {
+        method: 'POST',
+        body: { order_id: code, token: BK.lastOrderToken || undefined, phone: BK.form.phone || undefined, reason: reason.trim() },
+      });
+      if (out.order) { tracked = out.order; renderMyOrders(); }
+    }
+    if (BK.refreshFlashFeast) BK.refreshFlashFeast(true);
+    showToast(`Order ${code} cancelled.`);
+  } catch (e) {
+    showToast(e.message || 'Could not cancel order', 3500);
     el.disabled = false;
   }
 };

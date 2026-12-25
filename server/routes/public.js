@@ -10,7 +10,8 @@ const { text, optText, id, phone, imageUrl } = require('../lib/schemas');
 const { getSettings, publicSettings } = require('../lib/settings');
 const { loadPublicMenu } = require('../lib/catalog');
 const { quote, publicQuote } = require('../lib/pricing');
-const { createOrder, trackOrder, lookupDeviceOrders } = require('../lib/orders');
+const { createOrder, trackOrder, lookupDeviceOrders, cancelByCustomer } = require('../lib/orders');
+const { listPublicHotDeals, quoteHotDeal, placeHotDealOrder } = require('../lib/flashFeast');
 const { buildUpiPayload } = require('../lib/upi');
 const { saveImage } = require('../lib/media');
 const { originCheck } = require('../middleware/auth');
@@ -288,6 +289,94 @@ router.post('/orders/lookup', trackLimit, asyncH(async (req, res) => {
   const body = parse(z.object({ orders: z.array(z.object({ order_id: z.string().max(20), token: z.string().max(100) })).max(20) }), req.body);
   res.set('Cache-Control', 'no-store');
   res.json({ orders: await lookupDeviceOrders(body.orders, { userId: req.customer ? req.customer.id : null }) });
+}));
+
+router.post('/orders/track/cancel', orderLimit, asyncH(async (req, res) => {
+  const body = parse(z.object({
+    order_id: z.string().min(6).max(20),
+    phone: phone.optional(),
+    token: z.string().max(100).optional(),
+    reason: text(3, 300),
+  }), req.body);
+  res.set('Cache-Control', 'no-store');
+  const out = await cancelByCustomer({
+    orderCode: body.order_id,
+    userId: req.customer ? req.customer.id : null,
+    phone: body.phone || null,
+    trackingToken: body.token || null,
+    reason: body.reason,
+  });
+  res.json(out);
+}));
+
+// ---- Flash Feast Hot Deals ----------------------------------------------------------------------------------
+router.get('/hot-deals', quoteLimit, asyncH(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const s = await getSettings();
+  const hot_deals = await listPublicHotDeals();
+  const notifParams = [];
+  let notifWhere = `audience = 'customer' AND created_at > now() - interval '6 hours'`;
+  if (req.customer) {
+    notifParams.push(req.customer.id, req.customer.phone || null);
+    notifWhere += ` AND (user_id IS NULL OR user_id = $1 OR ($2::text IS NOT NULL AND customer_phone = $2))`;
+  } else {
+    notifWhere += ` AND user_id IS NULL`;
+  }
+  const notifications = (await db.query(
+    `SELECT id, hot_deal_id, type, title, message, payload, created_at
+       FROM flash_feast_notifications WHERE ${notifWhere}
+      ORDER BY created_at DESC LIMIT 15`,
+    notifParams,
+  )).rows;
+  res.json({ enabled: Boolean(s.flash_feast?.enabled), hot_deals, notifications });
+}));
+
+router.post('/hot-deals/:id/quote', quoteLimit, asyncH(async (req, res) => {
+  const dealId = parse(id, req.params.id);
+  const body = parse(z.object({
+    qty: z.coerce.number().int().min(1).max(25).default(1),
+    zone_id: id.optional().nullable(),
+  }), req.body);
+  const q = await quoteHotDeal(db, { dealId, qty: body.qty, zoneId: body.zone_id || null });
+  res.json({ quote: q });
+}));
+
+const hotDealOrderSchema = z.object({
+  qty: z.coerce.number().int().min(1).max(25).default(1),
+  zone_id: id.optional().nullable(),
+  payment_method: z.enum(['cod', 'upi_whatsapp', 'razorpay']),
+  customer: z.object({ name: text(2, 80), phone }),
+  address: z.object({
+    tag: z.enum(['Home', 'Hostel / PG', 'Office', 'Other']).default('Home'),
+    house: text(2, 200),
+    area: optEmptyText(200),
+    landmark: optEmptyText(120),
+    instructions: optEmptyText(300, true),
+  }),
+  customer_lat: z.coerce.number().min(-90).max(90).optional().nullable(),
+  customer_lng: z.coerce.number().min(-180).max(180).optional().nullable(),
+  idempotency_key: z.string().min(16).max(80).regex(/^[A-Za-z0-9_-]+$/),
+  expected_total: z.coerce.number().int().min(0).optional().nullable(),
+});
+
+router.post('/hot-deals/:id/order', orderLimit, asyncH(async (req, res) => {
+  const dealId = parse(id, req.params.id);
+  const body = parse(hotDealOrderSchema, req.body);
+  const result = await placeHotDealOrder({ ...body, deal_id: dealId }, { userId: req.customer ? req.customer.id : null });
+  invalidateMenuCache();
+  res.status(result.replay || result.duplicate ? 200 : 201).json({
+    order: result.order,
+    tracking_token: result.tracking_token,
+    whatsapp_url: result.whatsapp_url,
+    upi: result.upi || null,
+    hot_deal: result.hot_deal ? {
+      id: result.hot_deal.id,
+      available_qty: result.hot_deal.available_qty,
+      status: result.hot_deal.status,
+    } : null,
+    replay: !!result.replay,
+    duplicate: !!result.duplicate,
+  });
 }));
 
 // ---- reviews -------------------------------------------------------------------------------------------------

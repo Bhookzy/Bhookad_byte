@@ -139,6 +139,7 @@ async function loadPublicMenu() {
     zones: zonesRes.rows,
     coupons: couponsRes.rows,
     reviews: reviewsRes.rows,
+    hot_deals: await require('./flashFeast').listPublicHotDeals(),
   };
 }
 

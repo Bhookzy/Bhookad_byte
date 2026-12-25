@@ -12,9 +12,12 @@
     branding: null,
     partner: null,
     dash: null,
+    ff: null,
     guestView: 'overview', // 'overview' | 'register' | 'login'
-    dashTab: 'orders', // 'orders' | 'menu' | 'wallet' | 'support' | 'policies'
+    dashTab: 'orders', // 'orders' | 'flash' | 'menu' | 'wallet' | 'support' | 'policies'
     knownOrderIds: new Set(),
+    knownNotifId: 0,
+    ffModal: null,
     pollTimer: null,
     swReg: null,
     notifPerm: (typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'),
@@ -118,9 +121,144 @@
       out_for_delivery: 'bg-indigo-100 text-indigo-800 border-indigo-200',
       delivered: 'bg-emerald-100 text-emerald-800 border-emerald-200',
       cancelled: 'bg-gray-100 text-gray-600 border-gray-200',
+      ACTIVE: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+      PENDING_APPROVAL: 'bg-amber-100 text-amber-900 border-amber-300',
+      SOLD_OUT: 'bg-blue-100 text-blue-800 border-blue-300',
+      EXPIRED: 'bg-gray-100 text-gray-600 border-gray-200',
+      DEACTIVATED: 'bg-gray-100 text-gray-600 border-gray-200',
+      REJECTED: 'bg-rose-100 text-rose-800 border-rose-200',
     };
     const cls = map[status] || 'bg-gray-100 text-gray-700 border-gray-200';
     return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${cls}">${esc(String(status).replace(/_/g, ' ').toUpperCase())}</span>`;
+  }
+
+  function fmtCountdown(expIso) {
+    if (!expIso) return '—';
+    const sec = Math.max(0, Math.floor((new Date(expIso).getTime() - Date.now()) / 1000));
+    if (sec <= 0) return 'EXPIRED';
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  setInterval(() => {
+    document.querySelectorAll('[data-ff-exp]').forEach((el) => {
+      el.textContent = fmtCountdown(el.dataset.ffExp);
+    });
+  }, 1000);
+
+  function cancelledBasis(co) {
+    const items = Array.isArray(co.items_snapshot) ? co.items_snapshot : [];
+    if (items.length === 1) {
+      const it = items[0];
+      return {
+        name: it.variant_label && it.variant_label !== 'Regular' ? `${it.product_name} (${it.variant_label})` : it.product_name,
+        img: it.image_url || '/logo.jpg',
+        unitOrig: Math.max(1, Number(it.unit_price || co.original_total)),
+        maxQty: Math.max(1, Number(it.qty || 1)),
+      };
+    }
+    return {
+      name: items.map((i) => `${i.qty}× ${i.product_name}`).join(' + ') || 'Combo Pack',
+      img: (items.find((i) => i.image_url) || {}).image_url || '/logo.jpg',
+      unitOrig: Math.max(1, Number(co.original_total || 1)),
+      maxQty: 1,
+    };
+  }
+
+  function renderCancelledCard(co) {
+    const b = cancelledBasis(co);
+    const pending = co.is_eligible_hot_deal && co.owner_decision === 'PENDING';
+    return `<div class="rounded-2xl border ${pending ? 'border-orange-300 bg-gradient-to-br from-orange-50/80 to-amber-50/60' : 'border-bhookzy-border bg-white'} p-3.5 space-y-2.5 text-xs">
+      <div class="flex items-start gap-3">
+        <img src="${esc(b.img)}" alt="" class="w-16 h-16 rounded-xl object-cover border border-bhookzy-border bg-orange-50 shrink-0">
+        <div class="flex-1 min-w-0">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <span class="font-display font-extrabold text-sm">${esc(co.order_code)}</span>
+            ${co.is_eligible_hot_deal
+              ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">🔥 ELIGIBLE (PREPARED)</span>'
+              : '<span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[10px] font-extrabold">NOT PREPARED · SKIPPED</span>'}
+          </div>
+          <div class="font-extrabold text-bhookzy-charcoal mt-0.5 truncate">${esc(b.name)}</div>
+          <div class="text-[11px] text-gray-600">Qty: <strong>${b.maxQty}</strong> · Orig Price: <strong>${rs(b.unitOrig)}</strong> · Status at cancel: <strong class="uppercase">${esc(String(co.prep_status_at_cancel).replace(/_/g, ' '))}</strong></div>
+          <div class="text-[11px] text-gray-500">Cancelled by <strong>${esc(co.cancelled_by)}</strong> · ${dt(co.cancelled_at)}${co.cancel_reason ? ` · Reason: “${esc(co.cancel_reason)}”` : ''}</div>
+        </div>
+      </div>
+      ${pending ? `<div class="flex gap-2 pt-1">
+        <button type="button" data-act="ff-open-modal" data-id="${co.id}" class="flex-1 py-2 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold shadow">🔥 ADD TO HOT DEAL</button>
+        <button type="button" data-act="ff-decline" data-id="${co.id}" class="px-3.5 py-2 rounded-xl bg-white border border-bhookzy-border text-gray-700 font-extrabold hover:bg-gray-50">Not Interested</button>
+      </div>` : `<div class="text-[11px] font-bold text-gray-600 pt-1 border-t border-bhookzy-border/60">Decision: <span class="text-bhookzy-charcoal">${esc(String(co.owner_decision).replace(/_/g, ' '))}</span>${co.linked_deal_code ? ` · Deal <strong>${esc(co.linked_deal_code)}</strong> (${esc(co.linked_deal_status)})` : ''}</div>`}
+    </div>`;
+  }
+
+  function renderHotDealModal() {
+    const root = $('ffModalRoot');
+    if (!root) return;
+    const m = STATE.ffModal;
+    if (!m) { root.innerHTML = ''; return; }
+    const s = (STATE.ff && STATE.ff.settings) || { min_discount_pct: 20, max_discount_pct: 80, allowed_durations: [1, 2] };
+    const minD = Number(s.min_discount_pct ?? 20);
+    const maxD = Number(s.max_discount_pct ?? 80);
+    const presets = [50, 60, 70, 80].filter((x) => x >= minD && x <= maxD);
+    if (!presets.length) presets.push(maxD);
+    const durations = Array.isArray(s.allowed_durations) && s.allowed_durations.length ? s.allowed_durations : [1, 2];
+    const disc = Math.max(minD, Math.min(maxD, Number(m.discount_percent) || maxD));
+    const hotPrice = Math.max(1, Math.round((m.unitOrig * (100 - disc)) / 100));
+    const saved = Math.max(0, m.unitOrig - hotPrice);
+
+    root.innerHTML = `<div class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
+      <div class="bg-white w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2 border-b border-bhookzy-border pb-3">
+          <div>
+            <h3 class="font-display font-extrabold text-base">🔥 Publish Flash Feast Hot Deal</h3>
+            <p class="text-[11px] text-gray-500">From cancelled order ${esc(m.order_code)} · Admin limit: ${minD}%–${maxD}% OFF</p>
+          </div>
+          <button type="button" data-act="ff-close-modal" class="w-8 h-8 rounded-full bg-gray-100 font-bold text-xs">✕</button>
+        </div>
+        <div class="flex items-center gap-3 p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border">
+          <img src="${esc(m.img)}" alt="" class="w-14 h-14 rounded-xl object-cover shrink-0">
+          <div class="min-w-0 text-xs">
+            <div class="font-extrabold text-sm truncate">${esc(m.name)}</div>
+            <div class="text-gray-600">Original Price: <strong>${rs(m.unitOrig)}</strong> · Max Qty: <strong>${m.maxQty}</strong></div>
+          </div>
+        </div>
+        <form data-submit="ff-publish" class="space-y-3.5 text-xs">
+          <div>
+            <span class="block font-bold text-gray-700 mb-1.5">Choose Discount % (${minD}% – ${maxD}%)</span>
+            <div class="flex flex-wrap gap-1.5 mb-2">
+              ${presets.map((p) => `<button type="button" data-act="ff-preset" data-pct="${p}" class="px-3 py-1.5 rounded-xl font-extrabold border ${disc === p ? 'bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal' : 'bg-white text-gray-700 border-bhookzy-border'}">${p}% OFF</button>`).join('')}
+            </div>
+            <input type="number" name="discount_percent" min="${minD}" max="${maxD}" value="${disc}" data-ff-input="discount" required class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border font-extrabold text-sm">
+          </div>
+          <div class="rounded-2xl bg-gradient-to-r from-emerald-50 to-amber-50 border border-emerald-200 p-3 grid grid-cols-3 text-center">
+            <div><div class="text-[10px] text-gray-500 font-bold">Original</div><div class="font-display font-extrabold text-sm line-through text-gray-500">${rs(m.unitOrig)}</div></div>
+            <div><div class="text-[10px] text-emerald-700 font-bold">Hot Deal Price</div><div id="ffCalcPrice" class="font-display font-extrabold text-lg text-bhookzy-crimson">${rs(hotPrice)}</div></div>
+            <div><div class="text-[10px] text-emerald-700 font-bold">Discount</div><div id="ffCalcPct" class="font-display font-extrabold text-sm text-emerald-800">${disc}% OFF (Save ${rs(saved)})</div></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block"><span class="font-bold text-gray-700">Available Qty (1–${m.maxQty})</span>
+              <input type="number" name="qty" min="1" max="${m.maxQty}" value="${m.maxQty}" required class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border font-bold">
+            </label>
+            <label class="block"><span class="font-bold text-gray-700">Duration</span>
+              <select name="duration_hours" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border font-bold">
+                ${durations.map((h) => `<option value="${h}">${h} Hour${h > 1 ? 's' : ''}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <div class="rounded-2xl bg-amber-50 border border-amber-200 p-3 space-y-2">
+            <div class="font-extrabold text-amber-950">🛡️ Mandatory Food Safety Confirmation</div>
+            <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="safety1" required class="mt-0.5 accent-emerald-600"><span class="font-semibold text-gray-800">I confirm this food was freshly prepared, never delivered or handed to any customer, and passes hygiene checks.</span></label>
+            <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" name="safety2" required class="mt-0.5 accent-emerald-600"><span class="font-semibold text-gray-800">I confirm this food is stored safely and within safe holding time.</span></label>
+            <input type="text" name="safety_notes" maxlength="250" placeholder="Optional storage note (e.g. Kept hot in sealed container)" class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-amber-200 text-[11px]">
+          </div>
+          <div class="flex gap-2">
+            <button type="button" data-act="ff-close-modal" class="px-4 py-2.5 rounded-xl bg-gray-100 font-extrabold">Cancel</button>
+            <button type="submit" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold shadow-md">🔥 Publish Hot Deal Live →</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
   }
 
   function renderTermsHtml(text) {
@@ -279,8 +417,13 @@
     else if (p.status === 'rejected') alertBanner = `<div class="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-900 font-semibold">✕ <strong>Rejected:</strong> ${esc(p.rejection_reason || '')}</div>`;
     else if (p.status === 'suspended') alertBanner = `<div class="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-900 font-semibold">⚠ <strong>Suspended:</strong> ${esc(p.rejection_reason || '')}</div>`;
 
+    const ff = STATE.ff || { cancelled_orders: [], hot_deals: [], notifications: [], stats: {} };
+    const eligPending = (ff.cancelled_orders || []).filter((co) => co.is_eligible_hot_deal && co.owner_decision === 'PENDING');
+    const ffUnread = (ff.notifications || []).filter((n) => !n.is_read).length;
+
     const tabs = [
       ['orders', `📦 Live Orders (${(d.orders || []).length})`],
+      ['flash', `🔥 Hot Deals${eligPending.length ? ` (${eligPending.length} new!)` : ff.stats?.active_deals ? ` (${ff.stats.active_deals})` : ''}`],
       ['menu', `🍽️ My Menu (${(d.dishes || []).length})`],
       ['wallet', '🏦 Wallet & Withdrawals'],
       ['support', `🎧 Support (${(d.tickets || []).length})`],
@@ -308,6 +451,56 @@
             </div>
           </div>
         </div>`).join('')}</div>` : '<div class="text-center py-8 text-xs text-gray-500">No orders yet for your kitchen.</div>';
+    } else if (STATE.dashTab === 'flash') {
+      const ffs = ff.stats || {};
+      tabBody = `
+        <div class="space-y-5">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div class="rounded-2xl bg-orange-50 border border-orange-200 p-3"><div class="text-orange-800 font-bold">Eligible Cancelled</div><div class="font-display text-2xl font-extrabold text-orange-950">${Number(ffs.eligible_pending || 0)}</div></div>
+            <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3"><div class="text-emerald-800 font-bold">Active Hot Deals</div><div class="font-display text-2xl font-extrabold text-emerald-950">${Number(ffs.active_deals || 0)}</div></div>
+            <div class="rounded-2xl bg-amber-50 border border-amber-200 p-3"><div class="text-amber-800 font-bold">Food Saved</div><div class="font-display text-2xl font-extrabold text-amber-950">${Number(ffs.portions_saved || 0)} qty</div></div>
+            <div class="rounded-2xl bg-[#FAF8F5] border border-bhookzy-border p-3"><div class="text-gray-600 font-bold">Hot Deal Sales</div><div class="font-display text-2xl font-extrabold">${rs(ffs.revenue || 0)}</div></div>
+          </div>
+
+          ${(ff.notifications || []).length ? `<div class="rounded-2xl border border-bhookzy-border bg-[#FAF8F5] p-3.5 space-y-2 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-display font-extrabold text-sm">🔔 Flash Feast Alerts ${ffUnread ? `<span class="px-2 py-0.5 rounded-full bg-bhookzy-crimson text-white text-[10px]">${ffUnread} UNREAD</span>` : ''}</h3>
+              ${ffUnread ? '<button type="button" data-act="ff-read-notifs" class="text-[11px] font-extrabold text-bhookzy-crimson hover:underline">Mark all read</button>' : ''}
+            </div>
+            <div class="space-y-1.5 max-h-44 overflow-y-auto">${(ff.notifications || []).map((n) => `
+              <div class="rounded-xl px-3 py-2 border ${n.is_read ? 'bg-white border-bhookzy-border/70 text-gray-600' : 'bg-amber-50 border-amber-300 text-bhookzy-charcoal'}">
+                <div class="flex justify-between gap-2"><strong class="font-extrabold">${esc(n.title)}</strong><span class="text-[10px] text-gray-400 shrink-0">${dt(n.created_at)}</span></div>
+                <div class="text-[11px]">${esc(n.message)}</div>
+              </div>`).join('')}</div>
+          </div>` : ''}
+
+          <div class="space-y-2.5">
+            <h3 class="font-display font-extrabold text-sm">Cancelled Orders (${(ff.cancelled_orders || []).length})</h3>
+            ${(ff.cancelled_orders || []).length ? `<div class="grid md:grid-cols-2 gap-3">${(ff.cancelled_orders || []).map(renderCancelledCard).join('')}</div>` : '<div class="text-xs text-gray-500 py-4">No cancelled orders recorded for your kitchen yet.</div>'}
+          </div>
+
+          <div class="space-y-2.5">
+            <h3 class="font-display font-extrabold text-sm">Published &amp; Past Hot Deals (${(ff.hot_deals || []).length})</h3>
+            ${(ff.hot_deals || []).length ? `<div class="grid md:grid-cols-2 gap-3">${(ff.hot_deals || []).map((hd) => `
+              <div class="rounded-2xl border ${hd.status === 'ACTIVE' ? 'border-emerald-300 bg-emerald-50/30' : 'border-bhookzy-border bg-white'} p-3.5 space-y-2 text-xs">
+                <div class="flex items-start gap-3">
+                  <img src="${esc(hd.food_image || '/logo.jpg')}" alt="" class="w-14 h-14 rounded-xl object-cover border border-bhookzy-border shrink-0">
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between gap-1.5"><span class="font-display font-extrabold">${esc(hd.deal_code)}</span>${statusBadge(hd.status)}</div>
+                    <div class="font-extrabold truncate mt-0.5">${esc(hd.food_name)}</div>
+                    <div class="text-[11px]"><span class="line-through text-gray-400">${rs(hd.original_price)}</span> <strong class="text-bhookzy-crimson">${rs(hd.discounted_price)}</strong> <span class="font-extrabold text-emerald-700">(${hd.discount_percent}% OFF)</span></div>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-bhookzy-border/60 text-[11px]">
+                  <span>Stock: <strong>${hd.available_qty}/${hd.initial_qty}</strong> · Sales: <strong>${rs(hd.revenue || 0)}</strong></span>
+                  ${hd.status === 'ACTIVE' ? `<span class="font-extrabold text-bhookzy-crimson">⏳ <span data-ff-exp="${esc(hd.expires_at)}">${fmtCountdown(hd.expires_at)}</span></span>` : ''}
+                </div>
+                ${['ACTIVE', 'PENDING_APPROVAL'].includes(hd.status) ? `<button type="button" data-act="ff-deactivate" data-id="${hd.id}" class="w-full py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-extrabold">Deactivate Deal</button>` : ''}
+                ${hd.rejection_reason ? `<div class="text-[11px] text-rose-700 font-bold">Rejection reason: ${esc(hd.rejection_reason)}</div>` : ''}
+              </div>`).join('')}</div>` : '<div class="text-xs text-gray-500 py-4">No Hot Deals published yet.</div>'}
+          </div>
+        </div>
+      `;
     } else if (STATE.dashTab === 'menu') {
       tabBody = `
         <div class="grid md:grid-cols-12 gap-4">
@@ -440,6 +633,15 @@
           </div>
         </div>
         ${alertBanner}
+        ${p.status === 'approved' && eligPending.length ? `
+          <div class="rounded-2xl border border-orange-300 bg-gradient-to-r from-orange-50 to-amber-50 p-4 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="font-display font-extrabold text-sm flex items-center gap-1.5">🔥 Cancelled Food Ready for Flash Feast Hot Deal <span class="px-2 py-0.5 rounded-full bg-bhookzy-orange text-white text-[10px]">${eligPending.length} READY</span></h2>
+              <button type="button" data-act="dash-tab" data-tab="flash" class="text-[11px] font-extrabold text-bhookzy-crimson hover:underline">Manage All →</button>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-2.5">${eligPending.slice(0, 4).map(renderCancelledCard).join('')}</div>
+          </div>
+        ` : ''}
         ${p.status === 'approved' ? (() => {
           const incoming = (d.orders || []).filter((o) => ['new', 'pending_confirmation'].includes(o.status));
           return incoming.length ? `
@@ -486,8 +688,11 @@
     if (STATE.partner) {
       signOutBtn.classList.remove('hidden');
       root.innerHTML = renderDashboard();
+      renderHotDealModal();
     } else {
       signOutBtn.classList.add('hidden');
+      STATE.ffModal = null;
+      renderHotDealModal();
       if (STATE.guestView === 'register') root.innerHTML = renderRegisterForm();
       else if (STATE.guestView === 'login') root.innerHTML = renderLoginForm();
       else root.innerHTML = renderGuestOverview();
@@ -495,7 +700,16 @@
   }
 
   async function loadDashboard() {
-    STATE.dash = await api('/api/restaurant-partner/dashboard');
+    const [dash, ff] = await Promise.all([
+      api('/api/restaurant-partner/dashboard'),
+      api('/api/restaurant-partner/flash-feast').catch(() => null),
+    ]);
+    STATE.dash = dash;
+    if (ff) {
+      STATE.ff = ff;
+      const topId = ff.notifications && ff.notifications[0] ? Number(ff.notifications[0].id) : 0;
+      if (topId > STATE.knownNotifId) STATE.knownNotifId = topId;
+    }
     STATE.knownOrderIds = new Set((STATE.dash.orders || []).filter((o) => ['new', 'pending_confirmation'].includes(o.status)).map((o) => o.id));
   }
 
@@ -513,11 +727,17 @@
         const newOnes = list.filter((x) => !STATE.knownOrderIds.has(x.id));
         const prevStr = [...STATE.knownOrderIds].sort().join(',');
         const nextStr = list.map((x) => x.id).sort().join(',');
-        if (newOnes.length || prevStr !== nextStr) {
+        const latestNotif = res.flash_feast && res.flash_feast.latest_notif;
+        const hasNewNotif = latestNotif && Number(latestNotif.id) > STATE.knownNotifId;
+        if (newOnes.length || prevStr !== nextStr || hasNewNotif) {
           STATE.knownOrderIds = new Set(list.map((x) => x.id));
           await loadDashboard();
           render();
           if (newOnes.length) notifyNewKitchenOrders(newOnes);
+          if (hasNewNotif) {
+            playAlertRing();
+            toast(latestNotif.title);
+          }
         }
       } catch (_) { /* ignore */ }
     }, 5000);
@@ -630,6 +850,61 @@
       } catch (err) {
         toast(err.message, true);
       }
+    } else if (act === 'ff-open-modal') {
+      const co = ((STATE.ff && STATE.ff.cancelled_orders) || []).find((x) => String(x.id) === String(btn.dataset.id));
+      if (!co) return;
+      const basis = cancelledBasis(co);
+      const maxD = Number(STATE.ff?.settings?.max_discount_pct ?? 80);
+      STATE.ffModal = { id: co.id, order_code: co.order_code, ...basis, discount_percent: Math.min(70, maxD) };
+      renderHotDealModal();
+    } else if (act === 'ff-close-modal') {
+      STATE.ffModal = null;
+      renderHotDealModal();
+    } else if (act === 'ff-preset' && STATE.ffModal) {
+      STATE.ffModal.discount_percent = Number(btn.dataset.pct);
+      renderHotDealModal();
+    } else if (act === 'ff-decline') {
+      if (!confirm('Skip this cancelled food and mark Not Interested?')) return;
+      try {
+        btn.disabled = true;
+        await api(`/api/restaurant-partner/cancelled-orders/${btn.dataset.id}/decline`, { method: 'POST', body: {} });
+        await loadDashboard();
+        render();
+        toast('Marked Not Interested');
+      } catch (err) {
+        btn.disabled = false;
+        toast(err.message, true);
+      }
+    } else if (act === 'ff-deactivate') {
+      if (!confirm('Deactivate this Hot Deal so customers can no longer order it?')) return;
+      try {
+        btn.disabled = true;
+        await api(`/api/restaurant-partner/hot-deals/${btn.dataset.id}/deactivate`, { method: 'POST', body: {} });
+        await loadDashboard();
+        render();
+        toast('Hot Deal deactivated');
+      } catch (err) {
+        btn.disabled = false;
+        toast(err.message, true);
+      }
+    } else if (act === 'ff-read-notifs') {
+      await api('/api/restaurant-partner/flash-feast/notifications/read', { method: 'POST', body: {} }).catch(() => {});
+      await loadDashboard();
+      render();
+    }
+  });
+
+  document.addEventListener('input', (e) => {
+    const inp = e.target;
+    if (inp.dataset.ffInput === 'discount' && STATE.ffModal) {
+      const val = Number(inp.value);
+      const calcP = $('ffCalcPrice');
+      const calcPct = $('ffCalcPct');
+      if (calcP && calcPct && val >= 1 && val <= 95) {
+        const hp = Math.max(1, Math.round((STATE.ffModal.unitOrig * (100 - val)) / 100));
+        calcP.textContent = rs(hp);
+        calcPct.textContent = `${val}% OFF (Save ${rs(Math.max(0, STATE.ffModal.unitOrig - hp))})`;
+      }
     }
   });
 
@@ -715,6 +990,31 @@
         render();
         toast('Ticket submitted');
       } catch (err) {
+        toast(err.message, true);
+      }
+    } else if (kind === 'ff-publish' && STATE.ffModal) {
+      try {
+        const fd = new FormData(form);
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+        const r = await api(`/api/restaurant-partner/cancelled-orders/${STATE.ffModal.id}/hot-deal`, {
+          method: 'POST',
+          body: {
+            discount_percent: Number(fd.get('discount_percent')),
+            duration_hours: Number(fd.get('duration_hours')),
+            qty: Number(fd.get('qty')),
+            safety_confirmed: !!fd.get('safety1') && !!fd.get('safety2'),
+            safety_notes: fd.get('safety_notes') || '',
+          },
+        });
+        STATE.ffModal = null;
+        STATE.dashTab = 'flash';
+        await loadDashboard();
+        render();
+        toast(r.deal?.status === 'PENDING_APPROVAL' ? 'Hot Deal submitted for Main Admin approval!' : `🔥 Hot Deal ${r.deal?.deal_code || ''} is LIVE!`);
+      } catch (err) {
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = false;
         toast(err.message, true);
       }
     }

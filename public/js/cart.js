@@ -628,4 +628,6 @@ BK.actions.copyupi = async (el) => { const ok = await BK.copy(el.dataset.upi || 
 BK.actions.copywa = async () => { const ok = await BK.copy(BK.lastWaText || ''); showToast(ok ? 'Order message copied — paste it in WhatsApp' : 'Could not copy. Please use the WhatsApp button.'); };
 BK.actions.closesuccess = () => closeModal('orderSuccessModal');
 BK.actions.trackplaced = (el) => { closeModal('orderSuccessModal'); openCustomerAccountModal('orders', el.dataset.id); };
+BK.openRazorpayForOrder = openRazorpayForOrder;
+BK.showOrderSuccess = showOrderSuccess;
 BK.modalClosers = { orderSuccessModal: () => closeModal('orderSuccessModal') };

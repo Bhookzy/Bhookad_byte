@@ -82,6 +82,14 @@ const DEFAULTS = {
       '7. Data Privacy & Acceptance: Sensitive KYC documents (Aadhaar, PAN, FSSAI) remain confidential and are never exposed publicly. By registering, the partner confirms acceptance of these Terms & Conditions.',
     ].join('\n\n'),
   },
+  flash_feast: {
+    enabled: true,
+    require_admin_approval: false,
+    min_discount_pct: 20,
+    max_discount_pct: 80,
+    allowed_durations: [1, 2],
+    max_holding_hours: 3,
+  },
 };
 
 const PUBLIC_KEYS = {
@@ -90,6 +98,7 @@ const PUBLIC_KEYS = {
   branding: null, social: null, footer: null, hours: null,
   service: ['accepting_orders', 'temporarily_closed', 'closed_message', 'enforce_hours', 'default_delivery_charge', 'default_free_delivery_threshold', 'min_order_value', 'delivery_info'],
   payment: ['cod_enabled', 'upi_whatsapp_enabled', 'upi_number', 'upi_name', 'upi_qr_url', 'manual_verification_enabled', 'razorpay_enabled', 'razorpay_key_id'],   // upi_id and razorpay_key_secret stay off /api/menu; served securely at checkout
+  flash_feast: ['enabled', 'max_discount_pct', 'allowed_durations'],
 };
 
 let cache = null; let cachedAt = 0;

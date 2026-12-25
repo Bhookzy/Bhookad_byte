@@ -19,6 +19,7 @@ router.use('/restaurants', require('./restaurants'));
 router.use('/menu', require('./menu'));
 router.use('/partners', require('./partners'));
 router.use('/restaurant-partners', require('./restaurantPartners'));
+router.use('/flash-feast', require('./flashFeast'));
 router.use('/', require('./business'));    // owner-only: coupons, zones, settings, customers, reviews, team
 
 module.exports = router;

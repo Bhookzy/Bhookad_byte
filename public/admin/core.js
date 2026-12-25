@@ -191,7 +191,7 @@ A.actions['change-password'] = () => {
 
 /* ---------------- navigation / router ---------------- */
 A.NAV = [
-  ['dashboard', 'Dashboard', '📊'], ['orders', 'Orders', '🧾'], ['payments', 'Payments', '💳'], ['reports', 'Sales & Reports', '💹'], ['menu', 'Menu & Dishes', '🍽️'],
+  ['dashboard', 'Dashboard', '📊'], ['orders', 'Orders', '🧾'], ['flashFeast', 'Flash Feast', '🔥'], ['payments', 'Payments', '💳'], ['reports', 'Sales & Reports', '💹'], ['menu', 'Menu & Dishes', '🍽️'],
   ['restaurants', 'Restaurants', '🏪', true], ['coupons', 'Coupons', '🎟️', true], ['customers', 'Customers', '👥', true], ['partners', 'Delivery Partners', '🛵', true], ['restaurantPartners', 'Restaurant Partners', '🏬', true], ['settlements', 'Partner Settlements', '💼', true], ['reviews', 'Reviews', '⭐', true],
   ['settings', 'Settings', '⚙️', true], ['team', 'Team', '🔐', true], ['activity', 'Activity Log', '📜', true],
 ];
@@ -327,6 +327,7 @@ async function pollOnce() {
     const first = lastMax == null; lastMax = r.max_id;
     const chip = $('#newOrdersChip'); chip.classList.toggle('hidden', !r.pending_count); chip.textContent = `${r.pending_count} new order${r.pending_count === 1 ? '' : 's'}`;
     const bd = $('[data-badge="orders"]'); if (bd) { bd.classList.toggle('hidden', !r.pending_count); bd.textContent = r.pending_count; }
+    const ffBd = $('[data-badge="flashFeast"]'); if (ffBd) { const n = Number(r.flash_feast_badge || 0); ffBd.classList.toggle('hidden', !n); ffBd.textContent = n; }
     document.title = (r.pending_count ? `(${r.pending_count}) ` : '') + document.title.replace(/^\(\d+\)\s*/, '');
     if (!first && r.new_count > 0) {
       const top = r.latest && r.latest[0];

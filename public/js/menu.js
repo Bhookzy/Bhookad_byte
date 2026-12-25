@@ -234,13 +234,15 @@ function renderCoupons() {
   const mini = (cls) => cs.slice(0, 3).map((c, i) => `<button type="button" data-act="coupon" data-code="${esc(c.code)}" class="px-1.5 py-0.5 rounded ${i % 2 ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-amber-100 text-amber-800 hover:bg-amber-200'} ${cls} font-extrabold">${esc(c.code)}</button>`).join('');
   $('deskCouponChips').innerHTML = mini('text-[9.5px]'); $('mobCouponChips').innerHTML = mini('text-[10px]');
   const z = curZone(); const thr = z ? z.free_delivery_threshold : 149;
-  $('offersList').innerHTML = cs.map((c, i) => `<div class="p-3 rounded-2xl ${i % 2 ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'} border flex items-center justify-between gap-2">
+  const ffNotifs = BK.getFlashNotifications ? BK.getFlashNotifications() : [];
+  const notifHtml = ffNotifs.length ? `<div class="space-y-1.5 pb-1"><span class="text-[10px] font-extrabold uppercase tracking-wider text-bhookzy-crimson">🔥 Flash Feast Live Alerts</span>${ffNotifs.slice(0, 4).map((n) => `<div class="p-2.5 rounded-xl bg-orange-50 border border-orange-200 text-[11px]"><strong class="text-bhookzy-charcoal block">${esc(n.title)}</strong><span class="text-gray-700">${esc(n.message)}</span></div>`).join('')}</div>` : '';
+  $('offersList').innerHTML = notifHtml + cs.map((c, i) => `<div class="p-3 rounded-2xl ${i % 2 ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'} border flex items-center justify-between gap-2">
       <div class="min-w-0"><span class="font-extrabold text-bhookzy-charcoal block">${esc(c.code)} — ${couponLabel(c)}</span><span class="text-[11px] text-gray-700">${esc(c.description || '')}${c.min_order > 1 ? ` • Min order ${inr(c.min_order)}` : ''}${c.expires_at ? ` • Till ${new Date(c.expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''} • 1 use per ID</span></div>
       <button type="button" data-act="coupon" data-code="${esc(c.code)}" data-close="1" class="px-3 py-1.5 rounded-xl bg-bhookzy-charcoal text-amber-300 font-extrabold text-[11px] shrink-0">Apply</button></div>`).join('')
     + `<div class="p-3 rounded-2xl bg-rose-50 border border-rose-200"><span class="font-extrabold text-rose-950 block">🛵 FREE Delivery on ${inr(thr)}+</span><span class="text-[11px] text-rose-800">${esc(BK.menu.settings.service.delivery_info || 'Automatically applied at checkout.')}</span></div>`;
 }
 BK.actions.coupon = (el) => { if (window.applyPromoCode) applyPromoCode(el.dataset.code); if (el.dataset.close) closeOffersModal(); };
-function openOffersModal() { renderCoupons(); openModal('offersModal'); }
+function openOffersModal() { if (BK.refreshFlashFeast) BK.refreshFlashFeast(true).then(() => renderCoupons()); renderCoupons(); openModal('offersModal'); }
 function closeOffersModal() { closeModal('offersModal'); }
 
 /* ================= categories / restaurant bar ================= */
@@ -352,7 +354,7 @@ function renderGrid() {
 BK.actions.more = () => { S.limit += PAGE_SIZE; renderGrid(); };
 
 function renderAll() {
-  renderBrand(); renderZones(); renderRestaurants(); renderDeals(); renderCoupons(); renderCategories(); renderRestaurantBar(); renderGrid(); renderQuickJump(); renderReviews && renderReviews();
+  renderBrand(); renderZones(); renderRestaurants(); renderDeals(); renderCoupons(); renderCategories(); renderRestaurantBar(); renderGrid(); renderQuickJump(); renderReviews && renderReviews(); BK.renderFlashFeast && BK.renderFlashFeast();
 }
 BK.renderAll = renderAll;
 const rerender = () => { S.limit = PAGE_SIZE; renderRestaurants(); renderCategories(); renderRestaurantBar(); renderGrid(); };

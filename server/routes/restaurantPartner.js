@@ -12,6 +12,7 @@ const { hashPassword, verifyPassword, dummyVerify, passwordProblem } = require('
 const { sniff, saveImage } = require('../lib/media');
 const { getSettings, bumpMenuVersion } = require('../lib/settings');
 const { changeStatus } = require('../lib/orders');
+const FF = require('../lib/flashFeast');
 const { originCheck } = require('../middleware/auth');
 const {
   createRestaurantPartnerSession,
@@ -309,6 +310,8 @@ router.get('/orders/poll', requireRestaurantPartner, asyncH(async (req, res) => 
   if (req.restPartner.is_online) {
     await db.query(`UPDATE restaurant_partners SET last_seen_online_at = now() WHERE id = $1`, [req.restPartner.id]);
   }
+  await FF.syncExpiredHotDeals(db);
+  const restId = req.restPartner.restaurant_id;
   const pending_orders = (await db.query(
     `SELECT o.id, o.order_code, o.status, o.customer_name, o.address_area, o.subtotal, o.coupon_discount, o.total,
             o.payment_method, p.status AS payment_status, o.created_at,
@@ -317,9 +320,26 @@ router.get('/orders/poll', requireRestaurantPartner, asyncH(async (req, res) => 
        JOIN payments p ON p.order_id = o.id
       WHERE o.restaurant_id = $1 AND o.status IN ('new', 'pending_confirmation')
       ORDER BY o.created_at DESC LIMIT 20`,
-    [req.restPartner.restaurant_id],
+    [restId],
   )).rows;
-  res.json({ is_online: !!req.restPartner.is_online, pending_orders });
+  const ffAgg = restId ? (await db.query(
+    `SELECT (SELECT count(*)::int FROM cancelled_orders WHERE restaurant_id = $1 AND is_eligible_hot_deal AND owner_decision = 'PENDING') AS eligible_pending,
+            (SELECT count(*)::int FROM flash_feast_notifications WHERE audience = 'restaurant_partner' AND restaurant_id = $1 AND NOT is_read) AS unread_notifs,
+            (SELECT COALESCE(max(id), 0)::bigint FROM flash_feast_notifications WHERE audience = 'restaurant_partner' AND restaurant_id = $1) AS latest_notif_id`,
+    [restId],
+  )).rows[0] : { eligible_pending: 0, unread_notifs: 0, latest_notif_id: 0 };
+  const latest_flash_notif = Number(ffAgg.latest_notif_id) > 0
+    ? (await db.query(`SELECT id, type, title, message, created_at FROM flash_feast_notifications WHERE id = $1`, [ffAgg.latest_notif_id])).rows[0]
+    : null;
+  res.json({
+    is_online: !!req.restPartner.is_online,
+    pending_orders,
+    flash_feast: {
+      eligible_pending: ffAgg.eligible_pending,
+      unread_notifs: ffAgg.unread_notifs,
+      latest_notif: latest_flash_notif,
+    },
+  });
 }));
 
 router.get('/dashboard', requireRestaurantPartner, asyncH(async (req, res) => {
@@ -549,6 +569,118 @@ router.post('/tickets', requireRestaurantPartner, asyncH(async (req, res) => {
     [req.restPartner.id, b.subject, b.message],
   )).rows[0];
   res.status(201).json(row);
+}));
+
+// ---- Flash Feast: Cancelled Orders & Hot Deals for this Kitchen ----------------------------------------------
+router.get('/flash-feast', requireRestaurantPartner, asyncH(async (req, res) => {
+  await FF.syncExpiredHotDeals(db);
+  const s = await getSettings({ fresh: true });
+  const restId = req.restPartner.restaurant_id;
+  if (!restId) {
+    return res.json({ settings: s.flash_feast, cancelled_orders: [], hot_deals: [], notifications: [], stats: {} });
+  }
+  const [cancelledRes, dealsRes, notifRes, statsRes] = await Promise.all([
+    db.query(
+      `SELECT co.*,
+              (SELECT hd.id FROM hot_deals hd WHERE hd.cancelled_order_id = co.id ORDER BY hd.id DESC LIMIT 1) AS linked_deal_id,
+              (SELECT hd.deal_code FROM hot_deals hd WHERE hd.cancelled_order_id = co.id ORDER BY hd.id DESC LIMIT 1) AS linked_deal_code,
+              (SELECT hd.status FROM hot_deals hd WHERE hd.cancelled_order_id = co.id ORDER BY hd.id DESC LIMIT 1) AS linked_deal_status
+         FROM cancelled_orders co
+        WHERE co.restaurant_id = $1
+        ORDER BY (co.is_eligible_hot_deal AND co.owner_decision = 'PENDING') DESC, co.cancelled_at DESC
+        LIMIT 60`,
+      [restId],
+    ),
+    db.query(
+      `SELECT hd.*,
+              GREATEST(0, EXTRACT(EPOCH FROM (hd.expires_at - now())))::int AS seconds_left,
+              (SELECT count(*)::int FROM orders o WHERE o.hot_deal_id = hd.id AND o.status <> 'cancelled') AS orders_count,
+              (SELECT COALESCE(sum(o.subtotal), 0)::int FROM orders o WHERE o.hot_deal_id = hd.id AND o.status <> 'cancelled') AS revenue
+         FROM hot_deals hd
+        WHERE hd.restaurant_id = $1
+        ORDER BY (hd.status = 'ACTIVE') DESC, (hd.status = 'PENDING_APPROVAL') DESC, hd.created_at DESC
+        LIMIT 60`,
+      [restId],
+    ),
+    db.query(
+      `SELECT id, type, title, message, payload, is_read, created_at
+         FROM flash_feast_notifications
+        WHERE audience = 'restaurant_partner' AND restaurant_id = $1
+        ORDER BY created_at DESC LIMIT 30`,
+      [restId],
+    ),
+    db.query(
+      `SELECT (SELECT count(*)::int FROM cancelled_orders WHERE restaurant_id = $1 AND is_eligible_hot_deal AND owner_decision = 'PENDING') AS eligible_pending,
+              (SELECT count(*)::int FROM hot_deals WHERE restaurant_id = $1 AND status = 'ACTIVE') AS active_deals,
+              (SELECT COALESCE(sum(food_saved_qty), 0)::int FROM orders WHERE restaurant_id = $1 AND is_hot_deal_order AND status <> 'cancelled') AS portions_saved,
+              (SELECT COALESCE(sum(subtotal), 0)::int FROM orders WHERE restaurant_id = $1 AND is_hot_deal_order AND status <> 'cancelled') AS revenue`,
+      [restId],
+    ),
+  ]);
+
+  res.json({
+    settings: s.flash_feast,
+    cancelled_orders: cancelledRes.rows,
+    hot_deals: dealsRes.rows,
+    notifications: notifRes.rows,
+    stats: statsRes.rows[0] || {},
+  });
+}));
+
+router.post('/cancelled-orders/:id/hot-deal', requireApprovedRestaurantPartner, asyncH(async (req, res) => {
+  const coId = Number(req.params.id);
+  if (!Number.isInteger(coId) || coId <= 0) throw badRequest('Invalid cancelled order id');
+  const b = parse(z.object({
+    discount_percent: z.coerce.number().int().min(1).max(95),
+    duration_hours: z.coerce.number().int().refine((v) => v === 1 || v === 2, 'Choose 1 Hour or 2 Hours'),
+    qty: z.coerce.number().int().min(1).optional(),
+    safety_confirmed: z.boolean(),
+    safety_notes: optText(250),
+  }), req.body);
+
+  const deal = await FF.publishHotDeal({
+    cancelledOrderId: coId,
+    actorType: 'restaurant_partner',
+    restaurantId: req.restPartner.restaurant_id,
+    partnerId: req.restPartner.id,
+    partnerCode: req.restPartner.partner_code,
+    discountPercent: b.discount_percent,
+    durationHours: b.duration_hours,
+    qty: b.qty ?? null,
+    safetyConfirmed: b.safety_confirmed,
+    safetyNotes: b.safety_notes || '',
+  });
+  if (req.app.locals.invalidateMenuCache) req.app.locals.invalidateMenuCache();
+  res.status(201).json({ deal });
+}));
+
+router.post('/cancelled-orders/:id/decline', requireApprovedRestaurantPartner, asyncH(async (req, res) => {
+  const coId = Number(req.params.id);
+  if (!Number.isInteger(coId) || coId <= 0) throw badRequest('Invalid cancelled order id');
+  const out = await FF.declineCancelledOrder({
+    cancelledOrderId: coId,
+    restaurantId: req.restPartner.restaurant_id,
+    decidedBy: req.restPartner.partner_code,
+  });
+  res.json(out);
+}));
+
+router.post('/hot-deals/:id/deactivate', requireApprovedRestaurantPartner, asyncH(async (req, res) => {
+  const dealId = Number(req.params.id);
+  if (!Number.isInteger(dealId) || dealId <= 0) throw badRequest('Invalid hot deal id');
+  const deal = await FF.partnerDeactivateHotDeal({ dealId, restaurantId: req.restPartner.restaurant_id });
+  if (req.app.locals.invalidateMenuCache) req.app.locals.invalidateMenuCache();
+  res.json({ deal });
+}));
+
+router.post('/flash-feast/notifications/read', requireRestaurantPartner, asyncH(async (req, res) => {
+  if (req.restPartner.restaurant_id) {
+    await db.query(
+      `UPDATE flash_feast_notifications SET is_read = TRUE WHERE audience = 'restaurant_partner' AND restaurant_id = $1 AND NOT is_read`,
+      [req.restPartner.restaurant_id],
+    );
+  }
+  res.json({ ok: true });
 }));
 
 module.exports = router;
