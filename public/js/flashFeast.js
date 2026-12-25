@@ -65,7 +65,7 @@
     if (!sec || !grid) return;
 
     const enabled = BK.menu?.settings?.flash_feast ? BK.menu.settings.flash_feast.enabled !== false : true;
-    if (!enabled) {
+    if (!enabled || (BK.S && BK.S.restaurantId)) {
       sec.classList.add('hidden');
       return;
     }

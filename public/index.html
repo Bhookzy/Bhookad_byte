@@ -313,7 +313,8 @@
             </div>
 
             <!-- SECTION B: 5 Quick Action Cards (Offers, Own Kitchen, Popular Restaurants, Track Order, Support) -->
-            <div id="homeQuickActions" class="flex overflow-x-auto no-scrollbar gap-2 pb-0.5 sm:grid sm:grid-cols-5 sm:gap-2.5">
+            <div id="homeQuickActions">
+                <div class="flex overflow-x-auto no-scrollbar gap-2 pb-0.5 sm:grid sm:grid-cols-5 sm:gap-2.5">
                 <button type="button" onclick="openOffersModal()" class="shrink-0 w-[82px] sm:w-auto bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
                     <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-50 text-bhookzy-crimson flex items-center justify-center text-base sm:text-lg font-black mb-1">%</span>
                     <span data-i18n="qa_offers" class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Offers &amp; Coupons</span>
@@ -338,6 +339,7 @@
                     <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center text-base sm:text-lg mb-1">🎧</span>
                     <span data-i18n="qa_support" class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Support (Help)</span>
                 </button>
+                </div>
             </div>
 
             <!-- SECTION B2: FLASH FEAST – HOT DEALS (Rescued Fresh Food up to 80% OFF) -->

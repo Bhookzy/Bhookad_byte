@@ -609,9 +609,9 @@ function renderRestaurantExtras(r, worldProds) {
   if ($('restInlineSort') && $('restInlineSort').value !== S.sort) $('restInlineSort').value = S.sort;
   document.querySelectorAll('[data-restchip]').forEach((b) => {
     const k = b.dataset.restchip;
-    if (k === 'no_og') b.classList.toggle('hidden', wantNV);
     const on = k === 'no_og' ? S.dietary === 'no_og' : !!S[k];
     b.className = `shrink-0 px-2.5 py-1 rounded-xl border text-[11px] transition-all ${on ? 'bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal font-extrabold' : 'border-bhookzy-border bg-white text-gray-700 font-bold hover:border-bhookzy-orange'}`;
+    if (k === 'no_og') b.classList.toggle('hidden', wantNV);
   });
   const strip = $('restaurantOffersStrip');
   if (strip && BK.menu) {
@@ -910,6 +910,7 @@ function paintDietaryMode() {
     const on = S.dietary === k;
     c.setAttribute('aria-pressed', String(on));
     c.className = `shrink-0 px-2.5 py-1 rounded-xl border text-[11px] transition-all ${on ? activeCls + ' font-extrabold' : 'border-bhookzy-border bg-white font-bold text-gray-700 hover:border-bhookzy-orange'}`;
+    if (BK.world === 'nonveg') c.classList.add('hidden');
   });
   const ban = $('dietaryNoticeBanner');
   if (ban) {
