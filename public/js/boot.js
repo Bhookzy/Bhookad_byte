@@ -46,7 +46,14 @@ BK.boot = async function boot() {
   if (BK.refreshFlashFeast) setTimeout(() => BK.refreshFlashFeast(false), 900);
 
   const slug = new URLSearchParams(location.search).get('r');
-  if (slug && BK.menu) { const r = BK.menu.restaurants.find((x) => x.slug === slug); if (r) selectRestaurant(r.id, { scroll: false }); }
+  if (slug && BK.menu) {
+    const r = BK.menu.restaurants.find((x) => x.slug === slug);
+    if (r) {
+      if (r.food_scope === 'non_veg' && BK.world !== 'nonveg') BK.setFoodWorld('nonveg');
+      else if (r.food_scope === 'veg' && BK.world !== 'veg') BK.setFoodWorld('veg');
+      selectRestaurant(r.id, { scroll: false, pushUrl: false });
+    }
+  }
   if (!BK.bootDone) {
     BK.bootDone = true;
     setInterval(() => { if (!document.hidden) { BK.refreshMenu(); BK.refreshFlashFeast && BK.refreshFlashFeast(true); } }, 25000);

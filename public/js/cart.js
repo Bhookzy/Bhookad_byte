@@ -291,6 +291,7 @@ function renderCart() {
   const blocked = !!(q && !q.can_order);
   ['deskPlaceOrderBtn', 'mobPlaceOrderBtn'].forEach((id) => { const b = $(id); b.disabled = blocked || !!BK.placing; b.classList.toggle('opacity-60', blocked); b.classList.toggle('cursor-not-allowed', blocked); });
   $('deskQuickAdds').innerHTML = quickStarters().map((x) => upsellBtn(x, 'px-2.5 py-1 rounded-full bg-[#FAF8F5] hover:bg-orange-50 border border-bhookzy-border text-[10px] font-bold text-gray-700')).join('');
+  if (BK.refreshRestCarousel) BK.refreshRestCarousel();
   renderSteps();
 }
 BK.renderCart = renderCart;

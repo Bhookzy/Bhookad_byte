@@ -60,9 +60,13 @@ BK.setFoodWorld = (mode) => {
   BK.world = next;
   BK.store.set(BK.KEYS.world, next);
   S.restaurantId = null;
+  S.restTab = 'dishes';
   S.restFilter = next === 'nonveg' ? 'non_veg' : 'veg';
   S.category = 'All';
   S.limit = PAGE_SIZE;
+  if (window.history && history.replaceState) {
+    try { const u = new URL(location.href); if (u.searchParams.has('r')) { u.searchParams.delete('r'); history.replaceState({ restaurantId: null }, '', u.pathname + u.search); } } catch (_) { /* ignore */ }
+  }
   if (next === 'nonveg') S.dietary = 'all';
   applyWorldTheme();
   if (!BK.menu) return;
@@ -452,12 +456,193 @@ function renderRestaurantReviewsPanel(r) {
         <p class="text-[11px] text-gray-500">Order from ${esc(r.name)} and share your rating once delivered, or tap Write Review above!</p>
       </div>`}`;
 }
+let restCarouselTimer = null;
+let restCarouselIdx = 0;
+let restCarouselCount = 0;
+let restCarouselPaused = false;
+
+function stopRestCarouselAuto() {
+  if (restCarouselTimer) { clearInterval(restCarouselTimer); restCarouselTimer = null; }
+}
+function updateRestCarouselDots() {
+  const dots = $('restCarouselDots');
+  if (!dots) return;
+  const wantNV = BK.world === 'nonveg';
+  [...dots.children].forEach((d, i) => {
+    d.className = `h-1.5 rounded-full transition-all ${i === restCarouselIdx ? `w-5 ${wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]'}` : 'w-1.5 bg-gray-300'}`;
+  });
+}
+function scrollRestCarouselTo(idx) {
+  const track = $('restCarouselTrack');
+  if (!track || !restCarouselCount) return;
+  restCarouselIdx = ((idx % restCarouselCount) + restCarouselCount) % restCarouselCount;
+  const card = track.children[restCarouselIdx];
+  if (card) {
+    track.scrollTo({ left: Math.max(0, card.offsetLeft - 8), behavior: 'smooth' });
+  }
+  updateRestCarouselDots();
+}
+BK.stepRestCarousel = (delta) => scrollRestCarouselTo(restCarouselIdx + delta);
+BK.goRestCarousel = (idx) => scrollRestCarouselTo(idx);
+
+function startRestCarouselAuto() {
+  stopRestCarouselAuto();
+  if (restCarouselCount <= 1) return;
+  restCarouselTimer = setInterval(() => {
+    if (document.hidden || restCarouselPaused || !S.restaurantId || S.restTab === 'reviews') return;
+    scrollRestCarouselTo(restCarouselIdx + 1);
+  }, 3200);
+}
+
+function renderRestaurantCarousel(r, worldProds) {
+  const sec = $('restaurantBestsellerCarousel');
+  const track = $('restCarouselTrack');
+  const dots = $('restCarouselDots');
+  if (!sec || !track || !dots) return;
+  if (!r || S.restTab === 'reviews') {
+    sec.classList.add('hidden');
+    stopRestCarouselAuto();
+    return;
+  }
+  let best = worldProds.filter((p) => p.is_bestseller && p.available).slice(0, 10);
+  if (best.length < 3) best = worldProds.filter((p) => p.available).slice(0, 8);
+  restCarouselCount = best.length;
+  sec.classList.toggle('hidden', !best.length);
+  if (!best.length) { stopRestCarouselAuto(); return; }
+  if (restCarouselIdx >= best.length) restCarouselIdx = 0;
+
+  const wantNV = BK.world === 'nonveg';
+  if ($('restCarouselTitle')) $('restCarouselTitle').textContent = `🔥 Bestselling Specials at ${r.name}`;
+  if ($('restCarouselAutoBadge')) {
+    $('restCarouselAutoBadge').className = `px-2 py-0.5 rounded-full text-[9.5px] font-extrabold shrink-0 ${wantNV ? 'bg-rose-100 text-[#B91C22]' : 'bg-emerald-100 text-[#0B6631]'}`;
+  }
+  track.innerHTML = best.map((p) => {
+    const v = defaultVariant(p); const d = pct(v); const qty = cartQtyFor(p.id);
+    const isNV = isNonVegFood(p); const useCrimson = wantNV || isNV;
+    const fBadge = isNV
+      ? '<span class="w-3.5 h-3.5 rounded-[3px] bg-white border-2 border-rose-600 flex items-center justify-center shrink-0"><span class="w-0 h-0 border-l-[3.5px] border-r-[3.5px] border-b-[6px] border-l-transparent border-r-transparent border-b-rose-600"></span></span>'
+      : (wantNV
+        ? '<span class="px-1 py-0.2 rounded bg-amber-50 border border-amber-400 text-amber-950 text-[8px] font-extrabold">VEG</span>'
+        : '<span class="w-3.5 h-3.5 rounded-[3px] bg-white border-2 border-bhookzy-veg flex items-center justify-center shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-bhookzy-veg"></span></span>');
+    return `<div class="w-[225px] sm:w-[245px] shrink-0 snap-start rounded-2xl border border-bhookzy-border bg-[#FAF8F5] overflow-hidden flex flex-col justify-between shadow-2xs">
+      <button type="button" data-act="custom" data-id="${p.id}" class="relative h-28 w-full overflow-hidden bg-orange-50 text-left block group">
+        <img src="${esc(BK.img(p.image_url, 360))}" alt="${esc(p.name)}" width="260" height="140" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+        <span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-amber-100/95 border border-amber-300 text-amber-900 text-[9px] font-extrabold">★ Bestseller</span>
+        ${d > 0 ? `<span class="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-bhookzy-crimson text-white text-[9px] font-extrabold">${d}% OFF</span>` : ''}
+      </button>
+      <div class="p-2.5 space-y-1.5 flex-1 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center gap-1.5">${fBadge}<span class="text-[10px] font-bold text-gray-500 truncate">${esc(p.cat ? p.cat.name : '')}</span></div>
+          <button type="button" data-act="custom" data-id="${p.id}" class="text-left font-display text-xs font-extrabold text-bhookzy-charcoal line-clamp-1 mt-0.5 hover:text-bhookzy-crimson">${esc(p.name)}</button>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1 border-t border-bhookzy-border/60">
+          <div class="flex items-baseline gap-1"><span class="font-display text-sm font-extrabold text-bhookzy-charcoal">${inr(v.price)}</span>${d > 0 ? `<span class="text-[10px] text-gray-400 line-through">${inr(v.mrp)}</span>` : ''}</div>
+          <span data-carousel-ctrl="${p.id}">
+            ${qty === 0
+              ? `<button type="button" data-act="quickadd" data-id="${p.id}" class="px-2.5 py-1 rounded-lg ${useCrimson ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white text-[10.5px] font-extrabold shadow-2xs">${t('add_btn')}</button>`
+              : `<span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg ${useCrimson ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white text-[10.5px] font-extrabold"><button type="button" data-act="dec" data-id="${p.id}" class="px-0.5">−</button><span>${qty}</span><button type="button" data-act="quickadd" data-id="${p.id}" class="px-0.5">+</button></span>`}
+          </span>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  dots.innerHTML = best.map((_, i) => `<button type="button" onclick="BK.goRestCarousel(${i})" aria-label="Slide ${i + 1}" class="h-1.5 rounded-full transition-all w-1.5 bg-gray-300"></button>`).join('');
+  updateRestCarouselDots();
+  if (!track.dataset.boundPause) {
+    track.dataset.boundPause = '1';
+    track.addEventListener('mouseenter', () => { restCarouselPaused = true; });
+    track.addEventListener('mouseleave', () => { restCarouselPaused = false; });
+    track.addEventListener('touchstart', () => { restCarouselPaused = true; }, { passive: true });
+    track.addEventListener('touchend', () => { setTimeout(() => { restCarouselPaused = false; }, 2000); }, { passive: true });
+  }
+  startRestCarouselAuto();
+}
+
+BK.refreshRestCarousel = () => {
+  const r = S.restaurantId && BK.idx.r.get(S.restaurantId);
+  if (!r || S.restTab === 'reviews') return;
+  const wantNV = BK.world === 'nonveg';
+  document.querySelectorAll('[data-carousel-ctrl]').forEach((el) => {
+    const pid = Number(el.dataset.carouselCtrl);
+    const p = BK.idx.p.get(pid); if (!p) return;
+    const qty = cartQtyFor(pid);
+    const useCrimson = wantNV || isNonVegFood(p);
+    el.innerHTML = qty === 0
+      ? `<button type="button" data-act="quickadd" data-id="${pid}" class="px-2.5 py-1 rounded-lg ${useCrimson ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white text-[10.5px] font-extrabold shadow-2xs">${t('add_btn')}</button>`
+      : `<span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg ${useCrimson ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white text-[10.5px] font-extrabold"><button type="button" data-act="dec" data-id="${pid}" class="px-0.5">−</button><span>${qty}</span><button type="button" data-act="quickadd" data-id="${pid}" class="px-0.5">+</button></span>`;
+  });
+};
+
+function renderRestaurantExtras(r, worldProds) {
+  const extras = $('restaurantPageExtras');
+  const foot = $('restaurantPageFooterCard');
+  const wantNV = BK.world === 'nonveg';
+  if (extras) extras.classList.toggle('hidden', !r || S.restTab === 'reviews');
+  if (foot) {
+    foot.classList.toggle('hidden', !r);
+    if (r) {
+      foot.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="font-display text-sm font-extrabold text-bhookzy-charcoal">🏪 About ${esc(r.name)}</h3>
+            <p class="text-[11px] text-gray-500">${esc(r.description || r.cuisine_text || '')}</p>
+          </div>
+          <button type="button" onclick="BK.setRestTab('reviews')" class="px-3 py-1.5 rounded-xl ${wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white text-[11px] font-extrabold">⭐ Kitchen Reviews</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-gray-600 pt-1 border-t border-bhookzy-border/60">
+          ${r.address ? `<span>📍 ${esc(r.address)}</span>` : ''}
+          ${r.hours_text ? `<span>🕒 ${esc(r.hours_text)}</span>` : ''}
+          ${(r.contact_numbers || []).map((n) => `<a href="tel:${esc(n)}" class="font-bold text-bhookzy-charcoal hover:text-bhookzy-crimson">📞 ${esc(n)}</a>`).join('')}
+          ${r.maps_url ? `<a href="${esc(r.maps_url)}" target="_blank" rel="noopener noreferrer" class="font-extrabold text-bhookzy-crimson hover:underline ml-auto">🗺️ Open in Google Maps ↗</a>` : ''}
+        </div>`;
+    }
+  }
+  if (!r || S.restTab === 'reviews') { stopRestCarouselAuto(); return; }
+
+  const inp = $('restInlineSearchInput');
+  if (inp) {
+    inp.placeholder = `Search dishes in ${r.name}...`;
+    if (inp.value !== S.q) inp.value = S.q;
+  }
+  if ($('restInlineClearBtn')) $('restInlineClearBtn').classList.toggle('hidden', !S.q);
+  if ($('restInlineSort') && $('restInlineSort').value !== S.sort) $('restInlineSort').value = S.sort;
+  document.querySelectorAll('[data-restchip]').forEach((b) => {
+    const k = b.dataset.restchip;
+    if (k === 'no_og') b.classList.toggle('hidden', wantNV);
+    const on = k === 'no_og' ? S.dietary === 'no_og' : !!S[k];
+    b.className = `shrink-0 px-2.5 py-1 rounded-xl border text-[11px] transition-all ${on ? 'bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal font-extrabold' : 'border-bhookzy-border bg-white text-gray-700 font-bold hover:border-bhookzy-orange'}`;
+  });
+  const strip = $('restaurantOffersStrip');
+  if (strip && BK.menu) {
+    const cs = BK.menu.coupons || [];
+    const z = curZone(); const thr = r.free_delivery_above || (z ? z.free_delivery_threshold : 149);
+    strip.innerHTML = `<span class="shrink-0 px-2.5 py-1 rounded-xl ${wantNV ? 'bg-rose-50 border-rose-200 text-[#B91C22]' : 'bg-emerald-50 border-emerald-200 text-[#0B6631]'} border text-[11px] font-extrabold">🛵 Free Delivery ₹${thr}+</span>`
+      + cs.map((c) => `<button type="button" data-act="coupon" data-code="${esc(c.code)}" class="shrink-0 px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-[11px] font-extrabold">🎟️ ${esc(c.code)}: ${couponLabel(c)}</button>`).join('');
+  }
+  renderRestaurantCarousel(r, worldProds);
+}
+
+function syncRestaurantPageChrome(r) {
+  const inRest = Boolean(r);
+  ['heroBannerCard', 'homeQuickActions', 'flashFeastSection', 'homeCategoryFilterCard', 'restaurantsSection', 'dealsSection', 'menuSectionAnchor', 'publicReviewsSection', 'homeTrustSection', 'promoBanner'].forEach((id) => {
+    const el = $(id);
+    if (el) el.classList.toggle('hidden', inRest);
+  });
+  if (!inRest && BK.menu) {
+    renderBrand();
+    renderDeals();
+    if (BK.renderFlashFeast) BK.renderFlashFeast();
+  }
+}
+
 function renderRestaurantBar() {
   const bar = $('restaurantBar'); const r = S.restaurantId && BK.idx.r.get(S.restaurantId);
   const wantNV = BK.world === 'nonveg';
+  syncRestaurantPageChrome(r);
   bar.classList.toggle('hidden', !r);
-  if (!r) { renderRestaurantReviewsPanel(null); return; }
-  bar.className = `rounded-2xl bg-white border-2 ${wantNV ? 'border-rose-200' : 'border-emerald-200'} p-3.5 sm:p-4 space-y-2.5 shadow-lux-card`;
+  if (!r) { renderRestaurantExtras(null, []); renderRestaurantReviewsPanel(null); return; }
+  bar.className = `rounded-3xl bg-white border-2 ${wantNV ? 'border-rose-200' : 'border-emerald-200'} overflow-hidden shadow-lux-card`;
   const worldProds = BK.menu.products.filter((p) => p.restaurant_id === r.id && isDishInWorld(p));
   const counts = new Map(); worldProds.forEach((p) => counts.set(p.category_id, (counts.get(p.category_id) || 0) + 1));
   const totalInRest = worldProds.length;
@@ -466,19 +651,29 @@ function renderRestaurantBar() {
   const ratingVal = r.rating ? Number(r.rating).toFixed(1) : (r.live_rating_avg ? Number(r.live_rating_avg).toFixed(1) : '4.5');
   const revLabel = revs.length > 0 ? `${revs.length} review${revs.length === 1 ? '' : 's'}` : (r.rating_count_text || 'Reviews');
 
+  const heroDish = worldProds.find((p) => p.is_featured && p.image_url) || worldProds.find((p) => p.is_bestseller && p.image_url) || worldProds[0];
+  if ($('restHeroCoverImg')) $('restHeroCoverImg').src = BK.img(r.cover_url || (heroDish && heroDish.image_url) || r.logo_url, 900);
+  if ($('restHeroLogoImg')) $('restHeroLogoImg').src = BK.img(r.logo_url, 160);
+  if ($('restHeroDesc')) $('restHeroDesc').textContent = r.cuisine_text || r.description || (wantNV ? 'Fresh Non-Veg Kitchen' : '100% Pure Veg Kitchen');
   $('restaurantBarTitle').textContent = r.name;
   $('restaurantBarBadge').textContent = r.food_scope === 'non_veg' ? '🍗 NON-VEG KITCHEN' : r.food_scope === 'both' ? '🌿🍗 VEG & NON-VEG' : '🌿 PURE VEG';
-  $('restaurantBarBadge').className = `px-2.5 py-0.5 rounded-full text-white text-[10px] font-extrabold tracking-wide ${wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]'}`;
+  $('restaurantBarBadge').className = `px-2.5 py-0.5 rounded-full text-white text-[10px] font-extrabold tracking-wide shadow-sm ${wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]'}`;
   if ($('restaurantBarStatusPill')) {
     $('restaurantBarStatusPill').textContent = r.orderable ? t('open_badge') : t('closed_badge');
-    $('restaurantBarStatusPill').className = `px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white shrink-0 ${r.orderable ? (wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]') : 'bg-gray-500'}`;
+    $('restaurantBarStatusPill').className = `px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white shadow-sm shrink-0 ${r.orderable ? (wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]') : 'bg-gray-500'}`;
   }
   if ($('restaurantBarRatingPill')) {
     $('restaurantBarRatingPill').textContent = `★ ${ratingVal}`;
-    $('restaurantBarRatingPill').className = `inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-white font-extrabold text-xs shadow-2xs ${wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]'}`;
+    $('restaurantBarRatingPill').className = `inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-white font-extrabold text-xs shadow-md ${wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]'}`;
   }
   if ($('restaurantBarRevCount')) $('restaurantBarRevCount').textContent = revLabel;
   $('restaurantBarMeta').textContent = [r.area || r.address, r.est_delivery_min ? `🕒 ${r.est_delivery_min}–${r.est_delivery_max || r.est_delivery_min + 5} mins` : '', r.min_order_value ? `Min order ${inr(r.min_order_value)}` : '', r.delivery_charge != null ? `Delivery ${r.delivery_charge ? inr(r.delivery_charge) : 'FREE'}` : ''].filter(Boolean).join(' • ');
+  if ($('restHeroQuickLinks')) {
+    $('restHeroQuickLinks').innerHTML = [
+      r.maps_url ? `<a href="${esc(r.maps_url)}" target="_blank" rel="noopener noreferrer" class="text-bhookzy-crimson hover:underline">🗺️ Map</a>` : '',
+      r.phone ? `<a href="tel:${esc(r.phone)}" class="text-bhookzy-charcoal hover:text-bhookzy-crimson">📞 Call</a>` : '',
+    ].filter(Boolean).join('');
+  }
   const notice = $('restaurantBarNotice');
   if (notice) {
     notice.textContent = !r.orderable && r.blocked_reason ? `⚠️ ${r.blocked_reason}` : '';
@@ -495,6 +690,7 @@ function renderRestaurantBar() {
   const subPills = $('restaurantSubPills');
   subPills.classList.toggle('hidden', S.restTab === 'reviews');
   subPills.innerHTML = pills.map((p) => `<button type="button" data-act="cat" data-name="${esc(p.name)}" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-extrabold transition-all ${S.category === p.name ? `${wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white shadow-2xs` : 'bg-[#FAF8F5] text-gray-700 border border-bhookzy-border hover:bg-gray-50'}">${p.name === 'All' ? 'All' : esc(p.name)} (${p.n})</button>`).join('');
+  renderRestaurantExtras(r, worldProds);
   renderRestaurantReviewsPanel(r);
 }
 
@@ -600,13 +796,13 @@ function renderGrid() {
   else blocks = [{ head: null, items }];
   if (blocks.length === 1 && !blocks[0].head) blocks[0].plain = true;
 
-  let budget = S.limit; let html = '';
+  let budget = S.restaurantId ? 9999 : S.limit; let html = '';
   for (const b of blocks) {
     if (budget <= 0) break;
     const slice = b.items.slice(0, budget); budget -= slice.length;
     html += `<div class="space-y-2.5">${b.head ? `<div class="flex items-center justify-between px-3.5 py-2 rounded-xl ${wantNV ? 'bg-gradient-to-r from-[#7A0E12] to-[#B91C22]' : 'bg-gradient-to-r from-[#084C24] to-[#12733A]'} text-white shadow-2xs"><h2 class="text-xs font-extrabold tracking-wide">${esc(b.head)}</h2><span class="text-[10px] font-bold text-amber-200">${wantNV ? 'Fresh Non-Veg' : '100% Pure Veg'}</span></div>` : ''}<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">${slice.map(dishCard).join('')}</div></div>`;
   }
-  if (items.length > S.limit) html += `<div class="text-center pt-1"><button type="button" data-act="more" class="px-6 py-2.5 rounded-full bg-white border border-bhookzy-border hover:border-bhookzy-orange text-xs font-extrabold text-bhookzy-charcoal shadow-2xs">Show ${Math.min(PAGE_SIZE, items.length - S.limit)} more dishes <span class="text-gray-400">(${items.length - S.limit} left)</span></button></div>`;
+  if (!S.restaurantId && items.length > S.limit) html += `<div class="text-center pt-1"><button type="button" data-act="more" class="px-6 py-2.5 rounded-full bg-white border border-bhookzy-border hover:border-bhookzy-orange text-xs font-extrabold text-bhookzy-charcoal shadow-2xs">Show ${Math.min(PAGE_SIZE, items.length - S.limit)} more dishes <span class="text-gray-400">(${items.length - S.limit} left)</span></button></div>`;
   grid.innerHTML = html;
 }
 BK.actions.more = () => { S.limit += PAGE_SIZE; renderGrid(); };
@@ -653,15 +849,49 @@ const rerender = () => { S.limit = PAGE_SIZE; renderRestaurants(); renderCategor
 const scrollMenu = () => { const el = $('menuSectionAnchor'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
 /* ================= filter actions ================= */
-function selectRestaurant(id, { scroll = true, tab = 'dishes' } = {}) { S.restaurantId = id ? Number(id) : null; S.restTab = tab; S.category = 'All'; S.q = ''; syncSearchBoxes(); rerender(); if (scroll) (id ? scrollMenu() : $('menuScrollPane').scrollTo?.({ top: 0, behavior: 'smooth' })); }
+function selectRestaurant(id, { scroll = true, tab = 'dishes', pushUrl = true } = {}) {
+  const prevId = S.restaurantId;
+  S.restaurantId = id ? Number(id) : null;
+  S.restTab = tab;
+  S.category = 'All';
+  S.q = '';
+  syncSearchBoxes();
+  const r = S.restaurantId && BK.idx.r.get(S.restaurantId);
+  if (pushUrl && window.history && history.pushState) {
+    try {
+      const u = new URL(location.href);
+      if (r) u.searchParams.set('r', r.slug);
+      else u.searchParams.delete('r');
+      const nextHref = u.pathname + u.search;
+      if (nextHref !== location.pathname + location.search && prevId !== S.restaurantId) {
+        history.pushState({ restaurantId: S.restaurantId }, '', nextHref);
+      }
+    } catch (_) { /* ignore */ }
+  }
+  rerender();
+  if (scroll) {
+    window.scrollTo?.({ top: 0, behavior: 'smooth' });
+    $('menuScrollPane').scrollTo?.({ top: 0, behavior: 'smooth' });
+  }
+}
+window.addEventListener('popstate', () => {
+  if (!BK.menu) return;
+  const slug = new URLSearchParams(location.search).get('r');
+  const r = slug ? BK.menu.restaurants.find((x) => x.slug === slug) : null;
+  selectRestaurant(r ? r.id : null, { scroll: true, pushUrl: false });
+});
 BK.setRestTab = (tab) => { S.restTab = ['dishes', 'deals', 'reviews'].includes(tab) ? tab : 'dishes'; S.limit = PAGE_SIZE; renderRestaurantBar(); renderGrid(); };
 BK.actions.resttab = (el) => BK.setRestTab(el.dataset.tab);
 BK.actions.restrev = (el) => selectRestaurant(el.dataset.id, { tab: 'reviews' });
 BK.actions.homerev = (el) => { S.homeRevRestId = el.dataset.id ? Number(el.dataset.id) : null; renderPublicReviews(); };
 function selectRestaurantBySlug(slug) { const r = BK.menu && BK.menu.restaurants.find((x) => x.slug === slug); if (r) selectRestaurant(r.id); else scrollToRestaurants(); }
 function selectModeKitchen() { selectRestaurantBySlug(BK.world === 'nonveg' ? 'chicken-zaika' : 'bhookzy-kitchen'); }
-function selectCategory(name) { S.category = name || 'All'; rerender(); scrollMenu(); }
-function scrollToRestaurants() { const el = $('restaurantsSection'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function selectCategory(name) { S.category = name || 'All'; rerender(); if (!S.restaurantId) scrollMenu(); }
+function scrollToRestaurants() {
+  if (S.restaurantId) selectRestaurant(null, { scroll: false });
+  const el = $('restaurantsSection');
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 function scrollToFlashFeast() { const el = $('flashFeastSection'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 function openSavedFromMenu() { S.saved = true; S.limit = PAGE_SIZE; renderGrid(); scrollMenu(); }
 function openAreaFromMenu() { window.scrollTo({ top: 0, behavior: 'smooth' }); const d = $('locationDropdown'); if (d && d.classList.contains('hidden')) toggleLocationDropdown(); }
@@ -697,12 +927,13 @@ function setDietaryMode(mode) {
     else if (S.dietary !== 'no_og' && BK.form.instructions === NO_OG_NOTE) syncCustomerForm('instructions', '');
   }
   S.limit = PAGE_SIZE;
+  renderRestaurantBar();
   renderGrid();
 }
 function resetAllFilters() { Object.assign(S, { q: '', restaurantId: null, category: 'All', dietary: 'all', bestseller: false, under99: false, halfFull: false, offers: false, saved: false, sort: 'rec' }); BK.store.set(DIET_KEY, 'all'); syncSearchBoxes(); rerender(); }
-function toggleQuickFilter(k) { S[k] = !S[k]; S.limit = PAGE_SIZE; renderGrid(); }
-function setMenuSort(v) { S.sort = v || 'rec'; S.limit = PAGE_SIZE; renderGrid(); }
-function goHome(e) { if (e) e.preventDefault(); resetAllFilters(); window.scrollTo({ top: 0, behavior: 'smooth' }); const p = $('menuScrollPane'); if (p && p.scrollTo) p.scrollTo({ top: 0, behavior: 'smooth' }); return false; }
+function toggleQuickFilter(k) { S[k] = !S[k]; S.limit = PAGE_SIZE; renderRestaurantBar(); renderGrid(); }
+function setMenuSort(v) { S.sort = v || 'rec'; S.limit = PAGE_SIZE; renderRestaurantBar(); renderGrid(); }
+function goHome(e) { if (e) e.preventDefault(); const hadRest = !!S.restaurantId; resetAllFilters(); if (hadRest && window.history && history.pushState) { try { const u = new URL(location.href); u.searchParams.delete('r'); history.pushState({ restaurantId: null }, '', u.pathname + u.search); } catch (_) { /* ignore */ } } window.scrollTo({ top: 0, behavior: 'smooth' }); const p = $('menuScrollPane'); if (p && p.scrollTo) p.scrollTo({ top: 0, behavior: 'smooth' }); return false; }
 BK.actions.rest = (el) => selectRestaurant(el.dataset.id);
 BK.actions.cat = (el) => { selectCategory(el.dataset.name); closeQuick(); };
 BK.actions.cardvar = (el) => { S.cardVariant[el.dataset.id] = Number(el.dataset.vid); refreshCard(el.dataset.id); };
@@ -740,7 +971,7 @@ BK.actions.retry = () => { BK.boot && BK.boot(); };
 })();
 
 /* ---- search ---- */
-function syncSearchBoxes() { ['desktopSearchInput', 'mobileSearchInput'].forEach((id) => { const el = $(id); if (el && el.value !== S.q) el.value = S.q; }); ['desktopClearBtn', 'mobileClearBtn'].forEach((id) => $(id).classList.toggle('hidden', !S.q)); }
+function syncSearchBoxes() { ['desktopSearchInput', 'mobileSearchInput', 'restInlineSearchInput'].forEach((id) => { const el = $(id); if (el && el.value !== S.q) el.value = S.q; }); ['desktopClearBtn', 'mobileClearBtn', 'restInlineClearBtn'].forEach((id) => { const el = $(id); if (el) el.classList.toggle('hidden', !S.q); }); }
 const runSearch = BK.debounce(() => { S.limit = PAGE_SIZE; renderGrid(); }, 140);
 function syncSearchInputs(v) { S.q = String(v || '').slice(0, 60).trimStart(); syncSearchBoxes(); runSearch(); }
 function clearSearchInputs() { S.q = ''; syncSearchBoxes(); S.limit = PAGE_SIZE; renderGrid(); }

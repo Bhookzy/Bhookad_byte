@@ -313,7 +313,7 @@
             </div>
 
             <!-- SECTION B: 5 Quick Action Cards (Offers, Own Kitchen, Popular Restaurants, Track Order, Support) -->
-            <div class="flex overflow-x-auto no-scrollbar gap-2 pb-0.5 sm:grid sm:grid-cols-5 sm:gap-2.5">
+            <div id="homeQuickActions" class="flex overflow-x-auto no-scrollbar gap-2 pb-0.5 sm:grid sm:grid-cols-5 sm:gap-2.5">
                 <button type="button" onclick="openOffersModal()" class="shrink-0 w-[82px] sm:w-auto bg-white hover:bg-orange-50/70 rounded-2xl border border-bhookzy-border p-2 sm:p-2.5 flex flex-col items-center text-center shadow-2xs transition-all active:scale-95">
                     <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-50 text-bhookzy-crimson flex items-center justify-center text-base sm:text-lg font-black mb-1">%</span>
                     <span data-i18n="qa_offers" class="text-[10px] sm:text-[11px] font-extrabold text-bhookzy-charcoal leading-tight">Offers &amp; Coupons</span>
@@ -353,7 +353,7 @@
             </section>
 
             <!-- SECTION C: Circular Category Slider + Quick Filter Chips -->
-            <div class="bg-white rounded-2xl border border-bhookzy-border p-2.5 sm:p-3 shadow-2xs space-y-2">
+            <div id="homeCategoryFilterCard" class="bg-white rounded-2xl border border-bhookzy-border p-2.5 sm:p-3 shadow-2xs space-y-2">
                 <div id="categoryTabsContainer" class="w-full min-w-0 flex items-start gap-2.5 sm:gap-3.5 overflow-x-auto no-scrollbar pb-0.5"></div>
 
                 <div class="w-full min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1.5 border-t border-bhookzy-border/60">
@@ -432,28 +432,87 @@
                 </div>
             </div>
 
-            <!-- Selected-restaurant detail header (Zomato-inspired: rating pill, tabs, dishes/deals/reviews) -->
-            <div id="restaurantBar" class="hidden rounded-2xl bg-white border border-bhookzy-border p-3.5 sm:p-4 space-y-2.5 shadow-lux-card">
-                <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2 min-w-0">
-                        <button type="button" onclick="selectRestaurant(null)" class="px-2.5 py-1 rounded-full bg-[#FAF8F5] border border-bhookzy-border text-[11px] font-extrabold text-bhookzy-charcoal hover:border-bhookzy-orange shrink-0">← All Kitchens</button>
-                        <span id="restaurantBarBadge" class="px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold tracking-wide truncate">🔥 KITCHEN</span>
+            <!-- Selected-restaurant dedicated page header (Back to Home, cover banner, rating pill, tabs, categories) -->
+            <div id="restaurantBar" class="hidden rounded-3xl bg-white border-2 border-bhookzy-border overflow-hidden shadow-lux-card">
+                <div id="restHeroCoverWrap" class="relative h-32 sm:h-44 bg-bhookzy-charcoal overflow-hidden">
+                    <img id="restHeroCoverImg" src="" alt="" class="w-full h-full object-cover">
+                    <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/45"></div>
+                    <div class="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+                        <button type="button" onclick="selectRestaurant(null)" class="px-3 py-1.5 rounded-full bg-white/95 hover:bg-white text-bhookzy-charcoal text-[11px] font-extrabold shadow-md flex items-center gap-1">← Back to Home</button>
+                        <div class="flex items-center gap-1.5">
+                            <span id="restaurantBarBadge" class="px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold tracking-wide shadow-sm">🔥 KITCHEN</span>
+                            <span id="restaurantBarStatusPill" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white bg-emerald-600 shadow-sm shrink-0">OPEN</span>
+                        </div>
                     </div>
-                    <span id="restaurantBarStatusPill" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white bg-emerald-600 shrink-0">OPEN</span>
-                </div>
-                <div class="flex items-start justify-between gap-3">
-                    <div class="min-w-0 space-y-0.5">
-                        <h2 id="restaurantBarTitle" class="font-display text-base sm:text-xl font-extrabold text-bhookzy-charcoal leading-tight"></h2>
-                        <p id="restaurantBarMeta" class="text-[11px] font-semibold text-gray-500"></p>
+                    <div class="absolute bottom-3 left-3.5 right-3.5 flex items-end justify-between gap-3 text-white">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <img id="restHeroLogoImg" src="" alt="" class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover border-2 border-white/80 bg-amber-50 shrink-0 shadow-lg">
+                            <div class="min-w-0">
+                                <h2 id="restaurantBarTitle" class="font-display text-lg sm:text-2xl font-extrabold leading-tight truncate drop-shadow-xs"></h2>
+                                <p id="restHeroDesc" class="text-[11px] text-amber-100 font-semibold truncate"></p>
+                            </div>
+                        </div>
+                        <button type="button" onclick="BK.setRestTab('reviews')" class="shrink-0 flex flex-col items-end text-right group">
+                            <span id="restaurantBarRatingPill" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#0B6631] text-white font-extrabold text-xs shadow-md">★ 4.8</span>
+                            <span id="restaurantBarRevCount" class="text-[10px] font-bold text-amber-200 underline decoration-dotted mt-0.5">Reviews</span>
+                        </button>
                     </div>
-                    <button type="button" onclick="BK.setRestTab('reviews')" class="shrink-0 flex flex-col items-end text-right group">
-                        <span id="restaurantBarRatingPill" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#0B6631] text-white font-extrabold text-xs shadow-2xs">★ 4.8</span>
-                        <span id="restaurantBarRevCount" class="text-[10px] font-bold text-gray-500 underline decoration-dotted group-hover:text-bhookzy-crimson mt-0.5">Reviews</span>
-                    </button>
                 </div>
-                <div id="restaurantBarNotice" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-[11px] font-bold text-amber-900"></div>
-                <div id="restaurantModeTabs" class="flex items-center gap-4 border-b border-bhookzy-border text-xs font-extrabold"></div>
-                <div id="restaurantSubPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5"></div>
+                <div class="p-3 sm:p-4 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p id="restaurantBarMeta" class="text-[11px] font-semibold text-gray-600"></p>
+                        <div id="restHeroQuickLinks" class="flex items-center gap-2 text-[11px] font-extrabold"></div>
+                    </div>
+                    <div id="restaurantBarNotice" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-[11px] font-bold text-amber-900"></div>
+                    <div id="restaurantModeTabs" class="flex items-center gap-5 border-b border-bhookzy-border text-xs font-extrabold"></div>
+                    <div id="restaurantSubPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5"></div>
+                </div>
+            </div>
+
+            <!-- Dedicated Restaurant Extras: Search/Filters, Auto-Swiping Bestsellers Carousel & Offers -->
+            <div id="restaurantPageExtras" class="hidden space-y-3">
+                <div class="bg-white rounded-2xl border border-bhookzy-border p-2.5 sm:p-3 shadow-2xs space-y-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="flex-1 min-w-[180px] flex items-center bg-[#FAF8F5] rounded-xl border border-bhookzy-border px-2.5 py-1.5">
+                            <svg class="w-3.5 h-3.5 text-gray-500 mr-2 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                            <input type="search" id="restInlineSearchInput" oninput="syncSearchInputs(this.value)" placeholder="Search dishes in this kitchen..." class="w-full min-w-0 bg-transparent text-xs font-semibold text-bhookzy-charcoal focus:outline-none">
+                            <button type="button" id="restInlineClearBtn" onclick="clearSearchInputs()" class="hidden text-gray-400 hover:text-bhookzy-charcoal px-1 text-xs font-bold">✕</button>
+                        </div>
+                        <select id="restInlineSort" onchange="setMenuSort(this.value)" aria-label="Sort restaurant dishes" class="px-2.5 py-1.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-[11px] font-extrabold text-bhookzy-charcoal">
+                            <option value="rec">Sort: Recommended</option>
+                            <option value="price_asc">Price: Low → High</option>
+                            <option value="price_desc">Price: High → Low</option>
+                            <option value="discount">Max Discount</option>
+                        </select>
+                    </div>
+                    <div id="restQuickFilterChips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                        <button type="button" onclick="toggleQuickFilter('bestseller')" data-restchip="bestseller" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700">🔥 Bestsellers</button>
+                        <button type="button" onclick="setDietaryMode(BK.S.dietary === 'no_og' ? 'all' : 'no_og')" data-restchip="no_og" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700">🙏 No Onion &amp; Garlic</button>
+                        <button type="button" onclick="toggleQuickFilter('under99')" data-restchip="under99" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700">⚡ Under ₹99</button>
+                        <button type="button" onclick="toggleQuickFilter('halfFull')" data-restchip="halfFull" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700">🍽️ Half / Full</button>
+                        <button type="button" onclick="toggleQuickFilter('offers')" data-restchip="offers" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700">🏷️ Top Offers</button>
+                        <button type="button" onclick="toggleQuickFilter('saved')" data-restchip="saved" class="shrink-0 px-2.5 py-1 rounded-xl border border-bhookzy-border bg-white text-[11px] font-bold text-gray-700">❤️ Saved</button>
+                    </div>
+                </div>
+
+                <!-- Auto-Swiping Bestsellers Carousel -->
+                <section id="restaurantBestsellerCarousel" class="hidden rounded-2xl border border-bhookzy-border bg-white p-3 sm:p-3.5 shadow-2xs space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <h3 id="restCarouselTitle" class="font-display text-xs sm:text-sm font-extrabold text-bhookzy-charcoal truncate">🔥 Bestselling Specials</h3>
+                            <span id="restCarouselAutoBadge" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[9.5px] font-extrabold shrink-0">⚡ Auto-Sliding</span>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="BK.stepRestCarousel(-1)" aria-label="Previous bestseller" class="w-7 h-7 rounded-full bg-[#FAF8F5] border border-bhookzy-border hover:border-bhookzy-orange text-xs font-extrabold">‹</button>
+                            <button type="button" onclick="BK.stepRestCarousel(1)" aria-label="Next bestseller" class="w-7 h-7 rounded-full bg-[#FAF8F5] border border-bhookzy-border hover:border-bhookzy-orange text-xs font-extrabold">›</button>
+                        </div>
+                    </div>
+                    <div id="restCarouselTrack" class="flex gap-2.5 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth pb-1"></div>
+                    <div id="restCarouselDots" class="flex items-center justify-center gap-1.5"></div>
+                </section>
+
+                <!-- Quick Coupons & Offers for this Kitchen -->
+                <div id="restaurantOffersStrip" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
             </div>
 
             <!-- Dedicated Per-Restaurant Reviews & Ratings View -->
@@ -479,6 +538,9 @@
                 </button>
             </div>
 
+            <!-- Dedicated Restaurant Bottom Info & Map Card -->
+            <div id="restaurantPageFooterCard" class="hidden bg-white rounded-2xl border border-bhookzy-border p-4 shadow-2xs space-y-2"></div>
+
             <!-- SECTION F2: Customer Reviews by Restaurant & Hotel -->
             <section id="publicReviewsSection" aria-labelledby="publicReviewsHeading" class="bg-white rounded-2xl border border-bhookzy-border p-3.5 sm:p-4 shadow-2xs space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -493,7 +555,7 @@
             </section>
 
             <!-- SECTION G: Homepage Trust Badges (Fast Delivery, 100% Pure Veg, Hygienic, Best Quality, 4.8+ Rating) -->
-            <section class="pt-3 space-y-3">
+            <section id="homeTrustSection" class="pt-3 space-y-3">
                 <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     <div class="bg-white rounded-2xl border border-bhookzy-border p-3 text-center shadow-2xs">
                         <div class="text-xl mb-1">🛵</div>
