@@ -63,4 +63,42 @@ body.world-nonveg .ff-world-cartbar {
   background: linear-gradient(90deg, #7A0E12 0%, #C61D22 100%);
 }
 
+/* Enforce consistent Crimson Red palette across all UI accents in Non-Veg Mode (zero green UI elements) */
+body.world-nonveg .text-bhookzy-veg,
+body.world-nonveg .text-emerald-700,
+body.world-nonveg .text-emerald-800,
+body.world-nonveg .text-emerald-900,
+body.world-nonveg .text-emerald-950 { color: #B91C22 !important; }
+
+body.world-nonveg .bg-bhookzy-veg,
+body.world-nonveg .bg-emerald-500,
+body.world-nonveg .bg-emerald-600 { background-color: #B91C22 !important; }
+
+body.world-nonveg .hover\:bg-emerald-500:hover,
+body.world-nonveg .hover\:bg-emerald-600:hover { background-color: #991B1B !important; }
+
+body.world-nonveg .bg-bhookzy-vegBg,
+body.world-nonveg .bg-emerald-50,
+body.world-nonveg .bg-emerald-50\/60,
+body.world-nonveg .bg-emerald-50\/70,
+body.world-nonveg .bg-emerald-100 { background-color: #FEF2F2 !important; }
+
+body.world-nonveg .bg-emerald-200,
+body.world-nonveg .bg-emerald-200\/80 { background-color: #FECACA !important; }
+
+body.world-nonveg .bg-emerald-400 { background-color: #F87171 !important; }
+
+body.world-nonveg .from-emerald-50 {
+  --tw-gradient-from: #FEF2F2 var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: #FFF1F2 var(--tw-gradient-to-position) !important;
+}
+
+body.world-nonveg .border-bhookzy-veg,
+body.world-nonveg .border-emerald-200,
+body.world-nonveg .border-emerald-200\/70,
+body.world-nonveg .border-emerald-200\/80,
+body.world-nonveg .border-emerald-300 { border-color: #FECACA !important; }
+
+body.world-nonveg .accent-bhookzy-veg { accent-color: #B91C22 !important; }
+
 @media print { header, nav, aside, #mobileBottomBar, #toastBanner { display: none !important; } }

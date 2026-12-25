@@ -5,7 +5,7 @@ const DIET_KEY = 'bkz_diet_v1';
 const savedDiet = BK.store.get(DIET_KEY, 'all');
 const PAGE_SIZE = 24;
 const MENU_CACHE_KEY = 'bkz_menu_cache_v1';
-Object.assign(S, { q: '', restaurantId: null, restFilter: 'all', category: 'All', dietary: ['all', 'no_og', 'with_og'].includes(savedDiet) ? savedDiet : 'all', bestseller: false, under99: false, halfFull: false, offers: false, saved: false, sort: 'rec', zoneId: null, customArea: '', limit: PAGE_SIZE, cardVariant: {} });
+Object.assign(S, { q: '', restaurantId: null, restFilter: BK.world === 'nonveg' ? 'non_veg' : 'veg', category: 'All', dietary: ['all', 'no_og', 'with_og'].includes(savedDiet) ? savedDiet : 'all', bestseller: false, under99: false, halfFull: false, offers: false, saved: false, sort: 'rec', zoneId: null, customArea: '', limit: PAGE_SIZE, cardVariant: {} });
 const NONVEG_HERO_IMG = 'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=450&q=80';
 const isNonVegFood = (p) => ['non_veg', 'egg'].includes(p.food_type);
 BK.isNonVegFood = isNonVegFood;
@@ -20,15 +20,19 @@ function applyWorldTheme() {
   if (vBtn && nvBtn) {
     vBtn.setAttribute('aria-selected', String(!isNV));
     nvBtn.setAttribute('aria-selected', String(isNV));
+    vBtn.textContent = isNV ? 'Veg' : '🌿 Veg';
+    nvBtn.textContent = '🍗 Non-Veg';
     vBtn.className = `flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all ${!isNV ? 'bg-[#0B6631] text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`;
     nvBtn.className = `flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all ${isNV ? 'bg-[#B91C22] text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`;
   }
   const badge = $('worldHeaderBadge');
   if (badge) badge.textContent = isNV ? '🍗 NON-VEG WORLD' : '🌿 VEG WORLD';
+  const rfVeg = $('restFilterVeg');
+  if (rfVeg) rfVeg.textContent = isNV ? 'Veg' : '🌿 Veg';
   const bnav = $('bnav-home');
   if (bnav) {
     bnav.classList.toggle('text-emerald-700', !isNV);
-    bnav.classList.toggle('text-rose-700', isNV);
+    bnav.classList.toggle('text-[#B91C22]', isNV);
     bnav.classList.remove('text-bhookzy-crimson');
   }
 }
@@ -41,6 +45,7 @@ BK.setFoodWorld = (mode) => {
   BK.world = next;
   BK.store.set(BK.KEYS.world, next);
   S.restaurantId = null;
+  S.restFilter = next === 'nonveg' ? 'non_veg' : 'veg';
   S.category = 'All';
   S.limit = PAGE_SIZE;
   if (next === 'nonveg') S.dietary = 'all';
