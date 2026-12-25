@@ -51,7 +51,9 @@
       deals = BK.menu.hot_deals.filter((d) => {
         if (d.available_qty <= 0 || new Date(d.expires_at).getTime() <= Date.now()) return false;
         const isNV = d.food_type === 'non_veg' || d.food_type === 'egg';
-        return d.food_type === 'other' || (wantNonVeg ? isNV : !isNV);
+        const scope = d.restaurant_food_scope || 'veg';
+        if (wantNonVeg) return isNV || scope === 'non_veg' || scope === 'both' || d.food_type === 'other';
+        return !isNV && scope !== 'non_veg';
       });
     }
   }

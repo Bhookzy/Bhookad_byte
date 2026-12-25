@@ -499,6 +499,7 @@ async function listPublicHotDeals() {
     restaurant_slug: d.restaurant_slug,
     restaurant_logo: d.restaurant_logo,
     restaurant_area: d.restaurant_area,
+    restaurant_food_scope: d.restaurant_food_scope || 'veg',
     food_type: d.food_type || 'veg',
     product_id: d.product_id,
     variant_id: d.variant_id,
