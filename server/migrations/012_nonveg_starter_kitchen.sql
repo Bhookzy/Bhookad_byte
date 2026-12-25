@@ -87,7 +87,7 @@ BEGIN
       RETURNING id INTO v_prod_id;
 
       INSERT INTO product_variants (product_id, label, mrp, price, cost, is_default, is_active, sort_order)
-      VALUES (v_prod_id, 'Regular', dish.mrp, dish.price, ROUND(dish.price * 0.55), TRUE, TRUE, 10);
+      VALUES (v_prod_id, 'Regular', dish.mrp, dish.price, (dish.price * 55 / 100)::int, TRUE, TRUE, 10);
 
       INSERT INTO product_availability (product_id, in_stock)
       VALUES (v_prod_id, TRUE)
@@ -95,7 +95,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  UPDATE store_settings
-     SET value = jsonb_set(value, '{version}', to_jsonb(COALESCE((value->>'version')::int, 1) + 1))
-   WHERE key = 'menu_version';
+  INSERT INTO store_settings(key, value) VALUES ('menu_version', '1'::jsonb)
+  ON CONFLICT (key) DO UPDATE
+    SET value = to_jsonb(COALESCE(NULLIF(store_settings.value #>> '{}', ''), '1')::int + 1),
+        updated_at = now();
 END $$;
