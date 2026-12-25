@@ -33,8 +33,6 @@ function applyWorldTheme() {
   }
   const badge = $('worldHeaderBadge');
   if (badge) badge.textContent = isNV ? '🍗 NON-VEG WORLD' : '🌿 VEG WORLD';
-  const rfVeg = $('restFilterVeg');
-  if (rfVeg) rfVeg.textContent = isNV ? 'Veg' : '🌿 Veg';
   const dvBtn = $('dirWorldVeg'); const dnvBtn = $('dirWorldNonVeg');
   if (dvBtn && dnvBtn) {
     dvBtn.setAttribute('aria-pressed', String(!isNV));
@@ -278,20 +276,10 @@ function restFoodIcon(r) {
   if (r.food_scope === 'both') return vegDot + nonVegDot;
   return vegDot;
 }
-function paintRestFilters() {
-  [['veg', 'restFilterVeg', 'bg-[#0B6631] text-white'],
-   ['non_veg', 'restFilterNonVeg', 'bg-[#B91C22] text-white']].forEach(([k, id, cls]) => {
-    const el = $(id); if (!el) return;
-    const on = S.restFilter === k;
-    el.setAttribute('aria-selected', String(on));
-    el.className = `px-2.5 py-1 rounded-full transition-all ${on ? cls + ' shadow-2xs' : 'text-gray-600 hover:bg-gray-100'}`;
-  });
-}
 function renderRestaurants() {
-  paintRestFilters();
   const all = BK.menu.restaurants;
-  const worldMode = S.restFilter === 'non_veg' ? 'nonveg' : 'veg';
-  const list = all.filter((r) => (S.restFilter === 'non_veg' ? (r.food_scope === 'non_veg' || r.food_scope === 'both') : r.food_scope !== 'non_veg'));
+  const worldMode = BK.world === 'nonveg' ? 'nonveg' : 'veg';
+  const list = all.filter((r) => (worldMode === 'nonveg' ? (r.food_scope === 'non_veg' || r.food_scope === 'both') : r.food_scope !== 'non_veg'));
   const z = curZone(); const thr = z ? z.free_delivery_threshold : 149;
   $('restaurantsSection').classList.toggle('hidden', !all.length);
   $('allRestaurantsBtn').classList.toggle('hidden', !S.restaurantId);
@@ -323,7 +311,7 @@ function renderRestaurants() {
         ${(r.contact_numbers || []).map((n) => `<a href="tel:${esc(n)}" class="font-bold text-gray-700 hover:text-bhookzy-crimson">📞 ${esc(n)}</a>`).join('')}
         ${r.maps_url ? `<a href="${esc(r.maps_url)}" target="_blank" rel="noopener noreferrer" class="font-extrabold text-bhookzy-crimson hover:underline ml-auto">🗺️ Map</a>` : ''}
       </div>` : ''}</article>`;
-  }).join('') : `<div class="bg-white rounded-2xl border border-bhookzy-border p-5 text-center text-xs text-gray-500">No ${S.restFilter === 'non_veg' ? 'Non-Veg' : 'Veg'} kitchens added yet — Admin can add them from Restaurants.</div>`;
+  }).join('') : `<div class="bg-white rounded-2xl border border-bhookzy-border p-5 text-center text-xs text-gray-500">No ${worldMode === 'nonveg' ? 'Non-Veg' : 'Veg'} kitchens added yet — Admin can add them from Restaurants.</div>`;
 }
 function renderDeals() {
   const wantNV = BK.world === 'nonveg';

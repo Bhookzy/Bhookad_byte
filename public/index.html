@@ -386,17 +386,11 @@
                 <div id="dietaryNoticeBanner" class="hidden px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900"></div>
             </div>
 
-            <!-- SECTION D: Restaurants (Veg / Non-Veg filter pills) -->
+            <!-- SECTION D: Restaurants (filtered by top Food World toggle) -->
             <section id="restaurantsSection" aria-labelledby="restaurantsHeading" class="space-y-2 scroll-mt-28">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 id="restaurantsHeading" class="font-display text-sm sm:text-base font-extrabold text-bhookzy-charcoal flex items-center gap-1.5"><span>🏪</span> <span data-i18n="our_kitchens">Our Kitchens</span></h2>
-                    <div class="flex items-center gap-1.5">
-                        <div class="inline-flex rounded-full bg-white border border-bhookzy-border p-0.5 text-[10.5px] font-extrabold" role="tablist" aria-label="Filter Kitchens by Veg or Non-Veg">
-                            <button type="button" id="restFilterVeg" onclick="BK.setRestFilter('veg')" class="px-2.5 py-1 rounded-full transition-all">🌿 Veg</button>
-                            <button type="button" id="restFilterNonVeg" onclick="BK.setRestFilter('non_veg')" class="px-2.5 py-1 rounded-full transition-all">🍗 Non-Veg</button>
-                        </div>
-                        <button type="button" id="allRestaurantsBtn" onclick="selectRestaurant(null)" data-i18n="all_dishes_link" class="hidden text-xs font-extrabold text-bhookzy-crimson hover:underline">All dishes ➔</button>
-                    </div>
+                    <button type="button" id="allRestaurantsBtn" onclick="selectRestaurant(null)" data-i18n="all_dishes_link" class="hidden text-xs font-extrabold text-bhookzy-crimson hover:underline">All dishes ➔</button>
                 </div>
                 <div id="restaurantCards" class="grid grid-cols-1 gap-2.5">
                     <div class="skeleton h-24"></div>
