@@ -130,8 +130,14 @@ async function onCustomerAuthSuccess(user, message) {
   BK.syncAdminEntry && BK.syncAdminEntry();
   if (BK.refreshAddresses) await BK.refreshAddresses(true);
   BK.renderSavedAddressPickers && BK.renderSavedAddressPickers();
+  if (BK.renderCart) BK.renderCart();
   if (window.scheduleQuote) scheduleQuote();
   showToast(message || `Welcome, ${user.full_name.split(/\s+/)[0]}!`);
+  if (typeof BK.pendingCheckoutAction === 'function') {
+    const next = BK.pendingCheckoutAction;
+    BK.pendingCheckoutAction = null;
+    next();
+  }
 }
 
 async function handleAuthLogin(e) {
@@ -225,9 +231,11 @@ async function logoutCustomerAccount() {
   Object.assign(BK.form, { tag: 'Home', name: '', phone: '', house: '', landmark: '', instructions: '', selectedAddressId: null });
   myOrders = [];
   tracked = null;
+  if (BK.S) { BK.S.deskStep = 1; BK.S.mobStep = 1; }
   closeCustomerAccountModal();
   if (BK.fillFormInputs) BK.fillFormInputs();
   renderAccountLabels();
+  BK.renderCart && BK.renderCart();
   BK.renderSavedAddressPickers && BK.renderSavedAddressPickers();
   loadAuthBranding();
   showToast('Signed out');

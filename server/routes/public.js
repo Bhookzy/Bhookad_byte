@@ -5,7 +5,7 @@ const multer = require('multer');
 const { z } = require('zod');
 const db = require('../db');
 const config = require('../config');
-const { asyncH, parse, badRequest, notFound, conflict } = require('../lib/util');
+const { asyncH, parse, HttpError, badRequest, notFound, conflict } = require('../lib/util');
 const { text, optText, id, phone, imageUrl } = require('../lib/schemas');
 const { getSettings, publicSettings } = require('../lib/settings');
 const { loadPublicMenu } = require('../lib/catalog');
@@ -107,8 +107,11 @@ router.post('/quote', quoteLimit, asyncH(async (req, res) => {
 }));
 
 router.post('/orders', orderLimit, asyncH(async (req, res) => {
+  if (!req.customer) {
+    throw new HttpError(401, 'Please sign in or create an account to place your food order.', 'AUTH_REQUIRED');
+  }
   const body = parse(orderSchema, req.body);
-  const result = await createOrder(body, { userId: req.customer ? req.customer.id : null });
+  const result = await createOrder(body, { userId: req.customer.id });
   res.status(result.replay || result.duplicate ? 200 : 201).json({
     order: result.order, tracking_token: result.tracking_token, whatsapp_url: result.whatsapp_url,
     upi: result.upi || null,
@@ -368,9 +371,12 @@ const hotDealOrderSchema = z.object({
 });
 
 router.post('/hot-deals/:id/order', orderLimit, asyncH(async (req, res) => {
+  if (!req.customer) {
+    throw new HttpError(401, 'Please sign in or create an account to grab this Hot Deal.', 'AUTH_REQUIRED');
+  }
   const dealId = parse(id, req.params.id);
   const body = parse(hotDealOrderSchema, req.body);
-  const result = await placeHotDealOrder({ ...body, deal_id: dealId }, { userId: req.customer ? req.customer.id : null });
+  const result = await placeHotDealOrder({ ...body, deal_id: dealId }, { userId: req.customer.id });
   invalidateMenuCache();
   res.status(result.replay || result.duplicate ? 200 : 201).json({
     order: result.order,

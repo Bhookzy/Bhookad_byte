@@ -310,10 +310,28 @@ function renderSteps() {
   [1, 2, 3].forEach((i) => { const b = $(`deskStepTab${i}`); const on = S.deskStep >= i; b.className = `flex items-center gap-1 ${S.deskStep === i ? 'text-bhookzy-crimson' : on ? 'text-bhookzy-veg' : 'text-gray-400'}`; const c = b.querySelector('span'); c.className = `w-4 h-4 rounded-full ${S.deskStep === i ? 'bg-bhookzy-crimson text-white' : on ? 'bg-bhookzy-veg text-white' : 'bg-gray-200 text-gray-600'} flex items-center justify-center text-[9px]`; });
   $('mobDrawerTitle').textContent = STEP_TITLES[S.mobStep] || STEP_TITLES[1];
   const addr = addressSummary(); ['desk', 'mob'].forEach((pre) => { $(`${pre}SummaryTag`).textContent = BK.form.tag; $(`${pre}SummaryAddr`).textContent = addr; });
+  ['deskStep3AuthGate', 'mobStep3AuthGate'].forEach((id) => { if ($(id)) $(id).classList.toggle('hidden', !!BK.user); });
+  if (!BK.placing) {
+    if ($('deskPlaceOrderBtn')) $('deskPlaceOrderBtn').textContent = BK.user ? '✅ Place Order' : '🔒 Sign In to Order';
+    if ($('mobPlaceOrderBtn')) $('mobPlaceOrderBtn').textContent = BK.user ? '✅ Place Order Now' : '🔒 Sign In to Order';
+  }
   paintPayment(); paintAddressTags();
 }
-function setSidebarStep(n) { if (cartCount() === 0) return; if (n === 3 && validateForm()) { S.deskStep = 2; renderSteps(); return validateAndGoToPayment('desk'); } S.deskStep = n; renderSteps(); $('deskBagScrollArea').scrollTop = 0; }
+function requireLoginForOrder(nextAction) {
+  if (BK.user) return true;
+  BK.pendingCheckoutAction = typeof nextAction === 'function' ? nextAction : null;
+  showToast('Please sign in or register first to place your order', 3600);
+  if (window.openAuthModal) openAuthModal('login');
+  return false;
+}
+function setSidebarStep(n) {
+  if (cartCount() === 0) return;
+  if (n >= 2 && !requireLoginForOrder(() => setSidebarStep(n))) return;
+  if (n === 3 && validateForm()) { S.deskStep = 2; renderSteps(); return validateAndGoToPayment('desk'); }
+  S.deskStep = n; renderSteps(); $('deskBagScrollArea').scrollTop = 0;
+}
 function openMobileCartDrawer(step = 1) {
+  if (step >= 2 && !requireLoginForOrder(() => openMobileCartDrawer(step))) return;
   if (step >= 3 && validateForm()) step = 2;
   S.mobStep = step; BK.drawerOpen = true;
   $('mobDrawerBackdrop').classList.remove('hidden'); $('mobDrawerPanel').classList.remove('translate-x-full'); document.body.classList.add('overflow-hidden');
@@ -460,6 +478,7 @@ async function openRazorpayForOrder(orderRes, phone) {
 async function finalizeCustomerOrder() {
   if (BK.placing) return;
   if (!BK.cart.lines.length) return showToast('Your bag is empty');
+  if (!requireLoginForOrder(() => finalizeCustomerOrder())) return;
   const err = validateForm(); if (err) { showToast(err); S.deskStep = 2; if (BK.drawerOpen) S.mobStep = 2; renderSteps(); return; }
   if (navigator.onLine === false) return showToast('You are offline. Please reconnect to place your order.');
   setPlacing(true);
@@ -490,6 +509,14 @@ async function finalizeCustomerOrder() {
   } catch (e) { onOrderError(e); } finally { setPlacing(false); }
 }
 function onOrderError(e) {
+  if (e.code === 'AUTH_REQUIRED' || e.status === 401) {
+    BK.user = null;
+    BK.renderAccountLabels && BK.renderAccountLabels();
+    renderSteps();
+    showToast('Please sign in or register to place your food order', 3600);
+    if (window.openAuthModal) openAuthModal('login');
+    return;
+  }
   if (e.code === 'PRICE_CHANGED' && e.details && e.details.quote) {
     BK.quote = e.details.quote; BK.quoteSig = cartSig(); renderCart(); S.deskStep = 3; renderSteps();
     return BK.error('Prices were updated', 'Some prices or charges changed since you added your dishes. Please review the updated bill and place your order again.', 'PRICE_CHANGED');

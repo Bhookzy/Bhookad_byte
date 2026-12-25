@@ -37,7 +37,7 @@
     <a href="#menuSectionAnchor" class="sr-only-bk focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:bg-white focus:px-3 focus:py-2 focus:rounded-lg">Skip to menu</a>
 
     <!-- Sign In / Create Account Modal (opened from header, bottom nav, or checkout) -->
-    <div id="authModal" role="dialog" aria-modal="true" aria-label="Sign in or create account" class="hidden fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs p-4" onclick="if(event.target===this) closeAuthModal()">
+    <div id="authModal" role="dialog" aria-modal="true" aria-label="Sign in or create account" class="hidden fixed inset-0 z-[65] overflow-y-auto bg-black/60 backdrop-blur-xs p-4" onclick="if(event.target===this) closeAuthModal()">
         <div class="min-h-full flex items-center justify-center">
         <div class="bg-white rounded-3xl max-w-md w-full my-auto border border-bhookzy-border shadow-2xl overflow-hidden animate-pop">
             <div class="bg-gradient-to-r from-[#8B151E] via-[#C82333] to-[#FF5A00] text-white p-5 space-y-2">
@@ -670,8 +670,8 @@
                             <input type="checkbox" id="deskSaveAddrCheck" checked onchange="syncSaveAddrCheck(this.checked)" class="w-3.5 h-3.5 accent-bhookzy-veg">
                             Save this delivery address to my account
                         </label>
-                        <div id="deskGuestAuthHint" class="text-[11px] text-gray-500 pt-0.5">
-                            Have an account? <button type="button" onclick="openAuthModal('login')" class="font-extrabold text-bhookzy-crimson hover:underline">Sign in</button> to use saved addresses.
+                        <div id="deskGuestAuthHint" class="p-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 font-semibold">
+                            🔒 <strong>Account required to order:</strong> <button type="button" onclick="openAuthModal('login')" class="font-extrabold text-bhookzy-crimson hover:underline">Sign In</button> or <button type="button" onclick="openAuthModal('register')" class="font-extrabold text-bhookzy-crimson hover:underline">Create Account</button>.
                         </div>
                     </div>
                 </div>
@@ -706,6 +706,14 @@
                             </div>
                             <p class="text-[10.5px] text-indigo-700 mt-0.5">Pay instantly with UPI, Cards, Wallets or NetBanking via Razorpay Checkout.</p>
                         </div>
+                    </div>
+
+                    <div id="deskStep3AuthGate" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-950 font-semibold flex items-center justify-between gap-2">
+                        <span>🔒 Sign in or register to place order</span>
+                        <span class="flex gap-1.5 shrink-0">
+                            <button type="button" onclick="openAuthModal('login')" class="px-2.5 py-1 rounded-lg bg-bhookzy-charcoal text-amber-300 text-[10.5px] font-extrabold">Sign In</button>
+                            <button type="button" onclick="openAuthModal('register')" class="px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-bhookzy-crimson text-[10.5px] font-extrabold">Register</button>
+                        </span>
                     </div>
 
                     <div id="deskFinalBillContainer" class="p-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-1 text-[11px]"></div>
@@ -861,8 +869,8 @@
                     <input type="checkbox" id="mobSaveAddrCheck" checked onchange="syncSaveAddrCheck(this.checked)" class="w-4 h-4 accent-bhookzy-veg">
                     Save this delivery address to my account
                 </label>
-                <div id="mobGuestAuthHint" class="text-[11px] text-gray-500 pt-0.5">
-                    Have an account? <button type="button" onclick="openAuthModal('login')" class="font-extrabold text-bhookzy-crimson hover:underline">Sign in</button> to use saved addresses.
+                <div id="mobGuestAuthHint" class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 font-semibold">
+                    🔒 <strong>Account required to order:</strong> <button type="button" onclick="openAuthModal('login')" class="font-extrabold text-bhookzy-crimson hover:underline">Sign In</button> or <button type="button" onclick="openAuthModal('register')" class="font-extrabold text-bhookzy-crimson hover:underline">Create Account</button>.
                 </div>
             </div>
 
@@ -891,6 +899,13 @@
                         <span class="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-extrabold">UPI • CARDS</span>
                     </div>
                     <p class="text-[11px] text-indigo-700 mt-0.5">Pay instantly with UPI, Cards, Wallets or NetBanking via Razorpay.</p>
+                </div>
+                <div id="mobStep3AuthGate" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-950 font-semibold flex items-center justify-between gap-2">
+                    <span>🔒 Sign in or register to place order</span>
+                    <span class="flex gap-1.5 shrink-0">
+                        <button type="button" onclick="openAuthModal('login')" class="px-2.5 py-1 rounded-lg bg-bhookzy-charcoal text-amber-300 text-[11px] font-extrabold">Sign In</button>
+                        <button type="button" onclick="openAuthModal('register')" class="px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-bhookzy-crimson text-[11px] font-extrabold">Register</button>
+                    </span>
                 </div>
                 <div id="mobFinalBillContainer" class="p-3.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-1.5 text-xs"></div>
             </div>

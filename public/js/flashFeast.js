@@ -260,6 +260,12 @@
   function openFlashCheckout(dealId) {
     const d = deals.find((x) => Number(x.id) === Number(dealId));
     if (!d) return showToast('Sorry, this Hot Deal is no longer active');
+    if (!BK.user) {
+      BK.pendingCheckoutAction = () => openFlashCheckout(dealId);
+      showToast('Please sign in or register to grab this Hot Deal!', 3600);
+      if (window.openAuthModal) openAuthModal('login');
+      return;
+    }
     activeCheckoutDeal = d;
     checkoutQty = 1;
     checkoutKey = `ff_${d.id}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -300,6 +306,13 @@
   async function submitFlashCheckout(e) {
     e.preventDefault();
     if (!activeCheckoutDeal) return;
+    if (!BK.user) {
+      closeModal('flashCheckoutModal');
+      BK.pendingCheckoutAction = () => openFlashCheckout(activeCheckoutDeal.id);
+      showToast('Please sign in or register to grab this Hot Deal!', 3600);
+      if (window.openAuthModal) openAuthModal('login');
+      return;
+    }
     const msg = $('ffChkMsg');
     msg.classList.add('hidden');
     const name = $('ffChkName').value.trim();
