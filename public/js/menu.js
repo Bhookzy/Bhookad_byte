@@ -235,7 +235,7 @@ function renderCoupons() {
   $('deskCouponChips').innerHTML = mini('text-[9.5px]'); $('mobCouponChips').innerHTML = mini('text-[10px]');
   const z = curZone(); const thr = z ? z.free_delivery_threshold : 149;
   $('offersList').innerHTML = cs.map((c, i) => `<div class="p-3 rounded-2xl ${i % 2 ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'} border flex items-center justify-between gap-2">
-      <div class="min-w-0"><span class="font-extrabold text-bhookzy-charcoal block">${esc(c.code)} — ${couponLabel(c)}</span><span class="text-[11px] text-gray-700">${esc(c.description || '')}${c.min_order > 1 ? ` • Min order ${inr(c.min_order)}` : ''}${c.expires_at ? ` • Till ${new Date(c.expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</span></div>
+      <div class="min-w-0"><span class="font-extrabold text-bhookzy-charcoal block">${esc(c.code)} — ${couponLabel(c)}</span><span class="text-[11px] text-gray-700">${esc(c.description || '')}${c.min_order > 1 ? ` • Min order ${inr(c.min_order)}` : ''}${c.expires_at ? ` • Till ${new Date(c.expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''} • 1 use per ID</span></div>
       <button type="button" data-act="coupon" data-code="${esc(c.code)}" data-close="1" class="px-3 py-1.5 rounded-xl bg-bhookzy-charcoal text-amber-300 font-extrabold text-[11px] shrink-0">Apply</button></div>`).join('')
     + `<div class="p-3 rounded-2xl bg-rose-50 border border-rose-200"><span class="font-extrabold text-rose-950 block">🛵 FREE Delivery on ${inr(thr)}+</span><span class="text-[11px] text-rose-800">${esc(BK.menu.settings.service.delivery_info || 'Automatically applied at checkout.')}</span></div>`;
 }

@@ -64,7 +64,10 @@ async function createOrder(input, { userId = null } = {}) {
         return { ...(await presentCreated(client, replay.rows[0].id, settings)), replay: true };
       }
 
-      // 2. Authoritative pricing
+      // 2. Authoritative pricing (serialize concurrent coupon redemptions per coupon code inside tx)
+      if (input.coupon_code && String(input.coupon_code).trim()) {
+        await client.query(`SELECT pg_advisory_xact_lock(hashtext('cpn:' || upper($1)))`, [String(input.coupon_code).trim()]);
+      }
       const q = await quote(client, {
         restaurant_id: input.restaurant_id, items: input.items, coupon_code: input.coupon_code,
         zone_id: input.zone_id, phone: input.customer.phone, userId, payment_method: input.payment_method,

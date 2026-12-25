@@ -138,8 +138,8 @@ async function seedAll({ quiet = false } = {}) {
     // ---- coupons
     for (const cp of COUPONS) {
       const r = await c.query(
-        `INSERT INTO coupons(code, description, discount_type, discount_value, max_discount, min_order)
-         VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (upper(code)) DO NOTHING RETURNING id`,
+        `INSERT INTO coupons(code, description, discount_type, discount_value, max_discount, min_order, per_customer_limit)
+         VALUES ($1,$2,$3,$4,$5,$6,1) ON CONFLICT (upper(code)) DO NOTHING RETURNING id`,
         [cp.code, cp.description, cp.type, cp.value, cp.max, cp.min]);
       if (r.rows[0]) stats.coupons++;
     }

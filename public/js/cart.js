@@ -176,7 +176,8 @@ function closeCustomModal() { closeModal('customModal'); CM.p = null; }
 
 /* ================= server quote ================= */
 let qSeq = 0; let pruneGuard = 0;
-const cartSig = () => JSON.stringify([BK.cart.restaurant_id, BK.cart.lines.map((l) => [l.pid, l.vid, l.qty, l.spice, l.addons]), BK.coupon, S.zoneId, BK.form.payment]);
+const quotePhone = () => (/^[6-9]\d{9}$/.test(BK.form.phone || '') ? BK.form.phone : undefined);
+const cartSig = () => JSON.stringify([BK.cart.restaurant_id, BK.cart.lines.map((l) => [l.pid, l.vid, l.qty, l.spice, l.addons]), BK.coupon, S.zoneId, BK.form.payment, quotePhone() || '']);
 const validQuote = () => (BK.quote && BK.quoteSig === cartSig() ? BK.quote : null);
 const scheduleQuote = BK.debounce(requestQuote, 220);
 BK.onZoneChange = () => { renderCart(); scheduleQuote(); };
@@ -184,7 +185,7 @@ async function requestQuote() {
   if (!BK.cart.lines.length) { BK.quote = null; renderCart(); return; }
   const sig = cartSig(); const seq = ++qSeq;
   try {
-    const r = await BK.api('/quote', { method: 'POST', body: { restaurant_id: BK.cart.restaurant_id, zone_id: S.zoneId, payment_method: BK.form.payment, coupon_code: BK.coupon || undefined, items: BK.cart.lines.map(toItem) } });
+    const r = await BK.api('/quote', { method: 'POST', body: { restaurant_id: BK.cart.restaurant_id, zone_id: S.zoneId, payment_method: BK.form.payment, coupon_code: BK.coupon || undefined, phone: quotePhone(), items: BK.cart.lines.map(toItem) } });
     if (seq !== qSeq) return;
     BK.quote = r.quote; BK.quoteSig = sig; BK.quoteError = null; pruneGuard = 0;
     if (BK.coupon) {
@@ -334,6 +335,7 @@ function syncCustomerForm(field, value) {
   ['desk', 'mob'].forEach((pre) => { const el = $(pre + map[field]); if (el && el !== document.activeElement && el.value !== value) el.value = value; if (el) el.classList.remove('field-error'); });
   saveProfile(); const a = addressSummary(); ['desk', 'mob'].forEach((pre) => { $(`${pre}SummaryAddr`).textContent = a; });
   renderSavedAddressPickers();
+  if (field === 'phone' && BK.coupon && /^[6-9]\d{9}$/.test(value)) scheduleQuote();
 }
 function fillFormInputs() {
   const f = BK.form; const map = { name: 'CustName', phone: 'CustPhone', house: 'CustHouse', landmark: 'CustLandmark', instructions: 'CustInstr' };

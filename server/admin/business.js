@@ -25,7 +25,11 @@ const couponSchema = z.object({
   discount_value: z.coerce.number().int().min(1).max(100000),
   max_discount: optMoney, min_order: money.default(0),
   starts_on: dateOnly, expires_on: dateOnly,
-  usage_limit: optMoney, per_customer_limit: optMoney,
+  usage_limit: optMoney,
+  per_customer_limit: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? 1 : v),
+    z.coerce.number().int().min(1, 'Per-ID limit must be 1').max(1, 'Each coupon can only be used once per ID'),
+  ).default(1),
   restaurant_id: z.union([z.null(), z.literal(''), id]).optional().transform((v) => (v === '' || v === undefined ? null : v)),
   is_public: bool.default(true), is_active: bool.default(true),
 }).refine((c) => c.discount_type !== 'percent' || c.discount_value <= 100, { message: 'A percentage cannot be more than 100', path: ['discount_value'] })

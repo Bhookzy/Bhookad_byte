@@ -39,19 +39,33 @@ async function evaluateCoupon(db, code, { subtotal, restaurantId, phone, userId 
     const used = (await db.query(`SELECT count(*)::int AS n FROM orders WHERE upper(coupon_code) = upper($1) AND status <> 'cancelled'`, [c.code])).rows[0].n;
     if (used >= c.usage_limit) return fail('This coupon has been fully redeemed.');
   }
-  if (c.per_customer_limit && (phone || userId)) {
+  // Every coupon may only be used once per customer account ID / mobile number.
+  if (phone || userId) {
+    const phones = new Set();
+    const cleanPhone = String(phone || '').replace(/\D/g, '').slice(-10);
+    if (/^[6-9]\d{9}$/.test(cleanPhone)) phones.add(cleanPhone);
+    if (userId) {
+      const u = (await db.query('SELECT phone FROM users WHERE id = $1', [userId])).rows[0];
+      if (u && u.phone) phones.add(u.phone);
+    }
+    const phoneArr = [...phones];
     const used = userId
       ? (await db.query(
           `SELECT count(*)::int AS n FROM orders
             WHERE upper(coupon_code) = upper($1) AND status <> 'cancelled'
-              AND (user_id = $2 OR ($3::text IS NOT NULL AND customer_phone = $3))`,
-          [c.code, userId, phone || null],
+              AND (user_id = $2 OR (cardinality($3::text[]) > 0 AND customer_phone = ANY($3::text[])))`,
+          [c.code, userId, phoneArr],
         )).rows[0].n
-      : (await db.query(
-          `SELECT count(*)::int AS n FROM orders WHERE upper(coupon_code) = upper($1) AND customer_phone = $2 AND status <> 'cancelled'`,
-          [c.code, phone],
-        )).rows[0].n;
-    if (used >= c.per_customer_limit) return fail('You have already used this coupon the maximum number of times.');
+      : phoneArr.length
+        ? (await db.query(
+            `SELECT count(*)::int AS n FROM orders WHERE upper(coupon_code) = upper($1) AND customer_phone = ANY($2::text[]) AND status <> 'cancelled'`,
+            [c.code, phoneArr],
+          )).rows[0].n
+        : 0;
+    const perLimit = Math.min(Number(c.per_customer_limit || 1), 1);
+    if (used >= perLimit) {
+      return fail('You have already used this coupon. Each coupon can only be used once per ID.');
+    }
   }
   let discount = c.discount_type === 'flat' ? c.discount_value : Math.round((subtotal * c.discount_value) / 100);
   if (c.discount_type === 'percent' && c.max_discount) discount = Math.min(discount, c.max_discount);

@@ -213,3 +213,35 @@ test('user-linked orders: history, tracking, reorder, save_address, and cross-us
   assert.equal((await u2.post('/api/orders/track', { order_id: code, phone: '9833333333' })).status, 404);
   assert.equal((await u2.post('/api/orders/lookup', { orders: [{ order_id: code, token: placed.data.tracking_token }] })).data.orders.length, 0);
 });
+
+test('coupons can only be redeemed once per customer ID or mobile number', async () => {
+  const u1 = await H.customerClient(S.base, { name: 'Karan', email: 'karan@bhookzy.test', phone: '9855551111' });
+  const u2 = await H.customerClient(S.base, { name: 'Neha', email: 'neha@bhookzy.test', phone: '9855552222' });
+  const guest = H.client(S.base);
+
+  // 1. Signed-in customer u1 uses RANCHI20 once -> succeeds
+  const first = await H.orderPayload(u1, { name: 'Creamy Malai Soya Chaap', qty: 1, coupon: 'RANCHI20', phone: '9855551111' });
+  assert.equal((await u1.post('/api/orders', first.body)).status, 201);
+
+  // 2. Same user ID cannot reuse RANCHI20 (even with a different delivery phone)
+  const retrySameUserDiffPhone = await H.orderPayload(u1, { name: 'Creamy Malai Soya Chaap', qty: 1, coupon: 'RANCHI20', phone: '9855559999' });
+  const qRetry = await u1.post('/api/quote', { ...retrySameUserDiffPhone.body, phone: '9855559999' });
+  assert.match(qRetry.data.quote.coupon_error, /once per ID/i);
+  const ordRetry = await u1.post('/api/orders', retrySameUserDiffPhone.body);
+  assert.equal(ordRetry.status, 400);
+  assert.equal(ordRetry.data.error.code, 'COUPON_INVALID');
+
+  // 3. Logging out and trying as guest with u1's mobile number is also blocked
+  const guestSamePhone = await H.orderPayload(guest, { name: 'Creamy Malai Soya Chaap', qty: 1, coupon: 'RANCHI20', phone: '9855551111' });
+  const qGuest = await guest.post('/api/quote', { ...guestSamePhone.body, phone: '9855551111' });
+  assert.match(qGuest.data.quote.coupon_error, /once per ID/i);
+  const ordGuest = await guest.post('/api/orders', guestSamePhone.body);
+  assert.equal(ordGuest.status, 400);
+  assert.equal(ordGuest.data.error.code, 'COUPON_INVALID');
+
+  // 4. Another customer ID u2 can still use RANCHI20 once, then is blocked on second use
+  const u2First = await H.orderPayload(u2, { name: 'Creamy Malai Soya Chaap', qty: 1, coupon: 'RANCHI20', phone: '9855552222' });
+  assert.equal((await u2.post('/api/orders', u2First.body)).status, 201);
+  const u2Second = await H.orderPayload(u2, { name: 'Creamy Malai Soya Chaap', qty: 1, coupon: 'RANCHI20', phone: '9855552222' });
+  assert.equal((await u2.post('/api/orders', u2Second.body)).status, 400);
+});
