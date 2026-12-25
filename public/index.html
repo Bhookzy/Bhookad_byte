@@ -219,7 +219,7 @@
 
             <!-- Row 2: Deliver to Location Selector + One-Tap Veg / Non-Veg Switcher + GPS Pin -->
             <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                <div class="relative flex-1 min-w-0 bg-white/95 rounded-xl px-2.5 py-1 text-bhookzy-charcoal shadow-2xs flex items-center justify-between gap-1">
+                <div id="headerLocationWrap" class="relative flex-1 min-w-0 bg-white/95 rounded-xl px-2.5 py-1 text-bhookzy-charcoal shadow-2xs flex items-center justify-between gap-1">
                     <button
                         id="locationBtn"
                         type="button"
@@ -236,7 +236,7 @@
                         </div>
                     </button>
 
-                    <button type="button" onclick="detectCurrentLocation()" title="Detect My Location" aria-label="Detect my location" class="w-7 h-7 rounded-full bg-[#FAF8F5] hover:bg-gray-100 border border-bhookzy-border flex items-center justify-center text-bhookzy-charcoal shrink-0 active:scale-95 transition-all">
+                    <button id="detectLocationBtn" type="button" onclick="detectCurrentLocation()" title="Detect My Location" aria-label="Detect my location" class="w-7 h-7 rounded-full bg-[#FAF8F5] hover:bg-gray-100 border border-bhookzy-border flex items-center justify-center text-bhookzy-charcoal shrink-0 active:scale-95 transition-all">
                         <svg class="w-3.5 h-3.5 text-rose-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8" stroke-opacity="0.35"/></svg>
                     </button>
 
@@ -585,20 +585,20 @@
                         </div>
                     </div>
 
-                    <div class="bg-white rounded-2xl border border-bhookzy-border p-3.5 shadow-2xs space-y-1.5">
-                        <h3 class="font-display text-xs sm:text-sm font-extrabold text-bhookzy-crimson">Why Choose Bhookzy?</h3>
-                        <ul class="text-[11px] font-semibold text-gray-700 space-y-0.5">
+                    <div id="whyChooseCard" class="bg-white rounded-2xl border border-bhookzy-border p-3.5 shadow-2xs space-y-1.5">
+                        <h3 id="whyChooseTitle" class="font-display text-xs sm:text-sm font-extrabold text-bhookzy-crimson">Why Choose Bhookzy?</h3>
+                        <ul id="whyChooseList" class="text-[11px] font-semibold text-gray-700 space-y-0.5">
                             <li>✅ Dedicated Veg &amp; Non-Veg Kitchens</li>
                             <li>✅ Great Combos &amp; FREE Delivery ₹149+</li>
                             <li>✅ Direct WhatsApp Order &amp; UPI/COD</li>
                         </ul>
                     </div>
 
-                    <div class="rounded-2xl bg-gradient-to-r from-bhookzy-charcoal to-[#2A1A14] text-white p-3.5 shadow-2xs flex items-center justify-between gap-2">
+                    <div id="appInstallCard" class="rounded-2xl bg-gradient-to-r from-bhookzy-charcoal to-[#2A1A14] text-white p-3.5 shadow-2xs flex items-center justify-between gap-2">
                         <div class="space-y-1">
-                            <span class="px-2 py-0.5 rounded bg-amber-400 text-bhookzy-charcoal text-[9px] font-extrabold">HOME SCREEN APP</span>
-                            <h3 class="font-display text-xs sm:text-sm font-extrabold">Use Bhookzy Like an App</h3>
-                            <p class="text-[10px] text-gray-300">Tap browser menu (⋮) → "Add to Home Screen"</p>
+                            <span id="appInstallBadge" class="px-2 py-0.5 rounded bg-amber-400 text-bhookzy-charcoal text-[9px] font-extrabold">HOME SCREEN APP</span>
+                            <h3 id="appInstallTitle" class="font-display text-xs sm:text-sm font-extrabold">Use Bhookzy Like an App</h3>
+                            <p id="appInstallSub" class="text-[10px] text-gray-300">Tap browser menu (⋮) → "Add to Home Screen"</p>
                         </div>
                         <button type="button" onclick="showToast('Browser menu (⋮) se Add to Home Screen dabayein!')" class="px-3 py-2 rounded-xl bg-emerald-500 text-bhookzy-charcoal font-extrabold text-[11px] shrink-0">
                             📲 Guide
@@ -1184,7 +1184,7 @@
                         </select>
                     </div>
                     <div id="modalReviewsList" class="space-y-2 max-h-48 overflow-y-auto"></div>
-                    <div class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2">
+                    <div id="supportWriteReviewWrap" class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2">
                         <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Select rating stars">
                             <button type="button" onclick="selectReviewStars(1, this)" data-star="1" aria-pressed="false" class="rev-star-btn px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold">1 ★</button>
                             <button type="button" onclick="selectReviewStars(2, this)" data-star="2" aria-pressed="false" class="rev-star-btn px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold">2 ★</button>
@@ -1287,19 +1287,19 @@
                 </div>
 
                 <!-- 3. Language & Food Settings Card -->
-                <div class="bg-white rounded-2xl border border-gray-200/90 shadow-xs overflow-hidden">
+                <div id="dirPrefsCard" class="bg-white rounded-2xl border border-gray-200/90 shadow-xs overflow-hidden">
                     <div class="px-3.5 pt-3 pb-1.5">
                         <h4 class="pl-2.5 border-l-[3px] border-[#E23744] font-display text-[13px] font-extrabold text-gray-900 leading-tight" data-i18n="dir_prefs">Language &amp; Settings</h4>
                     </div>
                     <div class="px-3.5 pb-3 pt-1 space-y-2.5">
-                        <div class="space-y-1">
+                        <div id="dirLangWrap" class="space-y-1">
                             <span class="block text-[11px] font-bold text-gray-600" data-i18n="lang_setting_title">Language / भाषा</span>
                             <div class="flex gap-1.5">
                                 <button type="button" id="dirLangEn" onclick="BK.setLang && BK.setLang('en')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-extrabold border bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal">English</button>
                                 <button type="button" id="dirLangHi" onclick="BK.setLang && BK.setLang('hi')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-extrabold border bg-white text-gray-700 border-bhookzy-border">हिन्दी</button>
                             </div>
                         </div>
-                        <div class="space-y-1">
+                        <div id="dirWorldRow" class="space-y-1">
                             <span class="block text-[11px] font-bold text-gray-600" data-i18n="dir_world_lbl">Food World</span>
                             <div class="flex gap-1.5">
                                 <button type="button" id="dirWorldVeg" onclick="BK.setFoodWorld('veg')" class="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-extrabold border bg-[#0B6631] text-white border-[#0B6631]">🌿 Veg</button>
@@ -1318,12 +1318,12 @@
                 </div>
 
                 <!-- 4. Join Us / Partner Programs Card -->
-                <div class="bg-white rounded-2xl border border-gray-200/90 shadow-xs overflow-hidden">
+                <div id="dirJoinUsCard" class="bg-white rounded-2xl border border-gray-200/90 shadow-xs overflow-hidden">
                     <div class="px-3.5 pt-3 pb-1.5">
                         <h4 class="pl-2.5 border-l-[3px] border-[#E23744] font-display text-[13px] font-extrabold text-gray-900 leading-tight" data-i18n="dir_join_us">Join Us</h4>
                     </div>
                     <div class="divide-y divide-gray-100">
-                        <a href="/partner" onclick="closeQuick();" class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-gray-50 transition">
+                        <a id="dirPartnerDeliveryLink" href="/partner" onclick="closeQuick();" class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-gray-50 transition">
                             <span class="flex items-center gap-2.5 min-w-0">
                                 <span class="w-6 text-center text-base shrink-0">🛵</span>
                                 <span class="min-w-0">
@@ -1333,7 +1333,7 @@
                             </span>
                             <span class="text-gray-400 text-base leading-none shrink-0">›</span>
                         </a>
-                        <a href="/restaurant-partner" onclick="closeQuick();" class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-gray-50 transition">
+                        <a id="dirPartnerRestLink" href="/restaurant-partner" onclick="closeQuick();" class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-gray-50 transition">
                             <span class="flex items-center gap-2.5 min-w-0">
                                 <span class="w-6 text-center text-base shrink-0">🏪</span>
                                 <span class="min-w-0">

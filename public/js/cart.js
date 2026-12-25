@@ -319,7 +319,8 @@ function renderSteps() {
   paintPayment(); paintAddressTags();
 }
 function requireLoginForOrder(nextAction) {
-  if (BK.user) return true;
+  const reqLogin = !BK.menu?.settings?.site_controls || BK.menu.settings.site_controls.require_login_to_order !== false;
+  if (!reqLogin || BK.user) return true;
   BK.pendingCheckoutAction = typeof nextAction === 'function' ? nextAction : null;
   showToast('Please sign in or register first to place your order', 3600);
   if (window.openAuthModal) openAuthModal('login');
@@ -536,8 +537,11 @@ function onOrderPlaced(r) {
   if (BK.user && BK.refreshAddresses) BK.refreshAddresses(true);
   if (BK.user && BK.refreshMyOrders) BK.refreshMyOrders(true);
   showOrderSuccess(r);
-  let opened = null; try { opened = window.open(r.whatsapp_url, '_blank', 'noopener'); } catch (_) { opened = null; }
-  if (!opened) { const b = $('waFallbackNote'); if (b) b.classList.remove('hidden'); }
+  const autoWa = !BK.menu?.settings?.site_controls || BK.menu.settings.site_controls.auto_open_whatsapp_on_order !== false;
+  if (autoWa) {
+    let opened = null; try { opened = window.open(r.whatsapp_url, '_blank', 'noopener'); } catch (_) { opened = null; }
+    if (!opened) { const b = $('waFallbackNote'); if (b) b.classList.remove('hidden'); }
+  }
 }
 async function applyReorder(data) {
   if (BK.cart.lines.length && BK.cart.restaurant_id && BK.cart.restaurant_id !== data.restaurant_id) {

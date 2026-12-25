@@ -277,6 +277,10 @@ router.post('/orders/:code/reorder', asyncH(async (req, res) => {
 }));
 
 router.post('/orders/:code/cancel', asyncH(async (req, res) => {
+  const s = await require('../lib/settings').getSettings();
+  if (s.site_controls && s.site_controls.allow_customer_cancel === false) {
+    throw conflict('Online order cancellation is currently disabled. Please contact support.', 'CANCEL_DISABLED');
+  }
   const code = String(req.params.code || '').trim().toUpperCase();
   if (!/^BKZ-\d{6}$/.test(code)) throw notFound('Order not found');
   const b = parse(z.object({ reason: text(3, 300) }), req.body);

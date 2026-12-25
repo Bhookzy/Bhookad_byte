@@ -208,7 +208,8 @@
       notifications = Array.isArray(r.notifications) ? r.notifications : [];
       if (BK.menu) BK.menu.hot_deals = deals;
       renderFlashSection();
-      if (!silent && deals.length) openFlashPopup(false);
+      const autoPopup = BK.menu?.settings?.flash_feast ? BK.menu.settings.flash_feast.auto_popup !== false : true;
+      if (!silent && deals.length && autoPopup) openFlashPopup(false);
     } catch (_) {
       syncFromMenu();
       renderFlashSection();

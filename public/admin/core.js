@@ -192,8 +192,8 @@ A.actions['change-password'] = () => {
 /* ---------------- navigation / router ---------------- */
 A.NAV = [
   ['dashboard', 'Dashboard', '📊'], ['orders', 'Orders', '🧾'], ['flashFeast', 'Flash Feast', '🔥'], ['payments', 'Payments', '💳'], ['reports', 'Sales & Reports', '💹'], ['menu', 'Menu & Dishes', '🍽️'],
-  ['restaurants', 'Restaurants', '🏪', true], ['coupons', 'Coupons', '🎟️', true], ['customers', 'Customers', '👥', true], ['partners', 'Delivery Partners', '🛵', true], ['restaurantPartners', 'Restaurant Partners', '🏬', true], ['settlements', 'Partner Settlements', '💼', true], ['reviews', 'Reviews', '⭐', true],
-  ['settings', 'Settings', '⚙️', true], ['team', 'Team', '🔐', true], ['activity', 'Activity Log', '📜', true],
+  ['restaurants', 'Restaurants', '🏪', true], ['coupons', 'Coupons', '🎟️', true], ['customers', 'Customers', '👥', true], ['partners', 'Delivery Partners', '🛵', true], ['restaurantPartners', 'Restaurant Partners', '🏬', true], ['settlements', 'Partner Settlements', '💼', true], ['reviews', 'Reviews', '⭐', true], ['support', 'Support Desk', '🎧', true],
+  ['settings', 'Settings & Control', '⚙️', true], ['team', 'Team', '🔐', true], ['activity', 'Activity Log', '📜', true],
 ];
 A.isOwner = () => A.user && A.user.role === 'owner';
 A.renderNav = () => { $('#navList').innerHTML = A.NAV.filter((n) => !n[3] || A.isOwner()).map(([k, l, i]) => `<a href="#/${k}" data-nav="${k}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold hover:bg-white/10"><span aria-hidden="true">${i}</span>${l}<span data-badge="${k}" class="hidden ml-auto px-1.5 rounded-full bg-bhookzy-crimson text-white text-[10px]"></span></a>`).join(''); };
@@ -328,6 +328,7 @@ async function pollOnce() {
     const chip = $('#newOrdersChip'); chip.classList.toggle('hidden', !r.pending_count); chip.textContent = `${r.pending_count} new order${r.pending_count === 1 ? '' : 's'}`;
     const bd = $('[data-badge="orders"]'); if (bd) { bd.classList.toggle('hidden', !r.pending_count); bd.textContent = r.pending_count; }
     const ffBd = $('[data-badge="flashFeast"]'); if (ffBd) { const n = Number(r.flash_feast_badge || 0); ffBd.classList.toggle('hidden', !n); ffBd.textContent = n; }
+    const supBd = $('[data-badge="support"]'); if (supBd) { const sN = Number(r.support_open_count || 0); supBd.classList.toggle('hidden', !sN); supBd.textContent = sN; }
     document.title = (r.pending_count ? `(${r.pending_count}) ` : '') + document.title.replace(/^\(\d+\)\s*/, '');
     if (!first && r.new_count > 0) {
       const top = r.latest && r.latest[0];

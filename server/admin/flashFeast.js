@@ -12,6 +12,7 @@ const router = express.Router();
 
 const settingsSchema = z.object({
   enabled: bool,
+  auto_popup: bool.default(true),
   require_admin_approval: bool,
   min_discount_pct: z.coerce.number().int().min(5).max(85),
   max_discount_pct: z.coerce.number().int().min(10).max(90),

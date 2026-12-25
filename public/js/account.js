@@ -469,7 +469,7 @@ function orderCardHtml(o, expanded) {
     </details>
     <div class="flex flex-wrap gap-1.5 pt-0.5">
       ${o.awaiting_confirmation ? `<a href="${esc(o.whatsapp_url)}" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-1.5 px-2 rounded-lg bg-[#25D366] text-white text-[11px] font-extrabold">💬 Send on WhatsApp</a>` : `<a href="https://wa.me/${esc(supNum)}?text=${encodeURIComponent('Hi Bhookzy, about order ' + o.order_id)}" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-1.5 px-2 rounded-lg bg-gray-100 text-gray-700 text-[11px] font-extrabold">💬 Help</a>`}
-      ${o.is_active ? `<button type="button" data-act="custcancel" data-id="${esc(o.order_id)}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-extrabold">Cancel</button>` : ''}
+      ${o.is_active && (!BK.menu?.settings?.site_controls || BK.menu.settings.site_controls.allow_customer_cancel !== false) ? `<button type="button" data-act="custcancel" data-id="${esc(o.order_id)}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-extrabold">Cancel</button>` : ''}
       <button type="button" data-act="reorder" data-id="${esc(o.order_id)}" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-[11px] font-extrabold">🔄 Reorder</button>
     </div>
   </article>`;
@@ -899,6 +899,8 @@ function openReviewsSupportModal(restaurantId = null) {
   populateReviewRestSelect();
   if (restaurantId && $('revRestSelect')) $('revRestSelect').value = String(restaurantId);
   renderReviews();
+  const revAllowed = !BK.menu?.settings?.site_controls || BK.menu.settings.site_controls.allow_reviews_submission !== false;
+  if ($('supportWriteReviewWrap')) $('supportWriteReviewWrap').classList.toggle('hidden', !revAllowed);
   if (BK.user) {
     if ($('revNameInput') && !$('revNameInput').value) $('revNameInput').value = BK.user.full_name || '';
     if ($('compNameInput') && !$('compNameInput').value) $('compNameInput').value = BK.user.full_name || '';
@@ -1021,6 +1023,7 @@ BK.openDishReviews = async (pid) => {
   const restInfo = data.restaurant || { name: r ? r.name : 'Kitchen', rating: 4.5, review_count: 0 };
   const prodInfo = data.product || { rating_avg: null, review_count: 0 };
   const prefillName = BK.user ? BK.user.full_name : '';
+  const revAllowed = !BK.menu?.settings?.site_controls || BK.menu.settings.site_controls.allow_reviews_submission !== false;
 
   body.innerHTML = `
     <div class="flex items-start justify-between gap-2 border-b border-bhookzy-border pb-3">
@@ -1072,7 +1075,7 @@ BK.openDishReviews = async (pid) => {
       : `<p class="text-[11px] text-gray-500">Overall Rating: <strong>★ ${Number(restInfo.rating || 4.5).toFixed(1)}</strong></p>`}
     </div>
 
-    <form onsubmit="return BK.submitDishReview(event, ${p.id})" class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2 text-xs">
+    ${revAllowed ? `<form onsubmit="return BK.submitDishReview(event, ${p.id})" class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2 text-xs">
       <div class="font-extrabold text-bhookzy-charcoal">✍️ Rate &amp; Review ${esc(p.name)}</div>
       <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Dish star rating">
         ${[1, 2, 3, 4, 5].map((n) => `<button type="button" onclick="BK.setDishRevStars(${n})" data-star="${n}" aria-pressed="${n === 5}" class="dish-rev-star-btn px-2.5 py-1 rounded-lg text-xs font-extrabold border ${n === 5 ? 'bg-amber-400 border-amber-500 text-black' : 'bg-white border-bhookzy-border text-gray-700'}">${n} ★</button>`).join('')}
@@ -1080,7 +1083,7 @@ BK.openDishReviews = async (pid) => {
       <input type="text" name="customer_name" required maxlength="80" value="${esc(prefillName)}" placeholder="Your Name & Area *" class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold">
       <input type="text" name="comment" required minlength="3" maxlength="400" placeholder="How was ${esc(p.name)}?" class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold">
       <button type="submit" class="w-full py-2 rounded-xl bg-bhookzy-charcoal text-amber-300 text-xs font-extrabold">Submit Dish Review</button>
-    </form>`;
+    </form>` : ''}`;
 };
 
 BK.submitDishReview = async (e, pid) => {

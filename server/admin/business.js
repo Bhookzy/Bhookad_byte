@@ -129,8 +129,55 @@ const SETTINGS_SCHEMAS = {
     return { ...b, contact_numbers: nums };
   }),
   whatsapp: z.object({ order_number: waNumber, support_number: waNumber }),
-  branding: z.object({ logo_url: imageUrl.transform((s) => s || ''), hero_title: text(2, 100), hero_bullets: z.array(text(1, 80)).max(5), hero_image: imageUrl.transform((s) => s || ''),
-    banner_enabled: bool.default(false), banner_text: optText(200).transform((s) => s || '') }),
+  branding: z.object({
+    logo_url: imageUrl.transform((s) => s || ''),
+    favicon_url: imageUrl.transform((s) => s || ''),
+    seo_title: optText(120).transform((s) => s || ''),
+    seo_description: optText(240).transform((s) => s || ''),
+    hero_title: text(2, 100),
+    hero_bullets: z.array(text(1, 80)).max(5),
+    hero_image: imageUrl.transform((s) => s || ''),
+    nonveg_hero_title: optText(100).transform((s) => s || 'Delicious Non-Veg Food Delivered to You'),
+    nonveg_hero_bullets: z.array(text(1, 80)).max(5).optional().default(['Fresh & Quality Meat', 'Hygienic & Safe Kitchen', 'Free Delivery on ₹149+']),
+    nonveg_hero_image: imageUrl.transform((s) => s || ''),
+    veg_world_badge: optText(40).transform((s) => s || '🌿 VEG WORLD'),
+    nonveg_world_badge: optText(40).transform((s) => s || '🍗 NON-VEG WORLD'),
+    search_placeholder: optText(120).transform((s) => s || ''),
+    banner_enabled: bool.default(false),
+    banner_text: optText(200).transform((s) => s || ''),
+    banner_link: url,
+  }),
+  site_controls: z.object({
+    default_world: z.enum(['veg', 'nonveg']).default('veg'),
+    enable_nonveg_world: bool.default(true),
+    default_language: z.enum(['en', 'hi']).default('en'),
+    show_language_switcher: bool.default(true),
+    show_pure_veg_filter: bool.default(true),
+    show_hero_banner: bool.default(true),
+    show_quick_actions: bool.default(true),
+    home_show_dishes: bool.default(false),
+    show_deals_section: bool.default(false),
+    show_upfront_ratings: bool.default(false),
+    show_bestseller_carousel: bool.default(true),
+    carousel_interval_sec: z.coerce.number().int().min(2).max(15).default(3),
+    show_trust_section: bool.default(true),
+    show_app_install_card: bool.default(true),
+    show_delivery_partner_join: bool.default(true),
+    show_restaurant_partner_join: bool.default(true),
+    show_location_selector: bool.default(true),
+    show_detect_location: bool.default(true),
+    require_login_to_order: bool.default(true),
+    allow_customer_cancel: bool.default(true),
+    allow_reviews_submission: bool.default(true),
+    auto_approve_reviews: bool.default(false),
+    support_require_order_phone: bool.default(true),
+    auto_open_whatsapp_on_order: bool.default(true),
+    why_choose_title: optText(60).transform((s) => s || 'Why Choose Bhookzy?'),
+    why_choose_points: z.array(text(1, 90)).max(5).optional().default(['Dedicated Veg & Non-Veg Kitchens', 'Great Combos & FREE Delivery ₹149+', 'Direct WhatsApp Order & UPI/COD']),
+    app_card_badge: optText(40).transform((s) => s || 'HOME SCREEN APP'),
+    app_card_title: optText(80).transform((s) => s || 'Use Bhookzy Like an App'),
+    app_card_subtitle: optText(120).transform((s) => s || 'Tap browser menu (⋮) → "Add to Home Screen"'),
+  }),
   social: z.object({ instagram: url, facebook: url, youtube: url, x: url }),
   footer: z.object({ text: optText(240).transform((s) => s || '') }),
   hours: z.object({ open: timeStr, close: timeStr, days: z.array(z.coerce.number().int().min(0).max(6)).max(7) }),
@@ -270,10 +317,82 @@ router.get('/reviews', asyncH(async (req, res) => {
     `SELECT r.*, rs.name AS restaurant_name FROM reviews r LEFT JOIN restaurants rs ON rs.id = r.restaurant_id WHERE ${where} ORDER BY r.created_at DESC LIMIT 200`, params)).rows });
 }));
 router.patch('/reviews/:id', asyncH(async (req, res) => {
-  const { status } = parse(z.object({ status: z.enum(['pending', 'approved', 'hidden']) }), req.body);
-  const r = await db.query('UPDATE reviews SET status = $2 WHERE id = $1 RETURNING id', [parse(id, req.params.id), status]);
-  if (!r.rows[0]) throw notFound('Review not found');
+  const { status, partner_reply } = parse(z.object({
+    status: z.enum(['pending', 'approved', 'hidden']).optional(),
+    partner_reply: optText(500, true).optional(),
+  }), req.body);
+  const rid = parse(id, req.params.id);
+  const cur = (await db.query('SELECT id, status, partner_reply FROM reviews WHERE id = $1', [rid])).rows[0];
+  if (!cur) throw notFound('Review not found');
+  const nextStatus = status || cur.status;
+  const nextReply = partner_reply !== undefined ? (partner_reply || null) : cur.partner_reply;
+  await db.query(
+    `UPDATE reviews
+        SET status = $2,
+            partner_reply = $3,
+            partner_replied_at = CASE WHEN $3 IS NOT NULL AND $3 <> '' THEN COALESCE(partner_replied_at, now()) ELSE NULL END
+      WHERE id = $1`,
+    [rid, nextStatus, nextReply],
+  );
   await afterChange(req);
+  await audit(req, 'review_update', 'review', rid, { status: nextStatus, replied: Boolean(nextReply) });
+  res.json({ ok: true });
+}));
+
+// ---------------------------------------------------------------------------------------------------------
+// Priority Support & Complaints Desk
+// ---------------------------------------------------------------------------------------------------------
+router.get('/support-tickets', asyncH(async (req, res) => {
+  const params = [];
+  let where = 'TRUE';
+  if (['open', 'in_progress', 'resolved'].includes(req.query.status)) {
+    params.push(req.query.status);
+    where = 't.status = $1';
+  }
+  const [ticketsRes, countsRes] = await Promise.all([
+    db.query(
+      `SELECT t.*, u.email AS user_email, rb.full_name AS resolved_by_name
+         FROM support_tickets t
+         LEFT JOIN users u ON u.id = t.user_id
+         LEFT JOIN users rb ON rb.id = t.resolved_by
+        WHERE ${where}
+        ORDER BY (t.status = 'open') DESC, (t.status = 'in_progress') DESC, t.created_at DESC
+        LIMIT 200`,
+      params,
+    ),
+    db.query(
+      `SELECT count(*) FILTER (WHERE status = 'open')::int AS open,
+              count(*) FILTER (WHERE status = 'in_progress')::int AS in_progress,
+              count(*) FILTER (WHERE status = 'resolved')::int AS resolved
+         FROM support_tickets`,
+    ),
+  ]);
+  res.json({ tickets: ticketsRes.rows, counts: countsRes.rows[0] || { open: 0, in_progress: 0, resolved: 0 } });
+}));
+
+router.patch('/support-tickets/:id', asyncH(async (req, res) => {
+  const tid = parse(id, req.params.id);
+  const b = parse(z.object({
+    status: z.enum(['open', 'in_progress', 'resolved']),
+    admin_note: optText(600, true).optional(),
+  }), req.body);
+  const r = await db.query(
+    `UPDATE support_tickets
+        SET status = $2,
+            admin_note = COALESCE($3, admin_note),
+            resolved_by = CASE WHEN $2 = 'resolved' THEN $4 ELSE resolved_by END,
+            updated_at = now()
+      WHERE id = $1
+      RETURNING *`,
+    [tid, b.status, b.admin_note !== undefined ? b.admin_note : null, req.admin.id],
+  );
+  if (!r.rows[0]) throw notFound('Support ticket not found');
+  await audit(req, 'support_ticket_update', 'support_ticket', tid, { status: b.status });
+  res.json({ ok: true, ticket: r.rows[0] });
+}));
+
+router.delete('/support-tickets/:id', asyncH(async (req, res) => {
+  await db.query('DELETE FROM support_tickets WHERE id = $1', [parse(id, req.params.id)]);
   res.json({ ok: true });
 }));
 router.delete('/reviews/:id', asyncH(async (req, res) => {

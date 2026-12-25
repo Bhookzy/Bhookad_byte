@@ -107,11 +107,13 @@ router.post('/quote', quoteLimit, asyncH(async (req, res) => {
 }));
 
 router.post('/orders', orderLimit, asyncH(async (req, res) => {
-  if (!req.customer) {
+  const s = await getSettings();
+  const requireLogin = !s.site_controls || s.site_controls.require_login_to_order !== false;
+  if (requireLogin && !req.customer) {
     throw new HttpError(401, 'Please sign in or create an account to place your food order.', 'AUTH_REQUIRED');
   }
   const body = parse(orderSchema, req.body);
-  const result = await createOrder(body, { userId: req.customer.id });
+  const result = await createOrder(body, { userId: req.customer ? req.customer.id : null });
   res.status(result.replay || result.duplicate ? 200 : 201).json({
     order: result.order, tracking_token: result.tracking_token, whatsapp_url: result.whatsapp_url,
     upi: result.upi || null,
@@ -296,6 +298,10 @@ router.post('/orders/lookup', trackLimit, asyncH(async (req, res) => {
 }));
 
 router.post('/orders/track/cancel', orderLimit, asyncH(async (req, res) => {
+  const s = await getSettings();
+  if (s.site_controls && s.site_controls.allow_customer_cancel === false) {
+    throw conflict('Online order cancellation is currently disabled. Please contact support.', 'CANCEL_DISABLED');
+  }
   const body = parse(z.object({
     order_id: z.string().min(6).max(20),
     phone: phone.optional(),
@@ -451,7 +457,9 @@ router.get('/products/:id/reviews', quoteLimit, asyncH(async (req, res) => {
 }));
 
 router.post('/support/verify-complaint', orderLimit, asyncH(async (req, res) => {
-  if (!req.customer) {
+  const s = await getSettings();
+  const requireVerified = !s.site_controls || s.site_controls.support_require_order_phone !== false;
+  if (requireVerified && !req.customer) {
     throw new HttpError(401, 'Please sign in with the account ID you ordered from to send a priority complaint.', 'AUTH_REQUIRED');
   }
   const body = parse(z.object({
@@ -464,16 +472,20 @@ router.post('/support/verify-complaint', orderLimit, asyncH(async (req, res) => 
   const ref = String(body.order_id || '').trim().toUpperCase();
   const explicitOrder = /^BKZ-\d{6}$/.test(ref) ? ref : null;
 
-  const params = [req.customer.id, body.phone];
-  let sql = `SELECT id, order_code, restaurant_name FROM orders WHERE user_id = $1 AND customer_phone = $2`;
-  if (explicitOrder) {
-    params.push(explicitOrder);
-    sql += ` AND order_code = $3`;
+  let match = null;
+  if (req.customer) {
+    const params = [req.customer.id, body.phone];
+    let sql = `SELECT id, order_code, restaurant_name FROM orders WHERE user_id = $1 AND customer_phone = $2`;
+    if (explicitOrder) {
+      params.push(explicitOrder);
+      sql += ` AND order_code = $3`;
+    }
+    sql += ` ORDER BY created_at DESC LIMIT 1`;
+    match = (await db.query(sql, params)).rows[0] || null;
+  } else if (!requireVerified) {
+    match = (await db.query(`SELECT id, order_code, restaurant_name FROM orders WHERE customer_phone = $1 ORDER BY created_at DESC LIMIT 1`, [body.phone])).rows[0] || null;
   }
-  sql += ` ORDER BY created_at DESC LIMIT 1`;
-
-  const match = (await db.query(sql, params)).rows[0];
-  if (!match) {
+  if (requireVerified && !match) {
     throw new HttpError(
       403,
       explicitOrder
@@ -483,13 +495,24 @@ router.post('/support/verify-complaint', orderLimit, asyncH(async (req, res) => 
     );
   }
 
-  const s = await getSettings();
-  const msgText = `*Bhookzy Priority Support*\nName: ${body.name}\nVerified Mobile: ${body.phone}\nAccount ID: #${req.customer.id}\nOrder Ref: ${body.order_id || match.order_code} (${match.restaurant_name})\n\n${body.message}`;
+  const orderCodeRef = match ? match.order_code : (explicitOrder || body.order_id || null);
+  const restNameRef = match ? match.restaurant_name : null;
+  await db.query(
+    `INSERT INTO support_tickets (user_id, customer_name, customer_phone, order_code, restaurant_name, message, status)
+     VALUES ($1,$2,$3,$4,$5,$6,'open')`,
+    [req.customer ? req.customer.id : null, body.name, body.phone, orderCodeRef, restNameRef, body.message],
+  );
+
+  const msgText = `*Bhookzy Priority Support*\nName: ${body.name}\n${match ? 'Verified Mobile' : 'Mobile'}: ${body.phone}${req.customer ? `\nAccount ID: #${req.customer.id}` : ''}\nOrder Ref: ${orderCodeRef || 'General'}${restNameRef ? ` (${restNameRef})` : ''}\n\n${body.message}`;
   const whatsapp_url = `https://wa.me/${s.whatsapp.support_number}?text=${encodeURIComponent(msgText)}`;
-  res.json({ ok: true, verified_order_code: match.order_code, whatsapp_url });
+  res.json({ ok: true, verified_order_code: orderCodeRef || 'PRIORITY', whatsapp_url });
 }));
 
 router.post('/orders/track/review', reviewLimit, asyncH(async (req, res) => {
+  const s = await getSettings();
+  if (s.site_controls && s.site_controls.allow_reviews_submission === false) {
+    throw conflict('Customer reviews are temporarily disabled by the store owner.', 'REVIEWS_DISABLED');
+  }
   const body = parse(z.object({
     order_id: z.string().min(6).max(20),
     phone: phone.optional(),
@@ -507,11 +530,15 @@ router.post('/orders/track/review', reviewLimit, asyncH(async (req, res) => {
     comment: body.comment,
     feedbackText: body.feedback_text,
   });
-  invalidateMenuCache();
+  if (req.app.locals.invalidateMenuCache) req.app.locals.invalidateMenuCache();
   res.status(201).json(out);
 }));
 
 router.post('/reviews', reviewLimit, asyncH(async (req, res) => {
+  const s = await getSettings();
+  if (s.site_controls && s.site_controls.allow_reviews_submission === false) {
+    throw conflict('Customer reviews are temporarily disabled by the store owner.', 'REVIEWS_DISABLED');
+  }
   const body = parse(z.object({
     customer_name: text(2, 80),
     rating: z.coerce.number().int().min(1).max(5),
@@ -529,12 +556,18 @@ router.post('/reviews', reviewLimit, asyncH(async (req, res) => {
     prodName = p.name;
     restId = p.restaurant_id;
   }
+  const status = (s.site_controls && s.site_controls.auto_approve_reviews) ? 'approved' : 'pending';
   await db.query(
     `INSERT INTO reviews(customer_name, rating, comment, restaurant_id, product_id, product_name, user_id, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,'pending')`,
-    [body.customer_name, body.rating, body.comment, restId, prodId, prodName, req.customer ? req.customer.id : null],
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [body.customer_name, body.rating, body.comment, restId, prodId, prodName, req.customer ? req.customer.id : null, status],
   );
-  res.status(201).json({ ok: true, message: 'Thank you! Your review will appear once approved.' });
+  if (status === 'approved' && req.app.locals.invalidateMenuCache) req.app.locals.invalidateMenuCache();
+  res.status(201).json({
+    ok: true,
+    status,
+    message: status === 'approved' ? 'Thank you! Your review is now live.' : 'Thank you! Your review will appear once approved.',
+  });
 }));
 
 module.exports = router;

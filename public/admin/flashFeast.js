@@ -200,6 +200,7 @@
         body = A.card('Flash Feast Global Controls & Limits', `<form data-submit="ff-settings" class="space-y-4 max-w-xl text-xs">
           <div class="space-y-2">
             ${A.check('Enable Flash Feast Hot Deals across website & kitchens', 'enabled', !!s.enabled)}
+            ${A.check('Show auto Hot Deal popup when customers open the site', 'auto_popup', s.auto_popup !== false)}
             ${A.check('Require Main Admin Approval before restaurant Hot Deals go live', 'require_admin_approval', !!s.require_admin_approval)}
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -314,6 +315,7 @@
         method: 'PUT',
         body: {
           enabled: !!d.enabled,
+          auto_popup: !!d.auto_popup,
           require_admin_approval: !!d.require_admin_approval,
           min_discount_pct: Number(d.min_discount_pct),
           max_discount_pct: Number(d.max_discount_pct),

@@ -114,6 +114,16 @@ Object.assign(BK, { defaultVariant, defaultSpice, fmt12 });
 
 function applyMenuData(m) {
   BK.menu = m; BK.version = m.version; indexMenu(m);
+  const sc = (m.settings && m.settings.site_controls) || {};
+  if (sc.enable_nonveg_world === false) {
+    BK.world = 'veg';
+    BK.store.set(BK.KEYS.world, 'veg');
+  } else if (!localStorage.getItem(BK.KEYS.world) && sc.default_world && (sc.default_world === 'veg' || sc.default_world === 'nonveg')) {
+    BK.world = sc.default_world;
+  }
+  if (!localStorage.getItem('bkz_lang_v1') && sc.default_language && (sc.default_language === 'en' || sc.default_language === 'hi') && BK.setLang && BK.lang !== sc.default_language) {
+    BK.setLang(sc.default_language, { quiet: true });
+  }
   const zone = BK.store.get(BK.KEYS.zone, null);
   const zones = m.zones || [];
   const z = zones.find((x) => x.id === (zone && zone.id)) || zones.find((x) => x.is_default) || zones[0];
@@ -173,19 +183,62 @@ function renderBrand() {
   applyWorldTheme();
   if (!BK.menu) return;
   const s = BK.menu.settings;
+  const br = s.branding || {};
+  const sc = s.site_controls || {};
   const isNV = BK.world === 'nonveg';
   $('brandName').textContent = s.business.name || 'Bhookzy';
   $('brandTagline').textContent = s.business.tagline || '';
-  if (s.branding.logo_url) $('brandLogo').src = s.branding.logo_url;
+  if (br.logo_url) $('brandLogo').src = br.logo_url;
+  const fav = br.favicon_url || br.logo_url;
+  if (fav) {
+    document.querySelectorAll('link[rel*="icon"]').forEach((l) => { if (l.getAttribute('href') !== fav) l.setAttribute('href', fav); });
+  }
+  if (br.seo_title) document.title = br.seo_title;
+  if (br.search_placeholder) {
+    ['desktopSearchInput', 'mobileSearchInput'].forEach((id) => { if ($(id)) $(id).placeholder = br.search_placeholder; });
+  }
+  const worldBadge = $('worldHeaderBadge');
+  if (worldBadge) worldBadge.textContent = isNV ? (br.nonveg_world_badge || '🍗 NON-VEG WORLD') : (br.veg_world_badge || '🌿 VEG WORLD');
+
+  // Toggle site controls in header & drawer
+  const nvEnabled = sc.enable_nonveg_world !== false;
+  if ($('foodWorldBar')) $('foodWorldBar').classList.toggle('hidden', !nvEnabled);
+  if ($('dirWorldRow')) $('dirWorldRow').classList.toggle('hidden', !nvEnabled);
+  if ($('worldHeaderBadge')) $('worldHeaderBadge').classList.toggle('sm:inline-flex', nvEnabled);
+  if ($('headerLocationWrap')) $('headerLocationWrap').classList.toggle('hidden', sc.show_location_selector === false);
+  if ($('detectLocationBtn')) $('detectLocationBtn').classList.toggle('hidden', sc.show_detect_location === false);
+  if ($('dirLangWrap')) $('dirLangWrap').classList.toggle('hidden', sc.show_language_switcher === false);
+  const showPureVegFilter = sc.show_pure_veg_filter !== false && !isNV;
+  if ($('dirDietaryWrap')) $('dirDietaryWrap').classList.toggle('hidden', !showPureVegFilter);
+  if ($('dirPrefsCard')) {
+    const anyPref = (sc.show_language_switcher !== false) || nvEnabled || showPureVegFilter;
+    $('dirPrefsCard').classList.toggle('hidden', !anyPref);
+  }
+  const showDelivJoin = sc.show_delivery_partner_join !== false;
+  const showRestJoin = sc.show_restaurant_partner_join !== false;
+  if ($('dirPartnerDeliveryLink')) $('dirPartnerDeliveryLink').classList.toggle('hidden', !showDelivJoin);
+  if ($('dirPartnerRestLink')) $('dirPartnerRestLink').classList.toggle('hidden', !showRestJoin);
+  if ($('dirJoinUsCard')) $('dirJoinUsCard').classList.toggle('hidden', !(showDelivJoin || showRestJoin));
+
   $('heroTitle').textContent = isNV
-    ? (BK.lang === 'hi' ? 'ताज़ा और स्वादिष्ट नॉन-वेज खाना आपके दरवाज़े पर' : 'Delicious Non-Veg Food Delivered to You')
-    : (!s.branding.hero_title || /100%\s*Pure\s*Veg\s*Food/i.test(s.branding.hero_title)
-        ? (BK.lang === 'hi' ? 'ताज़ा और स्वादिष्ट वेज खाना आपके दरवाज़े पर' : 'Delicious Veg Food Delivered to You')
-        : s.branding.hero_title);
-  const vegBullets = ['Fresh & Tasty Food', 'Hygienic Kitchen', 'Free Delivery on ₹149+'];
-  const nvBullets = ['Fresh & Quality Meat', 'Hygienic & Safe Kitchen', 'Free Delivery on ₹149+'];
+    ? (br.nonveg_hero_title || (BK.lang === 'hi' ? 'ताज़ा और स्वादिष्ट नॉन-वेज खाना आपके दरवाज़े पर' : 'Delicious Non-Veg Food Delivered to You'))
+    : (br.hero_title || (BK.lang === 'hi' ? 'ताज़ा और स्वादिष्ट वेज खाना आपके दरवाज़े पर' : 'Delicious Veg Food Delivered to You'));
+  const vegBullets = (Array.isArray(br.hero_bullets) && br.hero_bullets.length) ? br.hero_bullets : ['Fresh & Tasty Food', 'Hygienic Kitchen', 'Free Delivery on ₹149+'];
+  const nvBullets = (Array.isArray(br.nonveg_hero_bullets) && br.nonveg_hero_bullets.length) ? br.nonveg_hero_bullets : ['Fresh & Quality Meat', 'Hygienic & Safe Kitchen', 'Free Delivery on ₹149+'];
   $('heroBullets').innerHTML = (isNV ? nvBullets : vegBullets).map((b) => `<li class="flex items-center gap-1.5"><span>✅</span> ${esc(b)}</li>`).join('');
-  $('heroImg').src = isNV ? NONVEG_HERO_IMG : (s.branding.hero_image ? BK.img(s.branding.hero_image, 450) : 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=450&q=80');
+  const nvHero = br.nonveg_hero_image ? BK.img(br.nonveg_hero_image, 450) : NONVEG_HERO_IMG;
+  $('heroImg').src = isNV ? nvHero : (br.hero_image ? BK.img(br.hero_image, 450) : 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=450&q=80');
+
+  if ($('whyChooseTitle')) $('whyChooseTitle').textContent = sc.why_choose_title || 'Why Choose Bhookzy?';
+  if ($('whyChooseList')) {
+    const pts = (Array.isArray(sc.why_choose_points) && sc.why_choose_points.length) ? sc.why_choose_points : ['Dedicated Veg & Non-Veg Kitchens', 'Great Combos & FREE Delivery ₹149+', 'Direct WhatsApp Order & UPI/COD'];
+    $('whyChooseList').innerHTML = pts.map((pt) => `<li>✅ ${esc(pt)}</li>`).join('');
+  }
+  if ($('appInstallCard')) $('appInstallCard').classList.toggle('hidden', sc.show_app_install_card === false);
+  if ($('appInstallBadge')) $('appInstallBadge').textContent = sc.app_card_badge || 'HOME SCREEN APP';
+  if ($('appInstallTitle')) $('appInstallTitle').textContent = sc.app_card_title || 'Use Bhookzy Like an App';
+  if ($('appInstallSub')) $('appInstallSub').textContent = sc.app_card_subtitle || 'Tap browser menu (⋮) → "Add to Home Screen"';
+
   const trustEl = $('trustWorldTitle') || document.querySelector('[data-i18n="trust_veg"]');
   if (trustEl) {
     trustEl.textContent = isNV ? 'Fresh & Quality Meat' : '100% Pure Veg';
@@ -193,7 +246,18 @@ function renderBrand() {
   }
   if ($('trustWorldIcon')) $('trustWorldIcon').textContent = isNV ? '🍗' : '🌿';
   if ($('trustWorldSub')) $('trustWorldSub').textContent = isNV ? 'ताज़ा और स्वच्छ नॉन-वेज' : 'शुद्ध शाकाहारी भोजन';
-  const pb = $('promoBanner'); pb.textContent = s.branding.banner_text || ''; pb.classList.toggle('hidden', !(s.branding.banner_enabled && s.branding.banner_text));
+  const pb = $('promoBanner');
+  if (pb) {
+    if (br.banner_enabled && br.banner_text) {
+      pb.innerHTML = br.banner_link
+        ? `<a href="${esc(br.banner_link)}" target="_blank" rel="noopener noreferrer" class="underline decoration-dotted">${esc(br.banner_text)} ➔</a>`
+        : esc(br.banner_text);
+      pb.classList.remove('hidden');
+    } else {
+      pb.textContent = '';
+      pb.classList.add('hidden');
+    }
+  }
   const anyOpen = BK.menu.restaurants.some((r) => r.orderable) && !s.service.temporarily_closed && s.service.accepting_orders;
   const enforceHours = !!s.service.enforce_hours;
   $('heroLive').textContent = enforceHours
@@ -321,7 +385,7 @@ function renderRestaurants() {
               <span class="block text-[11px] font-semibold text-gray-500 truncate">🕒 ${esc(etaTxt)}${r.area ? ' • ' + esc(r.area) : ''}</span>
             </span>
           </button>
-          <button type="button" data-act="restrev" data-id="${r.id}" class="shrink-0 px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 font-extrabold text-[10.5px] shadow-2xs transition-all" aria-label="View rating and reviews for ${esc(r.name)}">⭐ Rating &amp; Reviews</button>
+          <button type="button" data-act="restrev" data-id="${r.id}" class="shrink-0 px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 font-extrabold text-[10.5px] shadow-2xs transition-all" aria-label="View rating and reviews for ${esc(r.name)}">${(BK.menu?.settings?.site_controls?.show_upfront_ratings && (r.rating || r.live_rating_avg)) ? `★ ${Number(r.rating || r.live_rating_avg).toFixed(1)} ` : '⭐ '}Rating &amp; Reviews</button>
         </div>
         <div class="text-[11px] font-bold ${nvCard ? 'text-[#B91C22]' : 'text-[#1D4ED8]'} truncate">🏷️ ${esc(r.cuisine_text || r.description || 'Freshly prepared kitchen')} • 15% OFF w/ BHOOKZY15</div>
         ${!open && r.blocked_reason ? `<div class="text-[10.5px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">${esc(r.blocked_reason)}</div>` : ''}
@@ -341,6 +405,8 @@ function renderRestaurants() {
   }).join('') : `<div class="sm:col-span-2 bg-white rounded-2xl border border-bhookzy-border p-5 text-center text-xs text-gray-500">No ${worldMode === 'nonveg' ? 'Non-Veg' : 'Veg'} kitchens added yet — Admin can add them from Restaurants.</div>`;
 }
 function renderDeals() {
+  const sc = (BK.menu && BK.menu.settings && BK.menu.settings.site_controls) || {};
+  if (!sc.show_deals_section || S.restaurantId) { $('dealsSection').classList.add('hidden'); return; }
   const wantNV = BK.world === 'nonveg';
   const deals = BK.menu.products.filter((p) => p.is_featured && p.available && isDishInWorld(p)).slice(0, 4);
   $('dealsSection').classList.toggle('hidden', !deals.length);
@@ -479,10 +545,12 @@ BK.goRestCarousel = (idx) => scrollRestCarouselTo(idx);
 function startRestCarouselAuto() {
   stopRestCarouselAuto();
   if (restCarouselCount <= 1) return;
+  const sec = Number(BK.menu?.settings?.site_controls?.carousel_interval_sec) || 3;
+  const ms = Math.max(2000, Math.min(15000, sec * 1000));
   restCarouselTimer = setInterval(() => {
     if (document.hidden || restCarouselPaused || !S.restaurantId || S.restTab === 'reviews') return;
     scrollRestCarouselTo(restCarouselIdx + 1);
-  }, 3200);
+  }, ms);
 }
 
 function renderRestaurantCarousel(r, worldProds) {
@@ -490,7 +558,8 @@ function renderRestaurantCarousel(r, worldProds) {
   const track = $('restCarouselTrack');
   const dots = $('restCarouselDots');
   if (!sec || !track || !dots) return;
-  if (!r || S.restTab === 'reviews') {
+  const showCar = !BK.menu?.settings?.site_controls || BK.menu.settings.site_controls.show_bestseller_carousel !== false;
+  if (!r || S.restTab === 'reviews' || !showCar) {
     sec.classList.add('hidden');
     stopRestCarouselAuto();
     return;
@@ -637,16 +706,22 @@ function renderRestaurantExtras(r, worldProds) {
 
 function syncRestaurantPageChrome(r) {
   const inRest = Boolean(r);
-  const searchingHome = !inRest && Boolean(S.q);
-  ['heroBannerCard', 'homeQuickActions', 'flashFeastSection', 'restaurantsSection', 'homeTrustSection', 'promoBanner'].forEach((id) => {
+  const sc = (BK.menu && BK.menu.settings && BK.menu.settings.site_controls) || {};
+  const homeDishesOn = !inRest && Boolean(sc.home_show_dishes);
+  const searchingHome = !inRest && (Boolean(S.q) || homeDishesOn);
+  const showHero = !inRest && sc.show_hero_banner !== false;
+  const showQA = !inRest && sc.show_quick_actions !== false;
+  const showTrust = !inRest && sc.show_trust_section !== false;
+  if ($('heroBannerCard')) $('heroBannerCard').classList.toggle('hidden', !showHero);
+  if ($('homeQuickActions')) $('homeQuickActions').classList.toggle('hidden', !showQA);
+  if ($('homeTrustSection')) $('homeTrustSection').classList.toggle('hidden', !showTrust);
+  ['flashFeastSection', 'restaurantsSection', 'promoBanner'].forEach((id) => {
     const el = $(id);
     if (el) el.classList.toggle('hidden', inRest);
   });
-  // First page shows ONLY restaurants (no category dish grid, no deals grid, no reviews section) unless user types a search query
-  ['homeCategoryFilterCard', 'dealsSection'].forEach((id) => {
-    const el = $(id);
-    if (el) el.classList.add('hidden');
-  });
+  // First page hides category dish grid & deals grid unless Admin explicitly enables home_show_dishes / show_deals_section
+  if ($('homeCategoryFilterCard')) $('homeCategoryFilterCard').classList.toggle('hidden', !homeDishesOn);
+  if ($('dealsSection')) $('dealsSection').classList.toggle('hidden', !(!inRest && sc.show_deals_section));
   if ($('menuSectionAnchor')) $('menuSectionAnchor').classList.toggle('hidden', !searchingHome);
   if (!inRest && BK.menu) {
     renderBrand();
@@ -678,11 +753,13 @@ function renderRestaurantBar() {
     $('restaurantBarStatusPill').textContent = r.orderable ? t('open_badge') : t('closed_badge');
     $('restaurantBarStatusPill').className = `px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white shadow-sm shrink-0 ${r.orderable ? (wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]') : 'bg-gray-500'}`;
   }
+  const sc = (BK.menu.settings && BK.menu.settings.site_controls) || {};
+  const upfront = !!sc.show_upfront_ratings;
   if ($('restaurantBarRatingPill')) {
-    $('restaurantBarRatingPill').textContent = '⭐ Rating';
+    $('restaurantBarRatingPill').textContent = upfront && r.rating ? `★ ${Number(r.rating).toFixed(1)}` : '⭐ Rating';
     $('restaurantBarRatingPill').className = `inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-white font-extrabold text-xs shadow-md ${wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]'}`;
   }
-  if ($('restaurantBarRevCount')) $('restaurantBarRevCount').textContent = 'Tap to view reviews';
+  if ($('restaurantBarRevCount')) $('restaurantBarRevCount').textContent = upfront ? `${revs.length} reviews` : 'Tap to view reviews';
   $('restaurantBarMeta').textContent = [r.area || r.address, r.est_delivery_min ? `🕒 ${r.est_delivery_min}–${r.est_delivery_max || r.est_delivery_min + 5} mins` : '', r.min_order_value ? `Min order ${inr(r.min_order_value)}` : '', r.delivery_charge != null ? `Delivery ${r.delivery_charge ? inr(r.delivery_charge) : 'FREE'}` : ''].filter(Boolean).join(' • ');
   if ($('restHeroQuickLinks')) {
     $('restHeroQuickLinks').innerHTML = [
@@ -744,7 +821,7 @@ function dishCard(p) {
         <h3 class="font-display text-[13px] sm:text-sm font-extrabold text-bhookzy-charcoal leading-tight line-clamp-2"><button type="button" ${out ? 'disabled' : ''} data-act="custom" data-id="${p.id}" class="text-left group-hover:text-bhookzy-crimson transition-colors">${esc(p.name)}</button></h3>
         <div class="flex items-center justify-between gap-1.5 mt-1 flex-wrap">
           ${p.is_bestseller ? `<div class="flex items-center gap-1"><span class="w-7 h-1 rounded-full ${useCrimson ? 'bg-[#B91C22]' : 'bg-[#0B6631]'}"></span><span class="text-[9.5px] font-bold text-gray-500">Highly reordered</span></div>` : '<span></span>'}
-          <button type="button" data-act="dishrev" data-id="${p.id}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-[9.5px] font-extrabold transition-all" aria-label="View ratings and reviews for ${esc(p.name)}">⭐ Rating &amp; Reviews</button>
+          <button type="button" data-act="dishrev" data-id="${p.id}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-[9.5px] font-extrabold transition-all" aria-label="View ratings and reviews for ${esc(p.name)}">${(BK.menu?.settings?.site_controls?.show_upfront_ratings && p.rating_avg) ? `★ ${Number(p.rating_avg).toFixed(1)} • ` : '⭐ '}Rating &amp; Reviews</button>
         </div>
         <p class="text-[11px] text-gray-500 mt-0.5 line-clamp-1 leading-snug">${esc(p.description || '')}</p>
         ${dietTag}${portion}
@@ -767,7 +844,8 @@ BK.refreshAllCards = () => document.querySelectorAll('[data-card]').forEach((el)
 function renderGrid() {
   const grid = $('websiteMenuGrid'); const empty = $('emptyMenuState'); if (!BK.menu) return;
   const wantNV = BK.world === 'nonveg';
-  const searchingHome = !S.restaurantId && Boolean(S.q);
+  const sc = (BK.menu.settings && BK.menu.settings.site_controls) || {};
+  const searchingHome = !S.restaurantId && (Boolean(S.q) || Boolean(sc.home_show_dishes));
   if ($('menuSectionAnchor')) $('menuSectionAnchor').classList.toggle('hidden', !searchingHome);
   if ((!S.restaurantId && !searchingHome) || (S.restaurantId && S.restTab === 'reviews')) {
     grid.innerHTML = '';
@@ -953,6 +1031,7 @@ BK.actions.retry = () => { BK.boot && BK.boot(); };
   ];
   let idx = 0;
   setInterval(() => {
+    if (BK.menu?.settings?.branding?.search_placeholder) return;
     idx = (idx + 1) % hintsEn.length;
     const list = BK.lang === 'hi' ? hintsHi : hintsEn;
     ['desktopSearchInput', 'mobileSearchInput'].forEach((id) => {

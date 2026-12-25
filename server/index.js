@@ -78,7 +78,6 @@ function createApp() {
   app.use('/api', publicRoutes);
   app.use('/api', notFoundApi);
   app.use('/media', require('./routes/media'));
-  app.locals.invalidateMenuCache = publicRoutes.invalidateMenuCache;
 
   // ---- static files
   app.get('/robots.txt', (req, res) => {
@@ -124,6 +123,10 @@ function createApp() {
   // storefront
   let tpl = null; let tplMtime = 0;
   const pageCache = new Map();
+  app.locals.invalidateMenuCache = () => {
+    publicRoutes.invalidateMenuCache();
+    pageCache.clear();
+  };
   const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   app.get(['/', '/index.html'], async (req, res, next) => {
     try {
@@ -134,19 +137,30 @@ function createApp() {
       const hit = pageCache.get(base);
       if (hit && Date.now() - hit.at < 60_000) return res.set('Cache-Control', 'private, no-cache').type('html').send(hit.html);
       const s = await getSettings();
+      const seoTitle = s.branding.seo_title || `${s.business.name || 'Bhookzy'}.com | Food Delivery in Ranchi`;
+      const seoDesc = s.branding.seo_description || 'Order hot vegetarian and non-veg food online in Kanke Road & Morabadi, Ranchi. FREE delivery above ₹149.';
+      const favIcon = s.branding.favicon_url || s.branding.logo_url || '/logo.jpg';
       const jsonLd = {
         '@context': 'https://schema.org', '@type': 'Restaurant', name: s.business.name, url: base, telephone: `+91${s.business.phone}`,
         servesCuisine: ['Indian', 'Vegetarian', 'Chaap', 'Momos'], priceRange: '₹',
         address: { '@type': 'PostalAddress', addressLocality: 'Ranchi', addressRegion: 'Jharkhand', addressCountry: 'IN', streetAddress: s.business.address },
         ...(s.service.enforce_hours ? { openingHours: `${s.hours.open}-${s.hours.close}`.replace(/^/, 'Mo-Su ') } : {}),
-        image: s.branding.hero_image, description: 'Order 100% pure vegetarian food online in Ranchi — tandoori chaap, momos, burgers, rolls & biryani.',
+        image: s.branding.hero_image, description: seoDesc,
         potentialAction: { '@type': 'OrderAction', target: base + '/' },
       };
-      const html = tpl
+      let html = tpl
         .replace(/\{\{V\}\}/g, BUILD_ID)
         .replace(/\{\{CANONICAL\}\}/g, base + '/')
         .replace(/\{\{OG_IMAGE\}\}/g, esc(/^https:\/\//.test(s.branding.hero_image || '') ? s.branding.hero_image : base + (s.branding.logo_url || '/logo.jpg')))
-        .replace('{{JSON_LD}}', JSON.stringify(jsonLd).replace(/</g, '\\u003c'));
+        .replace('{{JSON_LD}}', JSON.stringify(jsonLd).replace(/</g, '\\u003c'))
+        .replace(/<title>[^<]*<\/title>/i, `<title>${esc(seoTitle)}</title>`)
+        .replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${esc(seoDesc)}">`);
+      if (favIcon && favIcon !== '/logo.jpg') {
+        html = html
+          .replace(/href="\/favicon-32x32\.png[^"]*"/g, `href="${esc(favIcon)}"`)
+          .replace(/href="\/favicon\.png[^"]*"/g, `href="${esc(favIcon)}"`)
+          .replace(/href="\/logo\.jpg\?v=[^"]*"/g, `href="${esc(favIcon)}"`);
+      }
       pageCache.set(base, { at: Date.now(), html });
       res.set('Cache-Control', 'private, no-cache').type('html').send(html);
     } catch (e) { next(e); }
