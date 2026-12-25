@@ -72,7 +72,8 @@ body.world-nonveg .text-emerald-950 { color: #B91C22 !important; }
 
 body.world-nonveg .bg-bhookzy-veg,
 body.world-nonveg .bg-emerald-500,
-body.world-nonveg .bg-emerald-600 { background-color: #B91C22 !important; }
+body.world-nonveg .bg-emerald-600,
+body.world-nonveg .bg-emerald-800 { background-color: #B91C22 !important; }
 
 body.world-nonveg .hover\:bg-emerald-500:hover,
 body.world-nonveg .hover\:bg-emerald-600:hover { background-color: #991B1B !important; }

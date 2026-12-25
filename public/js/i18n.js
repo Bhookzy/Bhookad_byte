@@ -87,6 +87,12 @@
       rest_partner_join_title: '🏬 Restaurant Partner Program – List Your Kitchen',
       rest_partner_join_sub: 'Keep 85% order revenue · Register & Kitchen Portal',
       rest_partner_join_btn: 'Join →',
+      dir_hot_deals: 'Hot Deals',
+      dir_saved: 'Saved',
+      dir_area: 'Area',
+      dir_help: 'Support',
+      dir_world_lbl: 'Food World',
+      dir_kitchens_lbl: '🍽️ Browse Kitchens & Categories',
     },
     hi: {
       deliver_to: 'डिलीवरी स्थान',
@@ -172,6 +178,12 @@
       rest_partner_join_title: '🏬 रेस्टोरेंट पार्टनर प्रोग्राम – अपना किचन जोड़ें',
       rest_partner_join_sub: 'ऑर्डर का 85% कमाएँ · रजिस्टर और किचन पोर्टल',
       rest_partner_join_btn: 'जुड़ें →',
+      dir_hot_deals: 'हॉट डील्स',
+      dir_saved: 'पसंदीदा',
+      dir_area: 'एरिया',
+      dir_help: 'सहायता',
+      dir_world_lbl: 'फूड वर्ल्ड',
+      dir_kitchens_lbl: '🍽️ किचन और कैटेगरी देखें',
     },
   };
 

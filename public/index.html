@@ -1121,27 +1121,70 @@
         </div>
     </div>
 
-    <!-- 12. Quick-Jump Menu Directory Modal -->
-    <div id="quickJumpMenuModal" role="dialog" aria-modal="true" onclick="if(event.target===this) toggleQuickJumpMenu()" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs">
-        <div class="bg-white rounded-3xl max-w-lg w-full max-h-[82vh] flex flex-col overflow-hidden border border-bhookzy-border shadow-2xl animate-pop">
+    <!-- 12. Quick-Jump Menu & Customer Navigation Modal -->
+    <div id="quickJumpMenuModal" role="dialog" aria-modal="true" onclick="if(event.target===this) toggleQuickJumpMenu()" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-xs">
+        <div class="bg-white rounded-3xl max-w-lg w-full max-h-[88vh] flex flex-col overflow-hidden border border-bhookzy-border shadow-2xl animate-pop">
             <div class="px-4 py-3 bg-bhookzy-charcoal text-white flex items-center justify-between shrink-0">
                 <div>
-                    <h3 class="font-display text-sm sm:text-base font-extrabold text-amber-300 leading-none">📖 Bhookzy Menu Directory</h3>
-                    <span class="text-[10.5px] text-gray-300">Tap any kitchen or category to jump instantly</span>
+                    <h3 class="font-display text-sm sm:text-base font-extrabold text-amber-300 leading-none">📖 Bhookzy Menu &amp; Navigation</h3>
+                    <span class="text-[10.5px] text-gray-300">Home, Orders, Language, Partners &amp; Kitchens</span>
                 </div>
                 <button type="button" onclick="toggleQuickJumpMenu()" class="w-8 h-8 rounded-full bg-white/10 text-white font-bold text-xs">✕</button>
             </div>
-            <div id="quickJumpListContainer" class="p-3.5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
-            <div class="px-4 py-3 border-t border-bhookzy-border bg-[#FAF8F5] space-y-3 shrink-0">
-                <div class="space-y-2">
+            <div class="p-3.5 overflow-y-auto space-y-3.5 flex-1 min-h-0">
+                <!-- Customer Quick Navigation Grid -->
+                <div class="grid grid-cols-4 gap-1.5" aria-label="Customer Navigation">
+                    <button type="button" onclick="closeQuick(); goHome();" class="flex flex-col items-center justify-center gap-1 p-2 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border hover:border-bhookzy-orange text-bhookzy-charcoal transition active:scale-95">
+                        <span class="text-base leading-none">🏠</span>
+                        <span class="text-[10.5px] font-extrabold leading-tight" data-i18n="nav_home">Home</span>
+                    </button>
+                    <button type="button" onclick="closeQuick(); openCustomerAccountModal('orders');" class="flex flex-col items-center justify-center gap-1 p-2 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border hover:border-bhookzy-orange text-bhookzy-charcoal transition active:scale-95">
+                        <span class="text-base leading-none">📦</span>
+                        <span class="text-[10.5px] font-extrabold leading-tight" data-i18n="nav_orders">Orders</span>
+                    </button>
+                    <button type="button" onclick="closeQuick(); scrollToRestaurants();" class="flex flex-col items-center justify-center gap-1 p-2 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border hover:border-bhookzy-orange text-bhookzy-charcoal transition active:scale-95">
+                        <span class="text-base leading-none">🏪</span>
+                        <span class="text-[10.5px] font-extrabold leading-tight" data-i18n="nav_restaurants">Restaurants</span>
+                    </button>
+                    <button type="button" onclick="closeQuick(); openOffersModal();" class="flex flex-col items-center justify-center gap-1 p-2 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border hover:border-bhookzy-orange text-bhookzy-charcoal transition active:scale-95">
+                        <span class="text-base leading-none">🎟️</span>
+                        <span class="text-[10.5px] font-extrabold leading-tight" data-i18n="nav_offers">Offers</span>
+                    </button>
+                    <button type="button" onclick="closeQuick(); scrollToFlashFeast();" class="flex flex-col items-center justify-center gap-1 p-2 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border hover:border-bhookzy-orange text-bhookzy-charcoal transition active:scale-95">
+                        <span class="text-base leading-none">🔥</span>
+                        <span class="text-[10.5px] font-extrabold leading-tight" data-i18n="dir_hot_deals">Hot Deals</span>
+                    </button>
+                    <button type="button" onclick="closeQuick(); openSavedFromMenu();" class="flex flex-col items-center justify-center gap-1 p-2 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border hover:border-bhookzy-orange text-bhookzy-charcoal transition active:scale-95">
+                        <span class="text-base leading-none">❤️</span>
+                        <span class="text-[10.5px] font-extrabold leading-tight" data-i18n="dir_saved">Saved</span>
+                    </button>
+                    <button type="button" onclick="closeQuick(); openAreaFromMenu();" class="flex flex-col items-center justify-center gap-1 p-2 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border hover:border-bhookzy-orange text-bhookzy-charcoal transition active:scale-95">
+                        <span class="text-base leading-none">📍</span>
+                        <span class="text-[10.5px] font-extrabold leading-tight" data-i18n="dir_area">Area</span>
+                    </button>
+                    <button type="button" onclick="closeQuick(); openReviewsSupportModal();" class="flex flex-col items-center justify-center gap-1 p-2 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border hover:border-bhookzy-orange text-bhookzy-charcoal transition active:scale-95">
+                        <span class="text-base leading-none">🎧</span>
+                        <span class="text-[10.5px] font-extrabold leading-tight" data-i18n="dir_help">Support</span>
+                    </button>
+                </div>
+
+                <!-- World, Language & Pure-Veg Settings -->
+                <div class="p-3 rounded-2xl border border-bhookzy-border bg-[#FAF8F5] space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-extrabold text-gray-700" data-i18n="dir_world_lbl">Food World</span>
+                        <div class="flex gap-1.5 w-48">
+                            <button type="button" id="dirWorldVeg" onclick="BK.setFoodWorld('veg')" class="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-extrabold border bg-[#0B6631] text-white border-[#0B6631]">🌿 Veg</button>
+                            <button type="button" id="dirWorldNonVeg" onclick="BK.setFoodWorld('nonveg')" class="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-extrabold border bg-white text-gray-700 border-bhookzy-border">🍗 Non-Veg</button>
+                        </div>
+                    </div>
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-[11px] font-extrabold text-gray-700" data-i18n="lang_setting_title">Language / भाषा Settings</span>
-                        <div class="flex gap-1.5 w-44">
+                        <div class="flex gap-1.5 w-48">
                             <button type="button" id="dirLangEn" onclick="BK.setLang && BK.setLang('en')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-extrabold border bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal">English</button>
                             <button type="button" id="dirLangHi" onclick="BK.setLang && BK.setLang('hi')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-extrabold border bg-white text-gray-700 border-bhookzy-border">हिन्दी</button>
                         </div>
                     </div>
-                    <div class="space-y-1">
+                    <div id="dirDietaryWrap" class="space-y-1">
                         <span class="block text-[11px] font-extrabold text-gray-700" data-i18n="diet_label">Pure-Veg Choice:</span>
                         <div class="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Dietary preference">
                             <button type="button" id="diet-all" role="radio" aria-checked="true" onclick="setDietaryMode('all')" data-i18n="diet_all" class="py-1.5 px-2 rounded-lg text-[10.5px] font-extrabold border border-bhookzy-veg bg-emerald-50 text-bhookzy-veg text-center transition-all">🌿 All Pure Veg</button>
@@ -1150,20 +1193,32 @@
                         </div>
                     </div>
                 </div>
-                <a href="/partner" onclick="closeQuick();" class="flex items-center justify-between gap-2 w-full py-2.5 px-3.5 rounded-xl bg-amber-50 border border-amber-300 hover:bg-amber-100 text-bhookzy-charcoal transition">
-                    <div class="min-w-0">
-                        <span class="block text-xs font-extrabold truncate" data-i18n="partner_join_title">🛵 Delivery Partner Program – Join Our Network</span>
-                        <span class="block text-[10.5px] font-semibold text-amber-800 truncate" data-i18n="partner_join_sub">Earn 75% of delivery charges · Register &amp; Dashboard</span>
-                    </div>
-                    <span class="shrink-0 px-2.5 py-1 rounded-lg bg-bhookzy-charcoal text-amber-300 text-[11px] font-extrabold" data-i18n="partner_join_btn">Join →</span>
-                </a>
-                <a href="/restaurant-partner" onclick="closeQuick();" class="flex items-center justify-between gap-2 w-full py-2.5 px-3.5 rounded-xl bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 text-bhookzy-charcoal transition">
-                    <div class="min-w-0">
-                        <span class="block text-xs font-extrabold truncate" data-i18n="rest_partner_join_title">🏬 Restaurant Partner Program – List Your Kitchen</span>
-                        <span class="block text-[10.5px] font-semibold text-emerald-800 truncate" data-i18n="rest_partner_join_sub">Keep 85% order revenue · Register &amp; Kitchen Portal</span>
-                    </div>
-                    <span class="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-800 text-white text-[11px] font-extrabold" data-i18n="rest_partner_join_btn">Join →</span>
-                </a>
+
+                <!-- Delivery & Restaurant Partner Programs -->
+                <div class="space-y-2">
+                    <a href="/partner" onclick="closeQuick();" class="flex items-center justify-between gap-2.5 w-full py-2.5 px-3.5 rounded-2xl bg-amber-50 border border-amber-300 hover:bg-amber-100 text-bhookzy-charcoal transition">
+                        <div class="min-w-0">
+                            <span class="block text-xs font-extrabold leading-snug" data-i18n="partner_join_title">🛵 Delivery Partner Program</span>
+                            <span class="block text-[10.5px] font-semibold text-amber-900 leading-snug" data-i18n="partner_join_sub">Earn 75% of delivery charges · Register &amp; Dashboard</span>
+                        </div>
+                        <span class="shrink-0 px-2.5 py-1 rounded-lg bg-bhookzy-charcoal text-amber-300 text-[11px] font-extrabold" data-i18n="partner_join_btn">Join →</span>
+                    </a>
+                    <a href="/restaurant-partner" onclick="closeQuick();" class="flex items-center justify-between gap-2.5 w-full py-2.5 px-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 text-bhookzy-charcoal transition">
+                        <div class="min-w-0">
+                            <span class="block text-xs font-extrabold leading-snug" data-i18n="rest_partner_join_title">🏬 Restaurant Partner Program</span>
+                            <span class="block text-[10.5px] font-semibold text-emerald-800 leading-snug" data-i18n="rest_partner_join_sub">Keep 85% order revenue · Register &amp; Kitchen Portal</span>
+                        </div>
+                        <span class="shrink-0 px-2.5 py-1 rounded-lg bg-bhookzy-veg text-white text-[11px] font-extrabold" data-i18n="rest_partner_join_btn">Join →</span>
+                    </a>
+                </div>
+
+                <!-- Kitchens & Categories Quick Jump -->
+                <div class="space-y-2 pt-1 border-t border-bhookzy-border/70">
+                    <h4 class="text-[11px] font-extrabold uppercase tracking-wider text-gray-500" data-i18n="dir_kitchens_lbl">🍽️ Browse Kitchens &amp; Categories</h4>
+                    <div id="quickJumpListContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+                </div>
+            </div>
+            <div class="px-4 py-2.5 border-t border-bhookzy-border bg-[#FAF8F5] shrink-0">
                 <button type="button" id="menuAuthBtn" onclick="closeQuick(); handleAccountHeaderClick();" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white font-extrabold text-xs shadow-sm">👤 Sign In / Create Account</button>
             </div>
         </div>

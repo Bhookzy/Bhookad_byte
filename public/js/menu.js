@@ -35,6 +35,17 @@ function applyWorldTheme() {
   if (badge) badge.textContent = isNV ? '🍗 NON-VEG WORLD' : '🌿 VEG WORLD';
   const rfVeg = $('restFilterVeg');
   if (rfVeg) rfVeg.textContent = isNV ? 'Veg' : '🌿 Veg';
+  const dvBtn = $('dirWorldVeg'); const dnvBtn = $('dirWorldNonVeg');
+  if (dvBtn && dnvBtn) {
+    dvBtn.setAttribute('aria-pressed', String(!isNV));
+    dnvBtn.setAttribute('aria-pressed', String(isNV));
+    dvBtn.textContent = isNV ? 'Veg' : '🌿 Veg';
+    dnvBtn.textContent = '🍗 Non-Veg';
+    dvBtn.className = `flex-1 py-1.5 px-2.5 rounded-lg text-xs font-extrabold border transition-all ${!isNV ? 'bg-[#0B6631] text-white border-[#0B6631] shadow-2xs' : 'bg-white text-gray-700 border-bhookzy-border hover:bg-gray-50'}`;
+    dnvBtn.className = `flex-1 py-1.5 px-2.5 rounded-lg text-xs font-extrabold border transition-all ${isNV ? 'bg-[#B91C22] text-white border-[#B91C22] shadow-2xs' : 'bg-white text-gray-700 border-bhookzy-border hover:bg-gray-50'}`;
+  }
+  const dw = $('dirDietaryWrap');
+  if (dw) dw.classList.toggle('hidden', isNV);
   const bnav = $('bnav-home');
   if (bnav) {
     bnav.classList.toggle('text-emerald-700', !isNV);
@@ -504,6 +515,9 @@ function selectRestaurantBySlug(slug) { const r = BK.menu && BK.menu.restaurants
 function selectModeKitchen() { selectRestaurantBySlug(BK.world === 'nonveg' ? 'chicken-zaika' : 'bhookzy-kitchen'); }
 function selectCategory(name) { S.category = name || 'All'; rerender(); scrollMenu(); }
 function scrollToRestaurants() { const el = $('restaurantsSection'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function scrollToFlashFeast() { const el = $('flashFeastSection'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function openSavedFromMenu() { S.saved = true; S.limit = PAGE_SIZE; renderGrid(); scrollMenu(); }
+function openAreaFromMenu() { window.scrollTo({ top: 0, behavior: 'smooth' }); const d = $('locationDropdown'); if (d && d.classList.contains('hidden')) toggleLocationDropdown(); }
 function paintDietaryMode() {
   [['all', 'border-bhookzy-veg bg-emerald-50 text-bhookzy-veg font-extrabold'],
    ['no_og', 'border-emerald-600 bg-emerald-600 text-white font-extrabold shadow-xs'],
