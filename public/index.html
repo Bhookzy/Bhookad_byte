@@ -1055,7 +1055,7 @@
                 </div>
             </div>
 
-            <div class="px-5 pt-3 pb-2 border-b border-bhookzy-border grid grid-cols-3 gap-1.5 shrink-0" role="tablist">
+            <div id="accModalTabs" class="px-5 pt-3 pb-2 border-b border-bhookzy-border grid grid-cols-3 gap-1.5 shrink-0" role="tablist">
                 <button type="button" id="accTabBtnOrders" role="tab" onclick="switchAccountTab('orders')" class="py-2 rounded-xl bg-bhookzy-charcoal text-amber-300 font-extrabold text-xs">📦 Orders</button>
                 <button type="button" id="accTabBtnAddresses" role="tab" onclick="switchAccountTab('addresses')" class="py-2 rounded-xl bg-[#FAF8F5] text-gray-600 font-bold text-xs">📍 Addresses</button>
                 <button type="button" id="accTabBtnProfile" role="tab" onclick="switchAccountTab('profile')" class="py-2 rounded-xl bg-[#FAF8F5] text-gray-600 font-bold text-xs">👤 Profile</button>
@@ -1123,41 +1123,59 @@
                     <div id="savedAddressesList" class="space-y-2"></div>
                 </div>
 
-                <!-- TAB 3: PROFILE, LANGUAGE & SECURITY -->
+                <!-- TAB 3: SINGLE-PAGE EDIT PROFILE (Name/Number/Email + Password + Address) -->
                 <div id="accPanelProfile" class="hidden space-y-4">
-                    <div class="p-3.5 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2">
-                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-500" data-i18n="lang_setting_title">Language / भाषा Settings</h4>
-                        <div class="flex gap-2">
-                            <button type="button" id="accLangEn" onclick="BK.setLang && BK.setLang('en')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-extrabold border bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal">English</button>
-                            <button type="button" id="accLangHi" onclick="BK.setLang && BK.setLang('hi')" class="flex-1 py-1.5 px-3 rounded-lg text-xs font-extrabold border bg-white text-gray-700 border-bhookzy-border">हिन्दी (Hindi)</button>
-                        </div>
-                    </div>
-
                     <form id="profileEditForm" onsubmit="handleProfileSave(event)" class="p-3.5 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2.5">
-                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-500">Profile Details</h4>
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-700">1. Update Name, Mobile Number &amp; Email</h4>
                         <div>
-                            <label for="profNameInput" class="block text-[10.5px] font-bold text-gray-600 mb-1">Full Name</label>
-                            <input type="text" id="profNameInput" required maxlength="80" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                            <label for="profNameInput" class="block text-[10.5px] font-bold text-gray-600 mb-1">Full Name *</label>
+                            <input type="text" id="profNameInput" required maxlength="80" placeholder="Your full name" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
                         </div>
-                        <div>
-                            <label for="profEmailInput" class="block text-[10.5px] font-bold text-gray-600 mb-1">Email Address</label>
-                            <input type="email" id="profEmailInput" required maxlength="120" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
-                        </div>
-                        <div>
-                            <label for="profPhoneInput" class="block text-[10.5px] font-bold text-gray-600 mb-1">Mobile Number</label>
-                            <input type="tel" id="profPhoneInput" required maxlength="10" inputmode="numeric" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div>
+                                <label for="profPhoneInput" class="block text-[10.5px] font-bold text-gray-600 mb-1">Mobile Number (10 digits) *</label>
+                                <input type="tel" id="profPhoneInput" required maxlength="10" inputmode="numeric" placeholder="10-digit mobile" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                            </div>
+                            <div>
+                                <label for="profEmailInput" class="block text-[10.5px] font-bold text-gray-600 mb-1">Email Address *</label>
+                                <input type="email" id="profEmailInput" required maxlength="120" placeholder="you@example.com" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                            </div>
                         </div>
                         <p id="profMsg" class="hidden text-[11px] font-bold"></p>
-                        <button type="submit" id="profSaveBtn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white text-xs font-extrabold">Update Profile</button>
+                        <button type="submit" id="profSaveBtn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-crimson to-bhookzy-orange text-white text-xs font-extrabold">Update Name, Number &amp; Email</button>
                     </form>
 
                     <form id="changePassForm" onsubmit="handlePasswordChange(event)" class="p-3.5 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2.5">
-                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-500">Change Password</h4>
+                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-700">2. Update Password</h4>
                         <input type="password" id="curPassInput" required autocomplete="current-password" placeholder="Current password" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
-                        <input type="password" id="newPassInput" required autocomplete="new-password" minlength="8" placeholder="New password (min 8 chars, letters + number)" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
-                        <input type="password" id="newPass2Input" required autocomplete="new-password" minlength="8" placeholder="Confirm new password" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input type="password" id="newPassInput" required autocomplete="new-password" minlength="8" placeholder="New password (min 8 chars)" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                            <input type="password" id="newPass2Input" required autocomplete="new-password" minlength="8" placeholder="Confirm new password" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        </div>
                         <p id="passMsg" class="hidden text-[11px] font-bold"></p>
                         <button type="submit" id="passSaveBtn" class="w-full py-2.5 rounded-xl bg-bhookzy-charcoal text-amber-300 text-xs font-extrabold">Update Password</button>
+                    </form>
+
+                    <form id="profAddrForm" onsubmit="handleProfileAddressSave(event)" class="p-3.5 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-gray-700">3. Update Address</h4>
+                            <select id="profAddrSelect" onchange="onProfileAddressSelect(this.value)" aria-label="Select saved address" class="hidden px-2 py-1 rounded-lg bg-white border border-bhookzy-border text-[11px] font-bold max-w-[165px]"></select>
+                        </div>
+                        <input type="hidden" id="profAddrId" value="">
+                        <div class="grid grid-cols-4 gap-1 text-[10.5px] font-bold">
+                            <button type="button" data-act="profaddrtag" data-tag="Home" class="prof-addr-tag py-1.5 rounded-lg border border-bhookzy-veg bg-emerald-50 text-bhookzy-veg">🏠 Home</button>
+                            <button type="button" data-act="profaddrtag" data-tag="Hostel / PG" class="prof-addr-tag py-1.5 rounded-lg border border-bhookzy-border bg-white text-gray-700">🎓 Hostel</button>
+                            <button type="button" data-act="profaddrtag" data-tag="Office" class="prof-addr-tag py-1.5 rounded-lg border border-bhookzy-border bg-white text-gray-700">🏢 Office</button>
+                            <button type="button" data-act="profaddrtag" data-tag="Other" class="prof-addr-tag py-1.5 rounded-lg border border-bhookzy-border bg-white text-gray-700">📍 Other</button>
+                        </div>
+                        <input type="text" id="profAddrHouse" required maxlength="200" placeholder="House / Flat / Hostel Room No. *" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <select id="profAddrZone" onchange="onProfAddrZoneChange()" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold"></select>
+                            <input type="text" id="profAddrLandmark" maxlength="120" placeholder="Nearby Landmark (optional)" class="w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        </div>
+                        <input type="text" id="profAddrCustomArea" maxlength="120" placeholder="Type your area / locality *" class="hidden w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                        <p id="profAddrMsg" class="hidden text-[11px] font-bold"></p>
+                        <button type="submit" id="profAddrSaveBtn" class="w-full py-2.5 rounded-xl bg-[#0B6631] text-white text-xs font-extrabold">Update Address</button>
                     </form>
                 </div>
             </div>
@@ -1237,7 +1255,7 @@
             <div class="px-3 pb-5 overflow-y-auto space-y-3 flex-1 min-h-0">
                 <!-- 1. Profile Summary Card -->
                 <div class="bg-white rounded-2xl border border-gray-200/90 shadow-xs overflow-hidden">
-                    <button type="button" onclick="closeQuick(); BK.user ? openCustomerAccountModal('profile') : handleAccountHeaderClick();" class="w-full p-3.5 flex items-center gap-3 text-left hover:bg-gray-50/70 transition">
+                    <button type="button" onclick="closeQuick(); BK.user ? openEditProfilePage() : handleAccountHeaderClick();" class="w-full p-3.5 flex items-center gap-3 text-left hover:bg-gray-50/70 transition">
                         <div id="dirUserAvatar" class="w-12 h-12 rounded-full bg-blue-100 text-blue-700 font-extrabold text-lg flex items-center justify-center shrink-0">👤</div>
                         <div class="min-w-0 flex-1">
                             <div id="dirUserName" class="font-display text-[15px] font-extrabold text-gray-900 truncate">Guest Foodie</div>

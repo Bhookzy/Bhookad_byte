@@ -282,17 +282,21 @@ function openCustomerAccountModal(tab = 'orders', focusId = null) {
     }
     return;
   }
+  const singleProfileMode = tab === 'profile-only';
+  if ($('accModalTabs')) $('accModalTabs').classList.toggle('hidden', singleProfileMode);
   focusOrder = typeof focusId === 'string' ? focusId : null;
   tracked = null;
   if ($('trackMsg')) $('trackMsg').classList.add('hidden');
   renderAccountLabels();
+  if (singleProfileMode && $('accHeaderName')) $('accHeaderName').textContent = 'Edit Profile';
   openModal('customerAccountModal');
-  switchAccountTab(tab || 'orders');
+  switchAccountTab(singleProfileMode ? 'profile' : (tab || 'orders'));
   clearInterval(pollTimer);
   pollTimer = setInterval(() => {
     if (!document.hidden && currentAccTab === 'orders' && BK.user) refreshMyOrders(true);
   }, 8000);
 }
+function openEditProfilePage() { openCustomerAccountModal('profile-only'); }
 
 function closeCustomerAccountModal() {
   clearInterval(pollTimer);
@@ -811,8 +815,97 @@ BK.actions.addruse = (el) => {
 };
 
 /* =========================================================================
- * Profile & Security
+ * Profile & Security (Single Page: Details + Password + Address)
  * ========================================================================= */
+let profAddrTag = 'Home';
+function paintProfAddrTags() {
+  document.querySelectorAll('.prof-addr-tag').forEach((b) => {
+    const on = b.dataset.tag === profAddrTag;
+    b.className = `prof-addr-tag py-1.5 rounded-lg border text-[10.5px] font-bold ${on ? 'border-bhookzy-veg bg-emerald-50 text-bhookzy-veg' : 'border-bhookzy-border bg-white text-gray-700'}`;
+  });
+}
+BK.actions.profaddrtag = (el) => { profAddrTag = el.dataset.tag || 'Home'; paintProfAddrTags(); };
+
+function populateProfZoneSelect(selectedId) {
+  const sel = $('profAddrZone');
+  if (!sel || !BK.menu) return;
+  sel.innerHTML = BK.menu.zones.map((z) => `<option value="${z.id}">📍 ${esc(z.name)}</option>`).join('');
+  if (selectedId && BK.menu.zones.some((z) => z.id === Number(selectedId))) sel.value = String(selectedId);
+  onProfAddrZoneChange();
+}
+function onProfAddrZoneChange() {
+  const sel = $('profAddrZone');
+  const z = BK.menu && sel && BK.menu.zones.find((x) => x.id === Number(sel.value));
+  if ($('profAddrCustomArea')) $('profAddrCustomArea').classList.toggle('hidden', !(z && z.is_custom_area));
+}
+function loadProfAddressIntoForm(a) {
+  $('profAddrId').value = a ? String(a.id) : '';
+  profAddrTag = a ? (a.label || 'Home') : 'Home';
+  paintProfAddrTags();
+  $('profAddrHouse').value = a ? (a.house || '') : '';
+  populateProfZoneSelect(a ? a.zone_id : S.zoneId);
+  $('profAddrCustomArea').value = a ? (a.custom_area || '') : '';
+  $('profAddrLandmark').value = a ? (a.landmark || '') : '';
+  setFormMsg('profAddrMsg', '', true);
+}
+function onProfileAddressSelect(val) {
+  if (val === 'new') return loadProfAddressIntoForm(null);
+  const a = (BK.addresses || []).find((x) => String(x.id) === String(val));
+  loadProfAddressIntoForm(a || null);
+}
+
+async function handleProfileAddressSave(e) {
+  e.preventDefault();
+  setFormMsg('profAddrMsg', '', true);
+  if (!BK.user) return;
+  const id = $('profAddrId').value;
+  const zoneId = Number($('profAddrZone').value) || null;
+  const z = BK.menu && BK.menu.zones.find((x) => x.id === zoneId);
+  const nameInput = $('profNameInput').value.trim() || BK.user.full_name;
+  const phoneInput = BK.onlyDigits($('profPhoneInput').value || BK.user.phone || '').slice(-10);
+  const body = {
+    label: profAddrTag,
+    recipient_name: nameInput,
+    phone: /^[6-9]\d{9}$/.test(phoneInput) ? phoneInput : BK.user.phone,
+    house: $('profAddrHouse').value.trim(),
+    zone_id: zoneId,
+    custom_area: z && z.is_custom_area ? $('profAddrCustomArea').value.trim() : '',
+    landmark: $('profAddrLandmark').value.trim(),
+    instructions: '',
+    is_default: true,
+  };
+  const btn = $('profAddrSaveBtn');
+  btn.disabled = true;
+  try {
+    if (id) await BK.api(`/account/addresses/${id}`, { method: 'PUT', body });
+    else await BK.api('/account/addresses', { method: 'POST', body });
+    await refreshAddresses(true);
+    fillProfileAddressSection();
+    setFormMsg('profAddrMsg', id ? 'Address updated successfully.' : 'Address saved successfully.', true);
+    showToast('Address updated');
+  } catch (err) {
+    setFormMsg('profAddrMsg', err.message, false);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function fillProfileAddressSection() {
+  const list = BK.addresses || [];
+  const sel = $('profAddrSelect');
+  const def = list.find((a) => a.is_default) || list[0] || null;
+  if (sel) {
+    if (list.length) {
+      sel.innerHTML = list.map((a) => `<option value="${a.id}">${esc(a.label)}${a.is_default ? ' (Default)' : ''} — ${esc((a.house || '').slice(0, 22))}</option>`).join('') + '<option value="new">+ Add New Address</option>';
+      sel.value = def ? String(def.id) : 'new';
+      sel.classList.remove('hidden');
+    } else {
+      sel.classList.add('hidden');
+    }
+  }
+  loadProfAddressIntoForm(def);
+}
+
 function fillProfileForm() {
   if (!BK.user) return;
   $('profNameInput').value = BK.user.full_name || '';
@@ -820,6 +913,8 @@ function fillProfileForm() {
   $('profPhoneInput').value = BK.user.phone || '';
   $('profMsg').classList.add('hidden');
   $('passMsg').classList.add('hidden');
+  fillProfileAddressSection();
+  refreshAddresses(true).then(() => { if (currentAccTab === 'profile') fillProfileAddressSection(); });
 }
 
 function setFormMsg(id, text, ok) {
