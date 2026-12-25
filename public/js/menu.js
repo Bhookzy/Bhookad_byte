@@ -601,9 +601,11 @@ function handleSearchSubmit(e) { e.preventDefault(); S.limit = PAGE_SIZE; render
 
 /* ---- quick-jump directory ---- */
 function renderQuickJump() {
+  const box = $('quickJumpListContainer');
+  if (!box) return;
   const m = BK.menu;
   const wantNV = BK.world === 'nonveg';
-  $('quickJumpListContainer').innerHTML = m.restaurants.map((r) => {
+  box.innerHTML = m.restaurants.map((r) => {
     const cats = m.categories.filter((c) => c.restaurant_id === r.id && m.products.some((p) => p.category_id === c.id && isDishInWorld(p)));
     if (!cats.length) return '';
     return `<div class="sm:col-span-2 space-y-1.5"><button type="button" data-act="rest" data-id="${r.id}" data-close="1" class="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl ${wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white text-xs font-extrabold"><span>🏪 ${esc(r.name)}</span><span class="text-amber-200">View ➔</span></button>
