@@ -296,24 +296,21 @@ function renderRestaurants() {
     const worldCount = worldProds.length;
     const heroDish = worldProds.find((p) => p.is_featured && p.image_url) || worldProds.find((p) => p.is_bestseller && p.image_url) || worldProds.find((p) => p.image_url) || worldProds[0];
     const coverImg = r.cover_url || (heroDish && heroDish.image_url) || r.logo_url;
-    const ratingVal = r.rating ? Number(r.rating).toFixed(1) : (r.live_rating_avg ? Number(r.live_rating_avg).toFixed(1) : '4.5');
-    const revCount = Number(r.live_review_count || 0);
-    const revLabel = revCount > 0 ? `${revCount} review${revCount === 1 ? '' : 's'}` : (r.rating_count_text || 'Reviews');
     const freeTxt = r.delivery_charge === 0 ? '🛵 Free delivery' : `🛵 Free delivery above ₹${r.free_delivery_above || thr}`;
     const etaTxt = r.est_delivery_min ? `${r.est_delivery_min}–${r.est_delivery_max || r.est_delivery_min + 5} mins` : '25–35 mins';
     const restScopePill = r.food_scope === 'non_veg'
       ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-[#B91C22] text-[10px] font-extrabold">🍗 Non-Veg Kitchen</span>'
       : (r.food_scope === 'both'
         ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${nvCard ? 'bg-rose-50 border-rose-200 text-[#B91C22]' : 'bg-emerald-50 border-emerald-200 text-[#0B6631]'} text-[10px] font-extrabold">🍽️ Veg &amp; Non-Veg</span>`
-        : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[#0B6631] text-[10px] font-extrabold">🌿 Pure Veg</span>');
+        : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border-emerald-200 text-[#0B6631] text-[10px] font-extrabold">🌿 Pure Veg</span>');
     return `<article class="bg-white rounded-3xl border-2 ${nvCard ? 'border-rose-200 hover:border-rose-400' : 'border-emerald-200/80 hover:border-emerald-500'} overflow-hidden shadow-lux-card hover:shadow-lux-hover transition-all ${S.restaurantId === r.id ? 'ring-2 ring-amber-400' : ''}">
       <button type="button" data-act="rest" data-id="${r.id}" class="relative block w-full h-36 sm:h-44 overflow-hidden bg-orange-50 text-left group" aria-label="Open ${esc(r.name)} menu">
         <img src="${esc(BK.img(coverImg, 700))}" alt="${esc(r.name)}" width="700" height="320" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
         <span class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/35"></span>
-        ${heroDish ? `<span class="absolute top-2.5 left-2.5 max-w-[68%] truncate px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-xs text-white text-[10.5px] font-extrabold shadow-xs">${esc(heroDish.name)} • ${inr(heroDish.minPrice)}</span>` : ''}
+        ${r.area ? `<span class="absolute top-2.5 left-2.5 max-w-[68%] truncate px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-xs text-white text-[10.5px] font-extrabold shadow-xs">📍 ${esc(r.area)}</span>` : ''}
         <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md ${open ? (nvCard ? 'bg-[#B91C22]' : 'bg-[#0B6631]') : 'bg-gray-600'} text-white text-[9.5px] font-extrabold tracking-wide shadow-xs">${open ? t('open_badge') : t('closed_badge')}</span>
         <span class="absolute bottom-2 left-2.5 px-2.5 py-0.5 rounded-full ${nvCard ? 'bg-[#991B1B]/95' : 'bg-[#1D4ED8]/95'} text-white text-[10px] font-extrabold shadow-xs">${freeTxt}</span>
-        <span class="absolute bottom-2 right-2.5 px-2 py-0.5 rounded-full bg-white/95 text-bhookzy-charcoal text-[10px] font-extrabold shadow-xs">${worldCount} DISHES</span>
+        <span class="absolute bottom-2 right-2.5 px-2 py-0.5 rounded-full bg-white/95 text-bhookzy-charcoal text-[10px] font-extrabold shadow-xs">${worldCount} ITEMS</span>
       </button>
       <div class="p-3 sm:p-3.5 space-y-2">
         <div class="flex items-start justify-between gap-2.5">
@@ -324,17 +321,13 @@ function renderRestaurants() {
               <span class="block text-[11px] font-semibold text-gray-500 truncate">🕒 ${esc(etaTxt)}${r.area ? ' • ' + esc(r.area) : ''}</span>
             </span>
           </button>
-          <button type="button" data-act="restrev" data-id="${r.id}" class="shrink-0 flex flex-col items-end text-right group" aria-label="View reviews for ${esc(r.name)}">
-            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg ${nvCard ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white font-extrabold text-[11px] shadow-2xs">★ ${ratingVal}</span>
-            <span class="text-[9.5px] font-bold text-gray-500 underline decoration-dotted group-hover:text-bhookzy-crimson mt-0.5">${esc(revLabel)}</span>
-          </button>
+          <button type="button" data-act="restrev" data-id="${r.id}" class="shrink-0 px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 font-extrabold text-[10.5px] shadow-2xs transition-all" aria-label="View rating and reviews for ${esc(r.name)}">⭐ Rating &amp; Reviews</button>
         </div>
-        <div class="text-[11px] font-bold ${nvCard ? 'text-[#B91C22]' : 'text-[#1D4ED8]'} truncate">🏷️ ${esc(r.cuisine_text || r.description || 'Freshly prepared to order')} • 15% OFF w/ BHOOKZY15</div>
+        <div class="text-[11px] font-bold ${nvCard ? 'text-[#B91C22]' : 'text-[#1D4ED8]'} truncate">🏷️ ${esc(r.cuisine_text || r.description || 'Freshly prepared kitchen')} • 15% OFF w/ BHOOKZY15</div>
         ${!open && r.blocked_reason ? `<div class="text-[10.5px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">${esc(r.blocked_reason)}</div>` : ''}
         <div class="pt-2 border-t border-bhookzy-border/60 flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-1.5 flex-wrap">
             ${restScopePill}
-            <button type="button" data-act="restrev" data-id="${r.id}" class="px-2 py-0.5 rounded-full bg-[#FAF8F5] border border-bhookzy-border hover:border-amber-400 text-[10px] font-extrabold text-bhookzy-charcoal">⭐ Reviews${revCount > 0 ? ` (${revCount})` : ''}</button>
           </div>
           <button type="button" data-act="rest" data-id="${r.id}" class="px-3 py-1 rounded-xl ${nvCard ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white text-[11px] font-extrabold shadow-2xs hover:brightness-110 whitespace-nowrap">${t('view_menu_btn')}</button>
         </div>
@@ -531,7 +524,10 @@ function renderRestaurantCarousel(r, worldProds) {
       </button>
       <div class="p-3.5 sm:p-4 sm:col-span-6 flex flex-col justify-between gap-2.5 bg-white">
         <div class="space-y-1">
-          <div class="flex items-center gap-1.5">${fBadge}<span class="text-[11px] font-extrabold text-gray-500 truncate">${esc(p.cat ? p.cat.name : '')}</span></div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">${fBadge}<span class="text-[11px] font-extrabold text-gray-500 truncate">${esc(p.cat ? p.cat.name : '')}</span></div>
+            <button type="button" data-act="dishrev" data-id="${p.id}" class="shrink-0 px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-[10px] font-extrabold">⭐ Rating &amp; Reviews</button>
+          </div>
           <button type="button" data-act="custom" data-id="${p.id}" class="text-left font-display text-base sm:text-lg font-extrabold text-bhookzy-charcoal line-clamp-2 hover:text-bhookzy-crimson leading-snug">${esc(p.name)}</button>
           ${p.description ? `<p class="text-[11.5px] text-gray-500 line-clamp-2 leading-relaxed">${esc(p.description)}</p>` : ''}
         </div>
@@ -641,13 +637,19 @@ function renderRestaurantExtras(r, worldProds) {
 
 function syncRestaurantPageChrome(r) {
   const inRest = Boolean(r);
-  ['heroBannerCard', 'homeQuickActions', 'flashFeastSection', 'homeCategoryFilterCard', 'restaurantsSection', 'dealsSection', 'menuSectionAnchor', 'publicReviewsSection', 'homeTrustSection', 'promoBanner'].forEach((id) => {
+  const searchingHome = !inRest && Boolean(S.q);
+  ['heroBannerCard', 'homeQuickActions', 'flashFeastSection', 'restaurantsSection', 'homeTrustSection', 'promoBanner'].forEach((id) => {
     const el = $(id);
     if (el) el.classList.toggle('hidden', inRest);
   });
+  // First page shows ONLY restaurants (no category dish grid, no deals grid, no reviews section) unless user types a search query
+  ['homeCategoryFilterCard', 'dealsSection'].forEach((id) => {
+    const el = $(id);
+    if (el) el.classList.add('hidden');
+  });
+  if ($('menuSectionAnchor')) $('menuSectionAnchor').classList.toggle('hidden', !searchingHome);
   if (!inRest && BK.menu) {
     renderBrand();
-    renderDeals();
     if (BK.renderFlashFeast) BK.renderFlashFeast();
   }
 }
@@ -664,8 +666,6 @@ function renderRestaurantBar() {
   const totalInRest = worldProds.length;
   const dealCount = worldProds.filter((p) => p.is_featured || p.variants.some((v) => v.mrp > v.price)).length;
   const revs = restReviewsFor(r.id);
-  const ratingVal = r.rating ? Number(r.rating).toFixed(1) : (r.live_rating_avg ? Number(r.live_rating_avg).toFixed(1) : '4.5');
-  const revLabel = revs.length > 0 ? `${revs.length} review${revs.length === 1 ? '' : 's'}` : (r.rating_count_text || 'Reviews');
 
   const heroDish = worldProds.find((p) => p.is_featured && p.image_url) || worldProds.find((p) => p.is_bestseller && p.image_url) || worldProds[0];
   if ($('restHeroCoverImg')) $('restHeroCoverImg').src = BK.img(r.cover_url || (heroDish && heroDish.image_url) || r.logo_url, 900);
@@ -679,10 +679,10 @@ function renderRestaurantBar() {
     $('restaurantBarStatusPill').className = `px-2 py-0.5 rounded-md text-[10px] font-extrabold text-white shadow-sm shrink-0 ${r.orderable ? (wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]') : 'bg-gray-500'}`;
   }
   if ($('restaurantBarRatingPill')) {
-    $('restaurantBarRatingPill').textContent = `★ ${ratingVal}`;
+    $('restaurantBarRatingPill').textContent = '⭐ Rating';
     $('restaurantBarRatingPill').className = `inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-white font-extrabold text-xs shadow-md ${wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]'}`;
   }
-  if ($('restaurantBarRevCount')) $('restaurantBarRevCount').textContent = revLabel;
+  if ($('restaurantBarRevCount')) $('restaurantBarRevCount').textContent = 'Tap to view reviews';
   $('restaurantBarMeta').textContent = [r.area || r.address, r.est_delivery_min ? `🕒 ${r.est_delivery_min}–${r.est_delivery_max || r.est_delivery_min + 5} mins` : '', r.min_order_value ? `Min order ${inr(r.min_order_value)}` : '', r.delivery_charge != null ? `Delivery ${r.delivery_charge ? inr(r.delivery_charge) : 'FREE'}` : ''].filter(Boolean).join(' • ');
   if ($('restHeroQuickLinks')) {
     $('restHeroQuickLinks').innerHTML = [
@@ -698,7 +698,7 @@ function renderRestaurantBar() {
   const tabsEl = $('restaurantModeTabs');
   if (tabsEl) {
     const activeBorder = wantNV ? 'border-[#B91C22] text-[#B91C22]' : 'border-[#0B6631] text-[#0B6631]';
-    const tabList = [['dishes', `🍽️ All Dishes (${totalInRest})`], ['deals', `🔥 Combos & Deals (${dealCount})`], ['reviews', `⭐ Reviews (${revs.length})`]];
+    const tabList = [['dishes', `🍽️ All Dishes (${totalInRest})`], ['deals', `🔥 Combos & Deals (${dealCount})`], ['reviews', '⭐ Rating & Reviews']];
     tabsEl.innerHTML = tabList.map(([k, lbl]) => `<button type="button" data-act="resttab" data-tab="${k}" class="pb-2 border-b-2 transition-all whitespace-nowrap ${S.restTab === k ? activeBorder : 'border-transparent text-gray-500 hover:text-bhookzy-charcoal'}">${lbl}</button>`).join('');
   }
   const cats = BK.menu.categories.filter((c) => c.restaurant_id === r.id);
@@ -742,7 +742,10 @@ function dishCard(p) {
       <div>
         <div class="flex sm:hidden items-center gap-1.5 mb-1">${fIcon}<span class="text-[10px] font-extrabold text-gray-500 truncate">${esc(p.cat ? p.cat.name : '')}</span>${d > 0 ? `<span class="text-[10px] font-extrabold text-bhookzy-crimson shrink-0">• ${d}% OFF</span>` : ''}</div>
         <h3 class="font-display text-[13px] sm:text-sm font-extrabold text-bhookzy-charcoal leading-tight line-clamp-2"><button type="button" ${out ? 'disabled' : ''} data-act="custom" data-id="${p.id}" class="text-left group-hover:text-bhookzy-crimson transition-colors">${esc(p.name)}</button></h3>
-        ${p.is_bestseller ? `<div class="flex items-center gap-1.5 mt-1"><span class="w-8 h-1 rounded-full ${useCrimson ? 'bg-[#B91C22]' : 'bg-[#0B6631]'}"></span><span class="text-[9.5px] font-bold text-gray-500">Highly reordered</span></div>` : ''}
+        <div class="flex items-center justify-between gap-1.5 mt-1 flex-wrap">
+          ${p.is_bestseller ? `<div class="flex items-center gap-1"><span class="w-7 h-1 rounded-full ${useCrimson ? 'bg-[#B91C22]' : 'bg-[#0B6631]'}"></span><span class="text-[9.5px] font-bold text-gray-500">Highly reordered</span></div>` : '<span></span>'}
+          <button type="button" data-act="dishrev" data-id="${p.id}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-[9.5px] font-extrabold transition-all" aria-label="View ratings and reviews for ${esc(p.name)}">⭐ Rating &amp; Reviews</button>
+        </div>
         <p class="text-[11px] text-gray-500 mt-0.5 line-clamp-1 leading-snug">${esc(p.description || '')}</p>
         ${dietTag}${portion}
       </div>
@@ -764,7 +767,9 @@ BK.refreshAllCards = () => document.querySelectorAll('[data-card]').forEach((el)
 function renderGrid() {
   const grid = $('websiteMenuGrid'); const empty = $('emptyMenuState'); if (!BK.menu) return;
   const wantNV = BK.world === 'nonveg';
-  if (S.restaurantId && S.restTab === 'reviews') {
+  const searchingHome = !S.restaurantId && Boolean(S.q);
+  if ($('menuSectionAnchor')) $('menuSectionAnchor').classList.toggle('hidden', !searchingHome);
+  if ((!S.restaurantId && !searchingHome) || (S.restaurantId && S.restTab === 'reviews')) {
     grid.innerHTML = '';
     empty.classList.add('hidden');
     return;
@@ -824,44 +829,14 @@ function renderGrid() {
 BK.actions.more = () => { S.limit += PAGE_SIZE; renderGrid(); };
 
 function renderPublicReviews() {
-  const tabsEl = $('homeRevRestTabs'); const gridEl = $('homeRevCards');
-  if (!tabsEl || !gridEl || !BK.menu) return;
-  const wantNV = BK.world === 'nonveg';
-  const worldRests = BK.menu.restaurants.filter((r) => (wantNV ? (r.food_scope === 'non_veg' || r.food_scope === 'both') : r.food_scope !== 'non_veg'));
-  if (S.homeRevRestId && !worldRests.some((r) => r.id === S.homeRevRestId)) S.homeRevRestId = null;
-  const accentCls = wantNV ? 'bg-[#B91C22] text-white border-[#B91C22]' : 'bg-[#0B6631] text-white border-[#0B6631]';
-  const pills = [{ id: null, name: 'All Kitchens' }, ...worldRests.map((r) => ({ id: r.id, name: r.name }))];
-  tabsEl.innerHTML = pills.map((p) => {
-    const on = (S.homeRevRestId || null) === p.id;
-    return `<button type="button" data-act="homerev" data-id="${p.id || ''}" class="shrink-0 px-3 py-1 rounded-full border text-[11px] font-extrabold transition-all ${on ? accentCls : 'bg-[#FAF8F5] text-gray-700 border-bhookzy-border hover:border-bhookzy-orange'}">${esc(p.name)}</button>`;
-  }).join('');
-
-  const allRevs = Array.isArray(BK.menu.reviews) ? BK.menu.reviews : [];
-  const worldRids = new Set(worldRests.map((r) => r.id));
-  const list = allRevs.filter((rv) => {
-    if (S.homeRevRestId) return Number(rv.restaurant_id) === Number(S.homeRevRestId);
-    return !rv.restaurant_id || worldRids.has(Number(rv.restaurant_id));
-  }).slice(0, 6);
-
-  gridEl.innerHTML = list.length ? list.map((rv) => `
-    <article class="rounded-2xl border border-bhookzy-border bg-[#FAF8F5] p-3 space-y-1.5">
-      <div class="flex items-center justify-between gap-2">
-        <div class="min-w-0">
-          <strong class="text-xs font-extrabold text-bhookzy-charcoal truncate block">${esc(rv.customer_name)}</strong>
-          ${rv.restaurant_name ? `<span class="text-[10px] font-bold text-gray-500">🏪 ${esc(rv.restaurant_name)}${rv.is_verified_order ? ' · ✓ Verified' : ''}</span>` : ''}
-        </div>
-        <span class="px-2 py-0.5 rounded-md ${wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white text-[10.5px] font-extrabold shrink-0">★ ${rv.rating}</span>
-      </div>
-      <p class="text-[11.5px] text-gray-700 leading-snug line-clamp-3">${esc(rv.comment)}</p>
-      ${rv.partner_reply ? `<p class="text-[10.5px] text-gray-600 bg-white rounded-lg border border-bhookzy-border px-2 py-1"><strong>Kitchen:</strong> ${esc(rv.partner_reply)}</p>` : ''}
-    </article>`).join('') : `<div class="sm:col-span-2 lg:col-span-3 text-center py-4 text-xs text-gray-500">No reviews for this kitchen yet — delivered orders can be rated in My Orders, or tap Write Review!</div>`;
+  // Public reviews are hidden from the first page; opened only when clicking a restaurant's or dish's rating/reviews.
 }
 
 function renderAll() {
-  renderBrand(); renderZones(); renderRestaurants(); renderDeals(); renderCoupons(); renderCategories(); renderRestaurantBar(); renderGrid(); renderPublicReviews(); renderQuickJump(); renderReviews && renderReviews(); BK.renderFlashFeast && BK.renderFlashFeast();
+  renderBrand(); renderZones(); renderRestaurants(); renderDeals(); renderCoupons(); renderCategories(); renderRestaurantBar(); renderGrid(); renderQuickJump(); renderReviews && renderReviews(); BK.renderFlashFeast && BK.renderFlashFeast();
 }
 BK.renderAll = renderAll;
-const rerender = () => { S.limit = PAGE_SIZE; renderRestaurants(); renderCategories(); renderRestaurantBar(); renderGrid(); renderPublicReviews(); };
+const rerender = () => { S.limit = PAGE_SIZE; renderRestaurants(); renderCategories(); renderRestaurantBar(); renderGrid(); };
 const scrollMenu = () => { const el = $('menuSectionAnchor'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
 /* ================= filter actions ================= */
@@ -899,7 +874,7 @@ window.addEventListener('popstate', () => {
 BK.setRestTab = (tab) => { S.restTab = ['dishes', 'deals', 'reviews'].includes(tab) ? tab : 'dishes'; S.limit = PAGE_SIZE; renderRestaurantBar(); renderGrid(); };
 BK.actions.resttab = (el) => BK.setRestTab(el.dataset.tab);
 BK.actions.restrev = (el) => selectRestaurant(el.dataset.id, { tab: 'reviews' });
-BK.actions.homerev = (el) => { S.homeRevRestId = el.dataset.id ? Number(el.dataset.id) : null; renderPublicReviews(); };
+BK.actions.dishrev = (el) => BK.openDishReviews && BK.openDishReviews(el.dataset.id);
 function selectRestaurantBySlug(slug) { const r = BK.menu && BK.menu.restaurants.find((x) => x.slug === slug); if (r) selectRestaurant(r.id); else scrollToRestaurants(); }
 function selectModeKitchen() { selectRestaurantBySlug(BK.world === 'nonveg' ? 'chicken-zaika' : 'bhookzy-kitchen'); }
 function selectCategory(name) { S.category = name || 'All'; rerender(); if (!S.restaurantId) scrollMenu(); }

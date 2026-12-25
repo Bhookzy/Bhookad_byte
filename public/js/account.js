@@ -892,7 +892,13 @@ function openReviewsSupportModal(restaurantId = null) {
   populateReviewRestSelect();
   if (restaurantId && $('revRestSelect')) $('revRestSelect').value = String(restaurantId);
   renderReviews();
-  if (BK.user && !$('revNameInput').value) $('revNameInput').value = BK.user.full_name;
+  if (BK.user) {
+    if ($('revNameInput') && !$('revNameInput').value) $('revNameInput').value = BK.user.full_name || '';
+    if ($('compNameInput') && !$('compNameInput').value) $('compNameInput').value = BK.user.full_name || '';
+    if ($('compPhoneInput') && !$('compPhoneInput').value) $('compPhoneInput').value = BK.user.phone || '';
+  }
+  const st = $('compMsgStatus');
+  if (st) { st.textContent = ''; st.classList.add('hidden'); }
   openModal('reviewsSupportModal');
 }
 BK.openReviewsForRestaurant = (restaurantId) => openReviewsSupportModal(restaurantId);
@@ -919,17 +925,178 @@ async function submitCustomerReview() {
     showToast(r.message || 'Thank you! Your review will appear after approval.', 3600);
   } catch (e) { showToast(e.message); } finally { if (btn) btn.disabled = false; }
 }
-function submitCustomerComplaint() {
-  const who = $('compNameInput').value.trim();
-  const topic = $('compOrderInput').value.trim();
-  const msg = $('compMsgInput').value.trim();
-  if (!who || msg.length < 3) return showToast('Please add your name & mobile and describe your concern');
-  const text = `*Bhookzy Support Request*\nName / Mobile: ${who}\nOrder / Topic: ${topic || '-'}\n\n${msg}`;
-  const url = `https://wa.me/${BK.menu.settings.whatsapp.support_number}?text=${encodeURIComponent(text)}`;
-  const w = window.open(url, '_blank', 'noopener');
-  if (!w) location.href = url;
-  showToast('Opening WhatsApp…');
+async function submitCustomerComplaint() {
+  const name = $('compNameInput').value.trim();
+  const phone = BK.onlyDigits($('compPhoneInput').value).slice(-10);
+  const order_id = $('compOrderInput').value.trim();
+  const message = $('compMsgInput').value.trim();
+  const st = $('compMsgStatus');
+  const showSt = (txt, ok) => {
+    if (!st) return;
+    st.textContent = txt;
+    st.className = `text-[11px] font-bold ${ok ? 'text-bhookzy-veg' : 'text-rose-600'}`;
+    st.classList.toggle('hidden', !txt);
+  };
+  showSt('', true);
+  if (name.length < 2) { showSt('Please enter your full name.', false); return showToast('Please enter your full name'); }
+  if (!/^[6-9]\d{9}$/.test(phone)) { showSt('Please enter a valid 10-digit mobile number.', false); return showToast('Enter a valid 10-digit mobile number'); }
+  if (message.length < 3) { showSt('Please describe your concern or feedback.', false); return showToast('Please describe your concern'); }
+
+  const btn = $('compSubmitBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Verifying order mobile…'; }
+  try {
+    const r = await BK.api('/support/verify-complaint', {
+      method: 'POST',
+      body: { name, phone, order_id, message },
+    });
+    showSt(`✅ Verified order ${r.verified_order_code} — opening WhatsApp Support…`, true);
+    const w = window.open(r.whatsapp_url, '_blank', 'noopener');
+    if (!w) location.href = r.whatsapp_url;
+    showToast('Verified! Opening Priority Support…');
+  } catch (e) {
+    if (e.code === 'AUTH_REQUIRED' || e.status === 401) {
+      showSt('Please sign in with the account ID you ordered from.', false);
+      if (window.openAuthModal) openAuthModal('login', 'Sign in with the account ID you placed your order from.');
+    } else {
+      showSt(e.message || 'Mobile number could not be verified against your account orders.', false);
+    }
+    showToast(e.message || 'Mobile verification failed', 3800);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Verify Order & Send Priority Complaint'; }
+  }
 }
+
+/* =========================================================================
+ * Dish & Restaurant Overall Rating/Reviews Modal (Click-triggered)
+ * ========================================================================= */
+let dishRevStars = 5;
+function paintDishRevStars() {
+  document.querySelectorAll('.dish-rev-star-btn').forEach((b) => {
+    const on = Number(b.dataset.star) === dishRevStars;
+    b.className = `dish-rev-star-btn px-2.5 py-1 rounded-lg text-xs font-extrabold border ${on ? 'bg-amber-400 border-amber-500 text-black' : 'bg-white border-bhookzy-border text-gray-700'}`;
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+BK.setDishRevStars = (n) => { dishRevStars = n; paintDishRevStars(); };
+
+BK.openDishReviews = async (pid) => {
+  const p = BK.idx.p.get(Number(pid));
+  const r = p ? (p.rest || BK.idx.r.get(p.restaurant_id)) : null;
+  const body = $('dishReviewModalBody');
+  if (!p || !body) return;
+  const wantNV = BK.world === 'nonveg';
+  const accentBg = wantNV ? 'bg-[#B91C22]' : 'bg-[#0B6631]';
+  dishRevStars = 5;
+  body.innerHTML = `<div class="flex items-center justify-between border-b border-bhookzy-border pb-3">
+    <div class="min-w-0">
+      <h3 class="font-display text-base font-extrabold text-bhookzy-charcoal truncate">⭐ ${esc(p.name)}</h3>
+      <p class="text-[11px] font-bold text-gray-500 truncate">From ${esc(r ? r.name : 'Kitchen')}</p>
+    </div>
+    <button type="button" onclick="closeModal('dishReviewModal')" class="w-8 h-8 rounded-full bg-[#FAF8F5] text-gray-600 font-bold text-xs shrink-0">✕</button>
+  </div>
+  <div class="py-6 text-center text-xs text-gray-500">Loading dish &amp; restaurant ratings…</div>`;
+  openModal('dishReviewModal');
+
+  let data = null;
+  try {
+    data = await BK.api(`/products/${p.id}/reviews`);
+  } catch (_) {
+    data = {
+      product: { id: p.id, name: p.name, rating_avg: p.rating_avg || null, review_count: p.review_count || 0 },
+      restaurant: { id: r ? r.id : null, name: r ? r.name : 'Kitchen', rating: (r && r.rating) || 4.5, review_count: (r && r.live_review_count) || 0 },
+      dish_reviews: (BK.menu && BK.menu.reviews || []).filter((x) => Number(x.product_id) === p.id),
+      restaurant_reviews: (BK.menu && BK.menu.reviews || []).filter((x) => r && Number(x.restaurant_id) === r.id),
+    };
+  }
+
+  const dRevs = data.dish_reviews || [];
+  const rRevs = data.restaurant_reviews || [];
+  const restInfo = data.restaurant || { name: r ? r.name : 'Kitchen', rating: 4.5, review_count: 0 };
+  const prodInfo = data.product || { rating_avg: null, review_count: 0 };
+  const prefillName = BK.user ? BK.user.full_name : '';
+
+  body.innerHTML = `
+    <div class="flex items-start justify-between gap-2 border-b border-bhookzy-border pb-3">
+      <div class="min-w-0">
+        <h3 class="font-display text-base sm:text-lg font-extrabold text-bhookzy-charcoal leading-tight">${esc(p.name)}</h3>
+        <p class="text-[11px] font-bold text-gray-500">🏪 ${esc(restInfo.name)} • Dish &amp; Overall Kitchen Ratings</p>
+      </div>
+      <button type="button" onclick="closeModal('dishReviewModal')" class="w-8 h-8 rounded-full bg-[#FAF8F5] text-gray-600 font-bold text-xs shrink-0">✕</button>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2.5 text-xs">
+      <div class="rounded-2xl border border-bhookzy-border bg-[#FAF8F5] p-3 space-y-1">
+        <span class="text-[10px] font-extrabold uppercase text-gray-500 block">This Dish Rating</span>
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-lg ${accentBg} text-white font-extrabold text-sm">${prodInfo.rating_avg ? `★ ${Number(prodInfo.rating_avg).toFixed(1)}` : '★ New'}</span>
+          <span class="text-[11px] font-bold text-gray-600">${prodInfo.review_count} review${prodInfo.review_count === 1 ? '' : 's'}</span>
+        </div>
+      </div>
+      <div class="rounded-2xl border border-bhookzy-border bg-[#FAF8F5] p-3 space-y-1">
+        <span class="text-[10px] font-extrabold uppercase text-gray-500 block">${esc(restInfo.name)} Overall</span>
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-lg bg-amber-400 text-bhookzy-charcoal font-extrabold text-sm">★ ${Number(restInfo.rating || 4.5).toFixed(1)}</span>
+          <span class="text-[11px] font-bold text-gray-600">${restInfo.review_count} review${restInfo.review_count === 1 ? '' : 's'}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="space-y-2">
+      <h4 class="text-xs font-extrabold uppercase tracking-wider text-bhookzy-charcoal">🍽️ Reviews for ${esc(p.name)}</h4>
+      ${dRevs.length ? `<div class="space-y-2 max-h-40 overflow-y-auto">${dRevs.map((rv) => `
+        <div class="p-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-1 text-xs">
+          <div class="flex items-center justify-between"><strong class="text-bhookzy-charcoal">${esc(rv.customer_name)}</strong><span class="px-1.5 py-0.5 rounded ${accentBg} text-white text-[10px] font-extrabold">★ ${rv.rating}</span></div>
+          <p class="text-[11px] text-gray-700">${esc(rv.comment)}</p>
+          ${rv.partner_reply ? `<p class="text-[10.5px] bg-white border border-bhookzy-border rounded-lg px-2 py-1"><strong>Kitchen:</strong> ${esc(rv.partner_reply)}</p>` : ''}
+        </div>`).join('')}</div>`
+      : '<p class="text-[11px] text-gray-500 bg-[#FAF8F5] rounded-xl p-3 border border-bhookzy-border">No dish-specific reviews yet — rate it below!</p>'}
+    </div>
+
+    <div class="space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <h4 class="text-xs font-extrabold uppercase tracking-wider text-bhookzy-charcoal">🏪 Overall ${esc(restInfo.name)} Reviews</h4>
+        ${restInfo.id ? `<button type="button" onclick="closeModal('dishReviewModal'); selectRestaurant(${restInfo.id}, { tab: 'reviews' })" class="text-[11px] font-extrabold text-bhookzy-crimson hover:underline">View All Kitchen Reviews ➔</button>` : ''}
+      </div>
+      ${rRevs.length ? `<div class="space-y-2 max-h-36 overflow-y-auto">${rRevs.slice(0, 4).map((rv) => `
+        <div class="p-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-1 text-xs">
+          <div class="flex items-center justify-between"><strong class="text-bhookzy-charcoal">${esc(rv.customer_name)}${rv.product_name ? ` <span class="text-[10px] font-normal text-gray-500">• ${esc(rv.product_name)}</span>` : ''}</strong><span class="text-amber-500 font-extrabold">${'★'.repeat(rv.rating)}${'☆'.repeat(5 - rv.rating)}</span></div>
+          <p class="text-[11px] text-gray-700">${esc(rv.comment)}</p>
+        </div>`).join('')}</div>`
+      : `<p class="text-[11px] text-gray-500">Overall Rating: <strong>★ ${Number(restInfo.rating || 4.5).toFixed(1)}</strong></p>`}
+    </div>
+
+    <form onsubmit="return BK.submitDishReview(event, ${p.id})" class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2 text-xs">
+      <div class="font-extrabold text-bhookzy-charcoal">✍️ Rate &amp; Review ${esc(p.name)}</div>
+      <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Dish star rating">
+        ${[1, 2, 3, 4, 5].map((n) => `<button type="button" onclick="BK.setDishRevStars(${n})" data-star="${n}" aria-pressed="${n === 5}" class="dish-rev-star-btn px-2.5 py-1 rounded-lg text-xs font-extrabold border ${n === 5 ? 'bg-amber-400 border-amber-500 text-black' : 'bg-white border-bhookzy-border text-gray-700'}">${n} ★</button>`).join('')}
+      </div>
+      <input type="text" name="customer_name" required maxlength="80" value="${esc(prefillName)}" placeholder="Your Name & Area *" class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold">
+      <input type="text" name="comment" required minlength="3" maxlength="400" placeholder="How was ${esc(p.name)}?" class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold">
+      <button type="submit" class="w-full py-2 rounded-xl bg-bhookzy-charcoal text-amber-300 text-xs font-extrabold">Submit Dish Review</button>
+    </form>`;
+};
+
+BK.submitDishReview = async (e, pid) => {
+  e.preventDefault();
+  const f = e.target;
+  const customer_name = (f.customer_name.value || '').trim();
+  const comment = (f.comment.value || '').trim();
+  if (customer_name.length < 2 || comment.length < 3) {
+    showToast('Please enter your name and comment');
+    return false;
+  }
+  const btn = f.querySelector('button[type="submit"]');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await BK.api('/reviews', { method: 'POST', body: { customer_name, rating: dishRevStars, comment, product_id: pid } });
+    closeModal('dishReviewModal');
+    showToast(r.message || 'Thank you! Your dish review will appear once approved.', 3600);
+  } catch (err) {
+    showToast(err.message || 'Could not submit review');
+    if (btn) btn.disabled = false;
+  }
+  return false;
+};
 
 /* =========================================================================
  * Bottom Navigation

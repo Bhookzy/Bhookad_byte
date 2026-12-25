@@ -543,20 +543,7 @@
             <!-- Dedicated Restaurant Bottom Info & Map Card -->
             <div id="restaurantPageFooterCard" class="hidden bg-white rounded-2xl border border-bhookzy-border p-4 shadow-2xs space-y-2"></div>
 
-            <!-- SECTION F2: Customer Reviews by Restaurant & Hotel -->
-            <section id="publicReviewsSection" aria-labelledby="publicReviewsHeading" class="bg-white rounded-2xl border border-bhookzy-border p-3.5 sm:p-4 shadow-2xs space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <h2 id="publicReviewsHeading" class="font-display text-sm sm:text-base font-extrabold text-bhookzy-charcoal flex items-center gap-1.5"><span>⭐</span> <span>Customer Reviews &amp; Kitchen Ratings</span></h2>
-                        <p class="text-[10.5px] font-semibold text-gray-500">Verified order reviews per restaurant &amp; hotel • Rate delivered orders in My Orders</p>
-                    </div>
-                    <button type="button" onclick="openReviewsSupportModal(BK.S.restaurantId || BK.S.homeRevRestId || null)" class="px-3 py-1.5 rounded-xl bg-bhookzy-charcoal text-amber-300 text-[11px] font-extrabold shrink-0">✍️ Write Review</button>
-                </div>
-                <div id="homeRevRestTabs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
-                <div id="homeRevCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
-            </section>
-
-            <!-- SECTION G: Homepage Trust Badges (Fast Delivery, 100% Pure Veg, Hygienic, Best Quality, 4.8+ Rating) -->
+            <!-- SECTION G: Homepage Trust Badges -->
             <section id="homeTrustSection" class="pt-3 space-y-3">
                 <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     <div class="bg-white rounded-2xl border border-bhookzy-border p-3 text-center shadow-2xs">
@@ -580,9 +567,9 @@
                         <div class="text-[10px] text-gray-500 font-semibold">ताज़ा सामग्री, बेहतरीन स्वाद</div>
                     </div>
                     <div class="col-span-2 sm:col-span-1 bg-white rounded-2xl border border-bhookzy-border p-3 text-center shadow-2xs">
-                        <div class="text-xl mb-1">⭐</div>
-                        <div class="text-xs font-extrabold text-bhookzy-charcoal" data-i18n="trust_rate">4.8+ Rating</div>
-                        <div class="text-[10px] text-gray-500 font-semibold">2,000+ Happy Customers</div>
+                        <div class="text-xl mb-1">🏪</div>
+                        <div class="text-xs font-extrabold text-bhookzy-charcoal">Verified Kitchens</div>
+                        <div class="text-[10px] text-gray-500 font-semibold">Freshly Cooked to Order</div>
                     </div>
                 </div>
 
@@ -1198,10 +1185,12 @@
                     </div>
                     <div id="modalReviewsList" class="space-y-2 max-h-48 overflow-y-auto"></div>
                     <div class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2">
-                        <div class="flex gap-1.5">
-                            <button type="button" onclick="selectReviewStars(5, this)" class="rev-star-btn px-2.5 py-1 rounded-lg bg-amber-400 text-black text-xs font-extrabold">5 ★</button>
-                            <button type="button" onclick="selectReviewStars(4, this)" class="rev-star-btn px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold">4 ★</button>
-                            <button type="button" onclick="selectReviewStars(3, this)" class="rev-star-btn px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold">3 ★</button>
+                        <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Select rating stars">
+                            <button type="button" onclick="selectReviewStars(1, this)" data-star="1" aria-pressed="false" class="rev-star-btn px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold">1 ★</button>
+                            <button type="button" onclick="selectReviewStars(2, this)" data-star="2" aria-pressed="false" class="rev-star-btn px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold">2 ★</button>
+                            <button type="button" onclick="selectReviewStars(3, this)" data-star="3" aria-pressed="false" class="rev-star-btn px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold">3 ★</button>
+                            <button type="button" onclick="selectReviewStars(4, this)" data-star="4" aria-pressed="false" class="rev-star-btn px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold">4 ★</button>
+                            <button type="button" onclick="selectReviewStars(5, this)" data-star="5" aria-pressed="true" class="rev-star-btn px-2.5 py-1 rounded-lg bg-amber-400 text-black text-xs font-extrabold">5 ★</button>
                         </div>
                         <input type="text" id="revNameInput" maxlength="80" placeholder="Your Name & Area (e.g. Aman, Kanke Rd)" class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold">
                         <input type="text" id="revTextInput" maxlength="300" placeholder="Share your experience..." class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold">
@@ -1212,10 +1201,13 @@
                 <div class="space-y-2.5">
                     <h4 class="text-xs font-extrabold uppercase text-bhookzy-crimson">🛡️ Priority Support &amp; Complaint Desk</h4>
                     <div class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2">
-                        <input type="text" id="compNameInput" placeholder="Your Name & Mobile Number *" class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold">
-                        <input type="text" id="compOrderInput" placeholder="Order ID / Topic" class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold">
-                        <textarea id="compMsgInput" rows="3" placeholder="Describe your concern or feedback..." class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold"></textarea>
-                        <button type="button" onclick="submitCustomerComplaint()" class="w-full py-2 rounded-xl bg-bhookzy-crimson text-white text-xs font-extrabold">Send Priority Complaint on WhatsApp</button>
+                        <input type="text" id="compNameInput" maxlength="80" placeholder="Your Full Name *" class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold">
+                        <input type="tel" id="compPhoneInput" maxlength="10" inputmode="numeric" placeholder="10-Digit Order Mobile Number *" class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold">
+                        <input type="text" id="compOrderInput" maxlength="40" placeholder="Order ID (e.g. BKZ-123456) / Topic" class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold">
+                        <textarea id="compMsgInput" rows="3" maxlength="600" placeholder="Describe your concern or feedback..." class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-bhookzy-border text-xs font-semibold"></textarea>
+                        <p class="text-[10px] font-semibold text-gray-500">🔒 Only mobile numbers used to place an order from your signed-in account ID are accepted.</p>
+                        <p id="compMsgStatus" class="hidden text-[11px] font-bold"></p>
+                        <button type="button" id="compSubmitBtn" onclick="submitCustomerComplaint()" class="w-full py-2 rounded-xl bg-bhookzy-crimson text-white text-xs font-extrabold">Verify Order &amp; Send Priority Complaint</button>
                     </div>
                     <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-900 space-y-1">
                         <div>📧 Official Email: <a id="supportEmailLink" href="mailto:support@bhookzy.com" class="font-extrabold underline">support@bhookzy.com</a></div>
@@ -1224,6 +1216,11 @@
                 </div>
             </div>
         </div>
+    </div>
+
+    <!-- 10B. Dish & Restaurant Review Modal (opens ONLY when clicking a Dish's Rating/Review button) -->
+    <div id="dishReviewModal" role="dialog" aria-modal="true" onclick="if(event.target===this) closeModal('dishReviewModal')" class="hidden fixed inset-0 z-[56] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs">
+        <div id="dishReviewModalBody" class="bg-white rounded-t-3xl sm:rounded-3xl max-w-xl w-full max-h-[88vh] overflow-y-auto p-5 border border-bhookzy-border shadow-2xl space-y-4 animate-pop"></div>
     </div>
 
     <!-- 12. Quick-Jump Menu & Customer Navigation Modal -->

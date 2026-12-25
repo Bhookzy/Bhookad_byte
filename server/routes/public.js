@@ -393,17 +393,100 @@ router.post('/hot-deals/:id/order', orderLimit, asyncH(async (req, res) => {
   });
 }));
 
-// ---- reviews -------------------------------------------------------------------------------------------------
+// ---- reviews & verified priority support ---------------------------------------------------------------------
 router.get('/restaurants/:id/reviews', quoteLimit, asyncH(async (req, res) => {
   const rid = parse(id, req.params.id);
   const rows = (await db.query(
-    `SELECT id, restaurant_id, customer_name, rating, comment, is_verified_order, partner_reply, partner_replied_at, created_at
+    `SELECT id, restaurant_id, product_id, product_name, customer_name, rating, comment, is_verified_order,
+            partner_reply, partner_replied_at, created_at
        FROM reviews
       WHERE restaurant_id = $1 AND status = 'approved'
       ORDER BY created_at DESC LIMIT 80`,
     [rid],
   )).rows;
   res.json({ reviews: rows });
+}));
+
+router.get('/products/:id/reviews', quoteLimit, asyncH(async (req, res) => {
+  const pid = parse(id, req.params.id);
+  const prod = (await db.query(
+    `SELECT p.id, p.name, p.restaurant_id, r.name AS restaurant_name, r.rating AS configured_rating
+       FROM products p
+       JOIN restaurants r ON r.id = p.restaurant_id
+      WHERE p.id = $1`,
+    [pid],
+  )).rows[0];
+  if (!prod) throw notFound('Dish not found.');
+  const [dishRows, restRows, aggRows] = await Promise.all([
+    db.query(
+      `SELECT id, restaurant_id, product_id, product_name, customer_name, rating, comment, is_verified_order, partner_reply, created_at
+         FROM reviews WHERE product_id = $1 AND status = 'approved' ORDER BY created_at DESC LIMIT 40`,
+      [pid],
+    ),
+    db.query(
+      `SELECT id, restaurant_id, product_id, product_name, customer_name, rating, comment, is_verified_order, partner_reply, created_at
+         FROM reviews WHERE restaurant_id = $1 AND status = 'approved' ORDER BY created_at DESC LIMIT 40`,
+      [prod.restaurant_id],
+    ),
+    db.query(
+      `SELECT ROUND(AVG(rating)::numeric, 1)::float AS rating_avg, count(*)::int AS review_count
+         FROM reviews WHERE restaurant_id = $1 AND status = 'approved'`,
+      [prod.restaurant_id],
+    ),
+  ]);
+  const dRevs = dishRows.rows;
+  const dAvg = dRevs.length ? Number((dRevs.reduce((s, r) => s + Number(r.rating || 0), 0) / dRevs.length).toFixed(1)) : null;
+  const rAgg = aggRows.rows[0] || { rating_avg: null, review_count: 0 };
+  res.json({
+    product: { id: prod.id, name: prod.name, rating_avg: dAvg, review_count: dRevs.length },
+    restaurant: {
+      id: prod.restaurant_id,
+      name: prod.restaurant_name,
+      rating: prod.configured_rating || rAgg.rating_avg || 4.5,
+      review_count: Number(rAgg.review_count || 0),
+    },
+    dish_reviews: dRevs,
+    restaurant_reviews: restRows.rows,
+  });
+}));
+
+router.post('/support/verify-complaint', orderLimit, asyncH(async (req, res) => {
+  if (!req.customer) {
+    throw new HttpError(401, 'Please sign in with the account ID you ordered from to send a priority complaint.', 'AUTH_REQUIRED');
+  }
+  const body = parse(z.object({
+    name: text(2, 80),
+    phone,
+    order_id: optEmptyText(40),
+    message: text(3, 600, true),
+  }), req.body);
+
+  const ref = String(body.order_id || '').trim().toUpperCase();
+  const explicitOrder = /^BKZ-\d{6}$/.test(ref) ? ref : null;
+
+  const params = [req.customer.id, body.phone];
+  let sql = `SELECT id, order_code, restaurant_name FROM orders WHERE user_id = $1 AND customer_phone = $2`;
+  if (explicitOrder) {
+    params.push(explicitOrder);
+    sql += ` AND order_code = $3`;
+  }
+  sql += ` ORDER BY created_at DESC LIMIT 1`;
+
+  const match = (await db.query(sql, params)).rows[0];
+  if (!match) {
+    throw new HttpError(
+      403,
+      explicitOrder
+        ? `Order ${explicitOrder} was not placed with mobile ${body.phone} from your signed-in account ID.`
+        : `Mobile number ${body.phone} is only accepted if an order was placed with it from your signed-in account ID.`,
+      'NO_ORDER_FOR_PHONE_ID',
+    );
+  }
+
+  const s = await getSettings();
+  const msgText = `*Bhookzy Priority Support*\nName: ${body.name}\nVerified Mobile: ${body.phone}\nAccount ID: #${req.customer.id}\nOrder Ref: ${body.order_id || match.order_code} (${match.restaurant_name})\n\n${body.message}`;
+  const whatsapp_url = `https://wa.me/${s.whatsapp.support_number}?text=${encodeURIComponent(msgText)}`;
+  res.json({ ok: true, verified_order_code: match.order_code, whatsapp_url });
 }));
 
 router.post('/orders/track/review', reviewLimit, asyncH(async (req, res) => {
@@ -430,10 +513,27 @@ router.post('/orders/track/review', reviewLimit, asyncH(async (req, res) => {
 
 router.post('/reviews', reviewLimit, asyncH(async (req, res) => {
   const body = parse(z.object({
-    customer_name: text(2, 80), rating: z.coerce.number().int().min(1).max(5), comment: text(3, 500), restaurant_id: id.optional().nullable(),
+    customer_name: text(2, 80),
+    rating: z.coerce.number().int().min(1).max(5),
+    comment: text(3, 500),
+    restaurant_id: id.optional().nullable(),
+    product_id: id.optional().nullable(),
   }), req.body);
-  await db.query(`INSERT INTO reviews(customer_name, rating, comment, restaurant_id, status) VALUES ($1,$2,$3,$4,'pending')`,
-    [body.customer_name, body.rating, body.comment, body.restaurant_id || null]);
+  let restId = body.restaurant_id || null;
+  let prodId = null;
+  let prodName = null;
+  if (body.product_id) {
+    const p = (await db.query('SELECT id, restaurant_id, name FROM products WHERE id = $1', [body.product_id])).rows[0];
+    if (!p) throw notFound('Dish not found.');
+    prodId = p.id;
+    prodName = p.name;
+    restId = p.restaurant_id;
+  }
+  await db.query(
+    `INSERT INTO reviews(customer_name, rating, comment, restaurant_id, product_id, product_name, user_id, status)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,'pending')`,
+    [body.customer_name, body.rating, body.comment, restId, prodId, prodName, req.customer ? req.customer.id : null],
+  );
   res.status(201).json({ ok: true, message: 'Thank you! Your review will appear once approved.' });
 }));
 

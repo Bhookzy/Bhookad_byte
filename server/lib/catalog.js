@@ -102,12 +102,12 @@ async function loadPublicMenu() {
         ORDER BY id`,
     ),
     db.query(
-      `SELECT r.id, r.restaurant_id, r.customer_name, r.rating, r.comment, r.is_verified_order,
-              r.partner_reply, r.partner_replied_at, r.created_at, rs.name AS restaurant_name
+      `SELECT r.id, r.restaurant_id, r.product_id, r.product_name, r.customer_name, r.rating, r.comment,
+              r.is_verified_order, r.partner_reply, r.partner_replied_at, r.created_at, rs.name AS restaurant_name
          FROM reviews r
          LEFT JOIN restaurants rs ON rs.id = r.restaurant_id
         WHERE r.status = 'approved'
-        ORDER BY r.created_at DESC LIMIT 120`,
+        ORDER BY r.created_at DESC LIMIT 160`,
     ),
   ]);
 
@@ -125,7 +125,7 @@ async function loadPublicMenu() {
   const prods = prodsRes.rows.filter((p) => activeCat.has(p.category_id));
   const pids = prods.map((p) => p.id);
 
-  const [varsRes, addsRes] = pids.length
+  const [varsRes, addsRes, prodRevRes] = pids.length
     ? await Promise.all([
       db.query(
         `SELECT id, product_id, label, price, mrp, is_default FROM product_variants
@@ -137,20 +137,33 @@ async function loadPublicMenu() {
           WHERE is_active AND product_id = ANY($1) ORDER BY sort_order, id`,
         [pids],
       ),
+      db.query(
+        `SELECT product_id, ROUND(AVG(rating)::numeric, 1)::float AS rating_avg, count(*)::int AS review_count
+           FROM reviews
+          WHERE status = 'approved' AND product_id = ANY($1)
+          GROUP BY product_id`,
+        [pids],
+      ),
     ])
-    : [{ rows: [] }, { rows: [] }];
+    : [{ rows: [] }, { rows: [] }, { rows: [] }];
+  const prodRevMap = new Map(prodRevRes.rows.map((x) => [x.product_id, x]));
   const vars = varsRes.rows;
   const adds = addsRes.rows;
   const vBy = {}; for (const v of vars) (vBy[v.product_id] ||= []).push({ id: v.id, label: v.label, price: v.price, mrp: v.mrp, is_default: v.is_default });
   const aBy = {}; for (const a of adds) (aBy[a.product_id] ||= []).push({ id: a.id, name: a.name, price: a.price });
 
   const now = new Date();
-  const products = prods.filter((p) => (vBy[p.id] || []).length > 0).map((p) => ({
-    id: p.id, restaurant_id: p.restaurant_id, category_id: p.category_id, name: p.name, description: p.description,
-    keywords: p.keywords, image_url: p.image_url, food_type: p.food_type, is_bestseller: p.is_bestseller,
-    is_featured: p.is_featured, prep_time_min: p.prep_time_min, spice_options: p.spice_options,
-    available: isAvailableNow(p, now), variants: vBy[p.id], addons: aBy[p.id] || [],
-  }));
+  const products = prods.filter((p) => (vBy[p.id] || []).length > 0).map((p) => {
+    const pRev = prodRevMap.get(p.id);
+    return {
+      id: p.id, restaurant_id: p.restaurant_id, category_id: p.category_id, name: p.name, description: p.description,
+      keywords: p.keywords, image_url: p.image_url, food_type: p.food_type, is_bestseller: p.is_bestseller,
+      is_featured: p.is_featured, prep_time_min: p.prep_time_min, spice_options: p.spice_options,
+      rating_avg: pRev ? Number(pRev.rating_avg) : null,
+      review_count: pRev ? Number(pRev.review_count || 0) : 0,
+      available: isAvailableNow(p, now), variants: vBy[p.id], addons: aBy[p.id] || [],
+    };
+  });
 
   return {
     version: settings.menu_version,
