@@ -79,7 +79,7 @@
           <span class="w-11 h-11 rounded-2xl bg-gradient-to-br from-bhookzy-orange to-bhookzy-crimson text-white flex items-center justify-center text-xl shadow-sm shrink-0">🔥</span>
           <div class="min-w-0">
             <h3 class="font-display text-xs sm:text-sm font-extrabold text-bhookzy-charcoal">No Active Flash Feast Hot Deals Right Now</h3>
-            <p class="text-[11px] text-gray-600 font-medium">When a freshly prepared pure-veg dish becomes available as a limited-time rescue deal (up to 80% OFF), it drops right here!</p>
+            <p class="text-[11px] text-gray-600 font-medium">When a freshly prepared dish becomes available as a limited-time rescue deal (up to 80% OFF), it drops right here!</p>
           </div>
         </div>
         <span class="px-3 py-1 rounded-full bg-white border border-orange-200 text-[10.5px] font-extrabold text-bhookzy-crimson">♻️ Zero-Waste Kitchen Initiative</span>

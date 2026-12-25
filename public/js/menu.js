@@ -157,11 +157,13 @@ function renderBrand() {
   const nvBullets = ['Fresh & Quality Meat', 'Hygienic & Safe Kitchen', 'Free Delivery on ₹149+'];
   $('heroBullets').innerHTML = (isNV ? nvBullets : vegBullets).map((b) => `<li class="flex items-center gap-1.5"><span>✅</span> ${esc(b)}</li>`).join('');
   $('heroImg').src = isNV ? NONVEG_HERO_IMG : (s.branding.hero_image ? BK.img(s.branding.hero_image, 450) : 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=450&q=80');
-  const trustEl = document.querySelector('[data-i18n="trust_veg"]');
+  const trustEl = $('trustWorldTitle') || document.querySelector('[data-i18n="trust_veg"]');
   if (trustEl) {
     trustEl.textContent = isNV ? 'Fresh & Quality Meat' : '100% Pure Veg';
     trustEl.className = `text-xs font-extrabold ${isNV ? 'text-[#B91C22]' : 'text-[#0B6631]'}`;
   }
+  if ($('trustWorldIcon')) $('trustWorldIcon').textContent = isNV ? '🍗' : '🌿';
+  if ($('trustWorldSub')) $('trustWorldSub').textContent = isNV ? 'ताज़ा और स्वच्छ नॉन-वेज' : 'शुद्ध शाकाहारी भोजन';
   const pb = $('promoBanner'); pb.textContent = s.branding.banner_text || ''; pb.classList.toggle('hidden', !(s.branding.banner_enabled && s.branding.banner_text));
   const anyOpen = BK.menu.restaurants.some((r) => r.orderable) && !s.service.temporarily_closed && s.service.accepting_orders;
   const enforceHours = !!s.service.enforce_hours;
