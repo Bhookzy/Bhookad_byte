@@ -476,10 +476,8 @@ function scrollRestCarouselTo(idx) {
   const track = $('restCarouselTrack');
   if (!track || !restCarouselCount) return;
   restCarouselIdx = ((idx % restCarouselCount) + restCarouselCount) % restCarouselCount;
-  const card = track.children[restCarouselIdx];
-  if (card) {
-    track.scrollTo({ left: Math.max(0, card.offsetLeft - 8), behavior: 'smooth' });
-  }
+  const targetLeft = restCarouselIdx * track.clientWidth;
+  track.scrollTo({ left: targetLeft, behavior: 'smooth' });
   updateRestCarouselDots();
 }
 BK.stepRestCarousel = (delta) => scrollRestCarouselTo(restCarouselIdx + delta);
@@ -524,23 +522,28 @@ function renderRestaurantCarousel(r, worldProds) {
       : (wantNV
         ? '<span class="px-1 py-0.2 rounded bg-amber-50 border border-amber-400 text-amber-950 text-[8px] font-extrabold">VEG</span>'
         : '<span class="w-3.5 h-3.5 rounded-[3px] bg-white border-2 border-bhookzy-veg flex items-center justify-center shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-bhookzy-veg"></span></span>');
-    return `<div class="w-[225px] sm:w-[245px] shrink-0 snap-start rounded-2xl border border-bhookzy-border bg-[#FAF8F5] overflow-hidden flex flex-col justify-between shadow-2xs">
-      <button type="button" data-act="custom" data-id="${p.id}" class="relative h-28 w-full overflow-hidden bg-orange-50 text-left block group">
-        <img src="${esc(BK.img(p.image_url, 360))}" alt="${esc(p.name)}" width="260" height="140" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
-        <span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-amber-100/95 border border-amber-300 text-amber-900 text-[9px] font-extrabold">★ Bestseller</span>
-        ${d > 0 ? `<span class="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-bhookzy-crimson text-white text-[9px] font-extrabold">${d}% OFF</span>` : ''}
+    return `<div class="w-full basis-full shrink-0 snap-center rounded-2xl border border-bhookzy-border bg-[#FAF8F5] overflow-hidden grid grid-cols-1 sm:grid-cols-12 shadow-2xs">
+      <button type="button" data-act="custom" data-id="${p.id}" class="relative h-44 sm:h-52 sm:col-span-6 w-full overflow-hidden bg-orange-50 text-left block group">
+        <img src="${esc(BK.img(p.image_url, 800))}" alt="${esc(p.name)}" width="640" height="360" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+        <span class="hidden sm:block absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent"></span>
+        <span class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-amber-100/95 border border-amber-300 text-amber-950 text-[10px] font-extrabold shadow-xs">★ Bestseller</span>
+        ${d > 0 ? `<span class="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-bhookzy-crimson text-white text-[10px] font-extrabold shadow-xs">${d}% OFF</span>` : ''}
       </button>
-      <div class="p-2.5 space-y-1.5 flex-1 flex flex-col justify-between">
-        <div>
-          <div class="flex items-center gap-1.5">${fBadge}<span class="text-[10px] font-bold text-gray-500 truncate">${esc(p.cat ? p.cat.name : '')}</span></div>
-          <button type="button" data-act="custom" data-id="${p.id}" class="text-left font-display text-xs font-extrabold text-bhookzy-charcoal line-clamp-1 mt-0.5 hover:text-bhookzy-crimson">${esc(p.name)}</button>
+      <div class="p-3.5 sm:p-4 sm:col-span-6 flex flex-col justify-between gap-2.5 bg-white">
+        <div class="space-y-1">
+          <div class="flex items-center gap-1.5">${fBadge}<span class="text-[11px] font-extrabold text-gray-500 truncate">${esc(p.cat ? p.cat.name : '')}</span></div>
+          <button type="button" data-act="custom" data-id="${p.id}" class="text-left font-display text-base sm:text-lg font-extrabold text-bhookzy-charcoal line-clamp-2 hover:text-bhookzy-crimson leading-snug">${esc(p.name)}</button>
+          ${p.description ? `<p class="text-[11.5px] text-gray-500 line-clamp-2 leading-relaxed">${esc(p.description)}</p>` : ''}
         </div>
-        <div class="flex items-center justify-between gap-2 pt-1 border-t border-bhookzy-border/60">
-          <div class="flex items-baseline gap-1"><span class="font-display text-sm font-extrabold text-bhookzy-charcoal">${inr(v.price)}</span>${d > 0 ? `<span class="text-[10px] text-gray-400 line-through">${inr(v.mrp)}</span>` : ''}</div>
+        <div class="flex items-center justify-between gap-3 pt-2.5 border-t border-bhookzy-border/70">
+          <div class="flex items-baseline gap-1.5">
+            <span class="font-display text-lg sm:text-xl font-extrabold text-bhookzy-charcoal">${inr(v.price)}</span>
+            ${d > 0 ? `<span class="text-xs text-gray-400 line-through font-semibold">${inr(v.mrp)}</span>` : ''}
+          </div>
           <span data-carousel-ctrl="${p.id}">
             ${qty === 0
-              ? `<button type="button" data-act="quickadd" data-id="${p.id}" class="px-2.5 py-1 rounded-lg ${useCrimson ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white text-[10.5px] font-extrabold shadow-2xs">${t('add_btn')}</button>`
-              : `<span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg ${useCrimson ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white text-[10.5px] font-extrabold"><button type="button" data-act="dec" data-id="${p.id}" class="px-0.5">−</button><span>${qty}</span><button type="button" data-act="quickadd" data-id="${p.id}" class="px-0.5">+</button></span>`}
+              ? `<button type="button" data-act="quickadd" data-id="${p.id}" class="px-4 py-2 rounded-xl ${useCrimson ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} hover:brightness-110 text-white text-xs font-extrabold shadow-xs">${t('add_btn')}</button>`
+              : `<span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl ${useCrimson ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white text-xs font-extrabold shadow-xs"><button type="button" data-act="dec" data-id="${p.id}" class="px-1">−</button><span>${qty}</span><button type="button" data-act="quickadd" data-id="${p.id}" class="px-1">+</button></span>`}
           </span>
         </div>
       </div>
@@ -549,12 +552,25 @@ function renderRestaurantCarousel(r, worldProds) {
 
   dots.innerHTML = best.map((_, i) => `<button type="button" onclick="BK.goRestCarousel(${i})" aria-label="Slide ${i + 1}" class="h-1.5 rounded-full transition-all w-1.5 bg-gray-300"></button>`).join('');
   updateRestCarouselDots();
+  track.scrollLeft = restCarouselIdx * track.clientWidth;
   if (!track.dataset.boundPause) {
     track.dataset.boundPause = '1';
     track.addEventListener('mouseenter', () => { restCarouselPaused = true; });
     track.addEventListener('mouseleave', () => { restCarouselPaused = false; });
     track.addEventListener('touchstart', () => { restCarouselPaused = true; }, { passive: true });
     track.addEventListener('touchend', () => { setTimeout(() => { restCarouselPaused = false; }, 2000); }, { passive: true });
+    let scrollSyncT = null;
+    track.addEventListener('scroll', () => {
+      clearTimeout(scrollSyncT);
+      scrollSyncT = setTimeout(() => {
+        if (!track.clientWidth || !restCarouselCount) return;
+        const i = Math.round(track.scrollLeft / track.clientWidth);
+        if (i >= 0 && i < restCarouselCount && i !== restCarouselIdx) {
+          restCarouselIdx = i;
+          updateRestCarouselDots();
+        }
+      }, 90);
+    }, { passive: true });
   }
   startRestCarouselAuto();
 }
@@ -569,8 +585,8 @@ BK.refreshRestCarousel = () => {
     const qty = cartQtyFor(pid);
     const useCrimson = wantNV || isNonVegFood(p);
     el.innerHTML = qty === 0
-      ? `<button type="button" data-act="quickadd" data-id="${pid}" class="px-2.5 py-1 rounded-lg ${useCrimson ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white text-[10.5px] font-extrabold shadow-2xs">${t('add_btn')}</button>`
-      : `<span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg ${useCrimson ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white text-[10.5px] font-extrabold"><button type="button" data-act="dec" data-id="${pid}" class="px-0.5">−</button><span>${qty}</span><button type="button" data-act="quickadd" data-id="${pid}" class="px-0.5">+</button></span>`;
+      ? `<button type="button" data-act="quickadd" data-id="${pid}" class="px-4 py-2 rounded-xl ${useCrimson ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} hover:brightness-110 text-white text-xs font-extrabold shadow-xs">${t('add_btn')}</button>`
+      : `<span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl ${useCrimson ? 'bg-[#B91C22]' : 'bg-[#0B6631]'} text-white text-xs font-extrabold shadow-xs"><button type="button" data-act="dec" data-id="${pid}" class="px-1">−</button><span>${qty}</span><button type="button" data-act="quickadd" data-id="${pid}" class="px-1">+</button></span>`;
   });
 };
 
