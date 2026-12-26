@@ -351,7 +351,7 @@ function handleHeaderCartClick() { if (window.matchMedia('(min-width:1024px)').m
 function syncCustomerForm(field, value) {
   const f = BK.form;
   if (field === 'area') return selectZone(value);
-  if (field === 'areaText') { S.customArea = String(value).slice(0, 80); BK.store.set(BK.KEYS.zone, { id: S.zoneId, customArea: S.customArea }); ['deskCustAreaText', 'mobCustAreaText'].forEach((id) => { if ($(id) !== document.activeElement) $(id).value = S.customArea; }); $('selectedAreaText').textContent = areaLabel(); $('inlineAreaLabel').textContent = areaLabel(); return renderSteps(); }
+  if (field === 'areaText') { S.customArea = String(value).slice(0, 80); BK.store.set(BK.KEYS.zone, { id: S.zoneId, customArea: S.customArea }); ['deskCustAreaText', 'mobCustAreaText'].forEach((id) => { if ($(id) !== document.activeElement) $(id).value = S.customArea; }); $('selectedAreaText').textContent = areaLabel(); if ($('inlineAreaLabel')) $('inlineAreaLabel').textContent = areaLabel(); return renderSteps(); }
   if (field === 'phone') value = BK.onlyDigits(value).slice(0, 10);
   if (field === 'house' || field === 'landmark' || field === 'instructions') BK.form.selectedAddressId = null;
   f[field] = value;

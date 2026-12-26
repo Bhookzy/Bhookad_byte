@@ -212,7 +212,7 @@ function renderAccountLabels() {
   const u = BK.user;
   const first = u && u.full_name ? u.full_name.trim().split(/\s+/)[0] : '';
   const signInLbl = BK.t ? BK.t('sign_in') : 'Sign In';
-  const navAccLbl = BK.t ? BK.t('nav_account') : 'Sign In';
+  const navAccLbl = BK.t ? BK.t('nav_profile') : 'Profile';
   $('headerLoginLabel').textContent = first ? first.slice(0, 12) : signInLbl;
   $('headerAvatarCircle').textContent = first ? first[0].toUpperCase() : '👤';
   $('bottomAccountLabel').textContent = first ? first.slice(0, 8) : navAccLbl;
@@ -1136,16 +1136,19 @@ BK.submitDishReview = async (e, pid) => {
  * Bottom Navigation
  * ========================================================================= */
 function setBottomNavTab(tab) {
-  ['home', 'restaurants', 'offers', 'orders', 'account'].forEach((t) => {
+  const isNonVeg = BK.world === 'non_veg';
+  const activeCls = isNonVeg ? 'text-bhookzy-crimson font-extrabold' : 'text-[#086B3A] font-extrabold';
+  ['home', 'explore', 'offers', 'orders', 'account'].forEach((t) => {
     const b = $(`bnav-${t}`);
+    if (!b) return;
     const on = t === tab;
-    b.className = `flex flex-col items-center justify-center ${on ? 'text-bhookzy-crimson font-extrabold' : 'text-gray-500 font-bold'} text-[10px]`;
+    b.className = `flex flex-col items-center justify-center ${on ? activeCls : 'text-[#6B7280] font-bold'} text-[10px]`;
     b.setAttribute('aria-current', on ? 'page' : 'false');
   });
   if (tab === 'home') goHome();
-  else if (tab === 'restaurants') scrollToRestaurants();
-  else if (tab === 'offers') openOffersModal();
+  else if (tab === 'explore' && typeof BK.navigate === 'function') BK.navigate('explore');
+  else if (tab === 'offers' && typeof BK.navigate === 'function') BK.navigate('offers');
   else if (tab === 'orders') openCustomerAccountModal('orders');
-  else if (BK.user) openCustomerAccountModal('profile');
+  else if (BK.user) openEditProfilePage();
   else openAuthModal('login');
 }

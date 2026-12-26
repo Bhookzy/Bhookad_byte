@@ -76,15 +76,15 @@
 
     if (!live.length) {
       grid.className = 'block';
-      grid.innerHTML = `<div class="rounded-2xl border border-dashed border-orange-300 bg-gradient-to-r from-orange-50/70 via-amber-50/60 to-rose-50/60 p-4 flex flex-wrap items-center justify-between gap-3">
+      grid.innerHTML = `<div class="rounded-2xl border border-bhookzy-line bg-white p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
         <div class="flex items-center gap-3 min-w-0">
-          <span class="w-11 h-11 rounded-2xl bg-gradient-to-br from-bhookzy-orange to-bhookzy-crimson text-white flex items-center justify-center text-xl shadow-sm shrink-0">🔥</span>
+          <span class="w-11 h-11 rounded-xl bg-bhookzy-cream border border-bhookzy-line text-bhookzy-green flex items-center justify-center text-xl shrink-0">♻️</span>
           <div class="min-w-0">
-            <h3 class="font-display text-xs sm:text-sm font-extrabold text-bhookzy-charcoal">No Active Flash Feast Hot Deals Right Now</h3>
-            <p class="text-[11px] text-gray-600 font-medium">When a freshly prepared dish becomes available as a limited-time rescue deal (up to 80% OFF), it drops right here!</p>
+            <h3 class="font-display text-sm font-bold text-bhookzy-charcoal">No Surplus Rescue Deals Right Now</h3>
+            <p class="text-xs text-gray-500 mt-0.5">Freshly prepared surplus dishes appear here with instant discounts when available from verified kitchens.</p>
           </div>
         </div>
-        <span class="px-3 py-1 rounded-full bg-white border border-orange-200 text-[10.5px] font-extrabold text-bhookzy-crimson">♻️ Zero-Waste Kitchen Initiative</span>
+        <span class="px-3 py-1.5 rounded-full bg-bhookzy-cream border border-bhookzy-line text-[11px] font-bold text-bhookzy-green">Zero-Waste Kitchen Initiative</span>
       </div>`;
       return;
     }

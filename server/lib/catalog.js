@@ -85,7 +85,7 @@ async function loadPublicMenu() {
     ),
     db.query(
       `SELECT p.id, p.restaurant_id, p.category_id, p.name, p.description, p.keywords, p.image_url, p.food_type,
-              p.is_bestseller, p.is_featured, p.prep_time_min, p.spice_options, p.sort_order,
+              p.is_bestseller, p.is_featured, p.prep_time_min, p.spice_options, p.sort_order, p.created_at,
               COALESCE(a.in_stock, TRUE) AS in_stock, a.available_from, a.available_to, a.unavailable_until
          FROM products p LEFT JOIN product_availability a ON a.product_id = p.id
         WHERE p.is_active AND p.restaurant_id = ANY($1)
@@ -125,7 +125,7 @@ async function loadPublicMenu() {
   const prods = prodsRes.rows.filter((p) => activeCat.has(p.category_id));
   const pids = prods.map((p) => p.id);
 
-  const [varsRes, addsRes, prodRevRes] = pids.length
+  const [varsRes, addsRes, prodRevRes, ordAggRes] = pids.length
     ? await Promise.all([
       db.query(
         `SELECT id, product_id, label, price, mrp, is_default FROM product_variants
@@ -144,9 +144,18 @@ async function loadPublicMenu() {
           GROUP BY product_id`,
         [pids],
       ),
+      db.query(
+        `SELECT oi.product_id, COALESCE(sum(oi.qty), 0)::int AS order_count
+           FROM order_items oi
+           JOIN orders o ON o.id = oi.order_id
+          WHERE o.status <> 'cancelled' AND oi.product_id = ANY($1)
+          GROUP BY oi.product_id`,
+        [pids],
+      ),
     ])
-    : [{ rows: [] }, { rows: [] }, { rows: [] }];
+    : [{ rows: [] }, { rows: [] }, { rows: [] }, { rows: [] }];
   const prodRevMap = new Map(prodRevRes.rows.map((x) => [x.product_id, x]));
+  const ordAggMap = new Map(ordAggRes.rows.map((x) => [x.product_id, Number(x.order_count || 0)]));
   const vars = varsRes.rows;
   const adds = addsRes.rows;
   const vBy = {}; for (const v of vars) (vBy[v.product_id] ||= []).push({ id: v.id, label: v.label, price: v.price, mrp: v.mrp, is_default: v.is_default });
@@ -159,6 +168,8 @@ async function loadPublicMenu() {
       id: p.id, restaurant_id: p.restaurant_id, category_id: p.category_id, name: p.name, description: p.description,
       keywords: p.keywords, image_url: p.image_url, food_type: p.food_type, is_bestseller: p.is_bestseller,
       is_featured: p.is_featured, prep_time_min: p.prep_time_min, spice_options: p.spice_options,
+      created_at: p.created_at,
+      order_count: ordAggMap.get(p.id) || 0,
       rating_avg: pRev ? Number(pRev.rating_avg) : null,
       review_count: pRev ? Number(pRev.review_count || 0) : 0,
       available: isAvailableNow(p, now), variants: vBy[p.id], addons: aBy[p.id] || [],
