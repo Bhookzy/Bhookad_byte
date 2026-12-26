@@ -73,27 +73,43 @@ body.world-nonveg .ff-btn-primary:hover { background-color: #991B1B; }
 
 /* Enforce consistent Crimson Red palette across all UI accents in Non-Veg Mode (zero green UI elements) */
 body.world-nonveg .text-bhookzy-veg,
+body.world-nonveg .text-bhookzy-green,
+body.world-nonveg .text-\[\#086B3A\],
+body.world-nonveg .text-\[\#064B2C\],
 body.world-nonveg .text-emerald-700,
 body.world-nonveg .text-emerald-800,
 body.world-nonveg .text-emerald-900,
 body.world-nonveg .text-emerald-950 { color: #B91C22 !important; }
 
+body.world-nonveg .hover\:text-\[\#086B3A\]:hover,
+body.world-nonveg .hover\:text-bhookzy-green:hover { color: #991B1B !important; }
+
 body.world-nonveg .bg-bhookzy-veg,
+body.world-nonveg .bg-bhookzy-green,
+body.world-nonveg .bg-\[\#086B3A\],
+body.world-nonveg .bg-\[\#064B2C\],
 body.world-nonveg .bg-emerald-500,
 body.world-nonveg .bg-emerald-600,
 body.world-nonveg .bg-emerald-800 { background-color: #B91C22 !important; }
 
+body.world-nonveg .hover\:bg-\[\#086B3A\]:hover,
+body.world-nonveg .hover\:bg-\[\#064B2C\]:hover,
 body.world-nonveg .hover\:bg-emerald-500:hover,
 body.world-nonveg .hover\:bg-emerald-600:hover { background-color: #991B1B !important; }
 
 body.world-nonveg .hover\:bg-emerald-100:hover,
-body.world-nonveg .hover\:bg-emerald-200:hover { background-color: #FECACA !important; }
+body.world-nonveg .hover\:bg-emerald-200:hover,
+body.world-nonveg .hover\:bg-\[\#ECF7F0\]:hover { background-color: #FECACA !important; }
 
 body.world-nonveg .bg-bhookzy-vegBg,
+body.world-nonveg .bg-\[\#ECF7F0\],
 body.world-nonveg .bg-emerald-50,
 body.world-nonveg .bg-emerald-50\/60,
 body.world-nonveg .bg-emerald-50\/70,
 body.world-nonveg .bg-emerald-100 { background-color: #FEF2F2 !important; }
+
+body.world-nonveg .bg-\[\#F7FAF7\],
+body.world-nonveg .hover\:bg-\[\#F7FAF7\]:hover { background-color: #FFF5F5 !important; }
 
 body.world-nonveg .bg-emerald-200,
 body.world-nonveg .bg-emerald-200\/80 { background-color: #FECACA !important; }
@@ -106,6 +122,11 @@ body.world-nonveg .from-emerald-50 {
 }
 
 body.world-nonveg .border-bhookzy-veg,
+body.world-nonveg .border-bhookzy-green,
+body.world-nonveg .border-\[\#086B3A\],
+body.world-nonveg .hover\:border-\[\#086B3A\]:hover,
+body.world-nonveg .focus\:border-\[\#086B3A\]:focus { border-color: #B91C22 !important; }
+
 body.world-nonveg .border-emerald-200,
 body.world-nonveg .border-emerald-200\/70,
 body.world-nonveg .border-emerald-200\/80,
