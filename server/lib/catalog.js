@@ -53,7 +53,10 @@ function publicRestaurant(r, svc, reviewAgg = null) {
   return {
     id: r.id, slug: r.slug, name: r.name, description: r.description, cuisine_text: r.cuisine_text,
     food_scope: r.food_scope || 'veg',
-    logo_url: r.logo_url, cover_url: r.cover_url, address: r.address, area: r.area || null, phone: r.phone,
+    vendor_type: r.vendor_type || 'restaurant',
+    logo_url: r.logo_url, cover_url: r.cover_url, address: r.address, area: r.area || null,
+    service_areas: Array.isArray(r.service_areas) ? r.service_areas : [],
+    phone: r.phone,
     contact_numbers: Array.isArray(r.contact_numbers) && r.contact_numbers.length ? r.contact_numbers : (r.phone ? [r.phone] : []),
     maps_url: r.maps_url || null,
     delivery_available: r.delivery_available, min_order_value: r.min_order_value,

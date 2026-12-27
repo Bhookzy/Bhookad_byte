@@ -155,16 +155,35 @@ A.actions['del-cat'] = async (el) => { if (!(await A.confirm({ title: 'Delete ca
 
 /* ============================== Restaurants ============================== */
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const VENDOR_TYPES = [
+  ['restaurant', '🏪 Restaurant / Cloud Kitchen'],
+  ['local_restaurant', '🍛 Local Restaurant / Dhaba'],
+  ['street_stall', '🛒 Street Food Stall'],
+  ['food_cart', '🚐 Food Cart'],
+  ['food_outlet', '🥘 Local Food Outlet'],
+];
+const vendorBadge = (vt) => {
+  const found = VENDOR_TYPES.find((x) => x[0] === (vt || 'restaurant')) || VENDOR_TYPES[0];
+  return A.badge(found[1], vt && vt !== 'restaurant' ? 'orange' : 'blue');
+};
 let restList = [];
+let adminZonesCache = [];
+A.state.restFilter = '';
 A.pages.restaurants = {
   async render(root) {
-    restList = await A.loadRestaurants(true);
-    root.innerHTML = `<div class="flex items-center justify-between mb-3"><p class="text-xs text-gray-500">Each restaurant has its own menu, Veg/Non-Veg kitchen classification, hours, delivery rules and orders.</p>${A.btn('+ Add restaurant', { act: 'new-rest', cls: 'shrink-0' })}</div><div class="space-y-3">${restList.map((r, i) => A.card('', `<div class="flex gap-3 ${r.is_active ? '' : 'opacity-70'}">${pic(r.logo_url, 'w-14 h-14')}<div class="flex-1 min-w-0"><div class="flex flex-wrap items-center gap-1.5"><h2 class="font-display font-extrabold">${esc(r.name)}</h2>${r.food_scope === 'non_veg' ? A.badge('🍗 Non-Veg', 'red') : r.food_scope === 'both' ? A.badge('🌿🍗 Veg & Non-Veg', 'amber') : A.badge('🌿 Pure Veg', 'green')}${r.is_active ? A.badge('Active', 'green') : A.badge('Inactive', 'gray')}${r.online_ordering_enabled ? '' : A.badge('Ordering paused', 'amber')}${r.is_featured ? A.badge('Featured', 'violet') : ''}</div>
-      <p class="text-xs text-gray-500">${esc(r.cuisine_text || '')} ${r.area ? '• ' + esc(r.area) : ''}</p><p class="text-xs text-gray-600 mt-1">${num(r.item_count)} dishes • ${num(r.category_count)} categories • ${num(r.order_count)} orders • min order ${inr(r.min_order_value)} • ${r.delivery_charge === null ? 'default delivery charge' : 'delivery ' + inr(r.delivery_charge)}</p></div>
-      <span class="flex flex-col shrink-0"><button type="button" data-act="mv-rest" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} class="w-7 h-5 text-xs disabled:opacity-30" aria-label="Move up">▲</button><button type="button" data-act="mv-rest" data-i="${i}" data-d="1" ${i === restList.length - 1 ? 'disabled' : ''} class="w-7 h-5 text-xs disabled:opacity-30" aria-label="Move down">▼</button></span></div>
-      <div class="flex flex-wrap gap-2 mt-3">${A.btn('Edit', { act: 'edit-rest', data: `data-id="${r.id}"`, kind: 'dark' })}${A.btn(r.online_ordering_enabled ? 'Pause ordering' : 'Resume ordering', { act: 'rest-flag', kind: 'ghost', data: `data-id="${r.id}" data-k="online_ordering_enabled"` })}${A.btn(r.is_active ? 'Deactivate' : 'Activate', { act: 'rest-flag', kind: 'ghost', data: `data-id="${r.id}" data-k="is_active"` })}${r.order_count === 0 ? A.btn('Delete', { act: 'del-rest', kind: 'danger', data: `data-id="${r.id}"` }) : ''}<a href="#/menu" data-act="menu-for" data-id="${r.id}" class="px-4 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-extrabold">Manage menu</a></div>`)).join('')}</div>${restList.length ? '' : A.card('', A.empty('🏪', 'No restaurants yet.'))}`;
+    const [rs, zr] = await Promise.all([A.loadRestaurants(true), A.api('/zones').catch(() => ({ zones: [] }))]);
+    restList = rs;
+    adminZonesCache = (zr.zones || []).filter((z) => z.is_active && !z.is_custom_area);
+    const f = A.state.restFilter || '';
+    const shown = restList.filter((r) => (f === 'restaurant' ? (!r.vendor_type || r.vendor_type === 'restaurant') : f === 'local' ? (r.vendor_type && r.vendor_type !== 'restaurant') : true));
+    const pills = [['', `All (${restList.length})`], ['restaurant', '🏪 Restaurants'], ['local', '🛒 Local Food & Stalls']].map(([k, l]) => `<button type="button" data-act="rest-vtype" data-v="${k}" class="px-3 py-1.5 rounded-xl text-xs font-extrabold border ${f === k ? 'bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal' : 'bg-white border-bhookzy-border text-gray-700'}">${l}</button>`).join('');
+    root.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 mb-3"><div class="flex flex-wrap gap-1.5">${pills}</div>${A.btn('+ Add restaurant / vendor', { act: 'new-rest', cls: 'shrink-0' })}</div><div class="space-y-3">${shown.map((r, i) => A.card('', `<div class="flex gap-3 ${r.is_active ? '' : 'opacity-70'}">${pic(r.logo_url, 'w-14 h-14')}<div class="flex-1 min-w-0"><div class="flex flex-wrap items-center gap-1.5"><h2 class="font-display font-extrabold">${esc(r.name)}</h2>${vendorBadge(r.vendor_type)}${r.food_scope === 'non_veg' ? A.badge('🍗 Non-Veg', 'red') : r.food_scope === 'both' ? A.badge('🌿🍗 Veg & Non-Veg', 'amber') : A.badge('🌿 Pure Veg', 'green')}${r.is_active ? A.badge('Active', 'green') : A.badge('Inactive', 'gray')}${r.online_ordering_enabled ? '' : A.badge('Ordering paused', 'amber')}${r.is_featured ? A.badge('Featured', 'violet') : ''}</div>
+      <p class="text-xs text-gray-500">${esc(r.cuisine_text || '')} ${r.area ? '• 📍 ' + esc(r.area) : ''}${(r.service_areas || []).length ? ` (${esc(r.service_areas.join(', '))})` : ''}</p><p class="text-xs text-gray-600 mt-1">${num(r.item_count)} dishes • ${num(r.category_count)} categories • ${num(r.order_count)} orders • min order ${inr(r.min_order_value)} • ${r.delivery_charge === null ? 'default delivery charge' : 'delivery ' + inr(r.delivery_charge)}</p></div>
+      <span class="flex flex-col shrink-0"><button type="button" data-act="mv-rest" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} class="w-7 h-5 text-xs disabled:opacity-30" aria-label="Move up">▲</button><button type="button" data-act="mv-rest" data-i="${i}" data-d="1" ${i === shown.length - 1 ? 'disabled' : ''} class="w-7 h-5 text-xs disabled:opacity-30" aria-label="Move down">▼</button></span></div>
+      <div class="flex flex-wrap gap-2 mt-3">${A.btn('Edit', { act: 'edit-rest', data: `data-id="${r.id}"`, kind: 'dark' })}${A.btn(r.online_ordering_enabled ? 'Pause ordering' : 'Resume ordering', { act: 'rest-flag', kind: 'ghost', data: `data-id="${r.id}" data-k="online_ordering_enabled"` })}${A.btn(r.is_active ? 'Deactivate' : 'Activate', { act: 'rest-flag', kind: 'ghost', data: `data-id="${r.id}" data-k="is_active"` })}${r.order_count === 0 ? A.btn('Delete', { act: 'del-rest', kind: 'danger', data: `data-id="${r.id}"` }) : ''}<a href="#/menu" data-act="menu-for" data-id="${r.id}" class="px-4 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-extrabold">Manage menu</a></div>`)).join('')}</div>${shown.length ? '' : A.card('', A.empty('🏪', 'No outlets match this filter.'))}`;
   },
 };
+A.actions['rest-vtype'] = (el) => { A.state.restFilter = el.dataset.v || ''; A.route(); };
 A.actions['menu-for'] = (el) => { A.state.m.restaurant_id = el.dataset.id; A.state.m.category_id = ''; A.state.m.tab = 'dishes'; };
 A.actions['mv-rest'] = async (el) => { const i = Number(el.dataset.i); const j = i + Number(el.dataset.d); if (j < 0 || j >= restList.length) return; const ids = restList.map((r) => r.id); [ids[i], ids[j]] = [ids[j], ids[i]]; try { await A.api('/restaurants/reorder', { method: 'POST', body: { ids } }); A.route(); } catch (e) { A.fail(e); } };
 A.actions['rest-flag'] = async (el) => {
@@ -183,11 +202,18 @@ A.actions['rm-cphone'] = (el) => { const box = el.closest('#contactRows'); if ($
 function openRest(r) {
   const hrs = r ? r.hours : DAYS.map((_, d) => ({ day_of_week: d, opens_at: '17:00', closes_at: '22:30', is_closed: false }));
   const phones = r && Array.isArray(r.contact_numbers) && r.contact_numbers.length ? r.contact_numbers : (r?.phone ? [r.phone] : ['']);
-  restModal = A.modal({ title: r ? `Edit ${r.name}` : 'Add restaurant', wide: true, body: `<form data-submit="save-rest" data-id="${r ? r.id : ''}" class="space-y-4"><input type="hidden" name="sort_order" value="${r ? r.sort_order : restList.length * 10 + 10}">
-    <div class="grid sm:grid-cols-3 gap-3">${A.field('Restaurant name', 'name', r?.name, { required: true, max: 80 })}${A.field('Cuisine line', 'cuisine_text', r?.cuisine_text, { max: 160, placeholder: 'North Indian • Biryani • Chinese' })}${A.select('Kitchen Food World', 'food_scope', [['veg', '🌿 Pure Veg Only'], ['non_veg', '🍗 Non-Veg Kitchen'], ['both', '🌿🍗 Both Veg & Non-Veg']], r?.food_scope || 'veg')}</div>
+  const areaNames = [...new Set(adminZonesCache.map((z) => String(z.short_name || z.name || '').replace(/,\s*ranchi$/i, '').trim()).filter(Boolean))];
+  const fallbackAreas = areaNames.length ? areaNames : ['Morabadi', 'Lalpur', 'Kanke Road', 'Harmu', 'Main Road', 'Doranda'];
+  const curAreas = new Set(Array.isArray(r?.service_areas) ? r.service_areas : []);
+  restModal = A.modal({ title: r ? `Edit ${r.name}` : 'Add restaurant / local vendor', wide: true, body: `<form data-submit="save-rest" data-id="${r ? r.id : ''}" class="space-y-4"><input type="hidden" name="sort_order" value="${r ? r.sort_order : restList.length * 10 + 10}">
+    <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">${A.field('Outlet / Kitchen name', 'name', r?.name, { required: true, max: 80 })}${A.select('Vendor Type', 'vendor_type', VENDOR_TYPES, r?.vendor_type || 'restaurant')}${A.select('Kitchen Food World', 'food_scope', [['veg', '🌿 Pure Veg Only'], ['non_veg', '🍗 Non-Veg Kitchen'], ['both', '🌿🍗 Both Veg & Non-Veg']], r?.food_scope || 'veg')}${A.field('Cuisine line', 'cuisine_text', r?.cuisine_text, { max: 160, placeholder: 'Chaat • Momos • North Indian' })}</div>
     ${A.textarea('Short description', 'description', r?.description, { rows: 2, max: 600 })}
     <div class="grid sm:grid-cols-2 gap-3">${A.imageField('Logo', 'logo_url', r?.logo_url)}${A.imageField('Cover image', 'cover_url', r?.cover_url)}</div>
-    <div class="grid sm:grid-cols-2 gap-3">${A.field('Area', 'area', r?.area, { max: 80 })}${A.field('Address', 'address', r?.address, { max: 240 })}</div>
+    <div class="grid sm:grid-cols-2 gap-3">${A.field('Primary Area (e.g. Morabadi, Lalpur)', 'area', r?.area, { max: 80, attrs: 'list="adminAreasDatalist"' })}<datalist id="adminAreasDatalist">${fallbackAreas.map((a) => `<option value="${esc(a)}">`).join('')}</datalist>${A.field('Address', 'address', r?.address, { max: 240 })}</div>
+    <div class="p-3 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-1.5">
+      <span class="block text-xs font-bold text-gray-700">Discovery &amp; Service Areas (Localities served by this outlet)</span>
+      <div class="flex flex-wrap gap-3">${fallbackAreas.map((a) => `<label class="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input type="checkbox" data-f="sarea" value="${esc(a)}" ${curAreas.has(a) ? 'checked' : ''} class="w-4 h-4 accent-bhookzy-orange"> <span>${esc(a)}</span></label>`).join('')}</div>
+    </div>
     <div class="grid sm:grid-cols-2 gap-3">
       <div class="space-y-1.5"><div class="flex items-center justify-between"><span class="text-xs font-bold text-gray-700">Contact numbers</span>${A.btn('+ Add number', { act: 'add-cphone', kind: 'ghost' })}</div><div id="contactRows" class="space-y-1.5">${phones.map(contactRow).join('')}</div></div>
       <div>${A.field('Google Maps link', 'maps_url', r?.maps_url, { type: 'url', max: 500, placeholder: 'https://maps.google.com/?q=...', hint: 'Shown on the restaurant card on the website.' })}</div>
@@ -196,15 +222,16 @@ function openRest(r) {
       <div class="flex flex-wrap gap-x-5">${A.check('Delivery available', 'delivery_available', r ? r.delivery_available : true)}${A.check('Accepting online orders', 'online_ordering_enabled', r ? r.online_ordering_enabled : true)}${A.check('Active (shown on website)', 'is_active', r ? r.is_active : true)}${A.check('Featured', 'is_featured', r?.is_featured)}</div></section>
     <section class="p-3 rounded-xl border border-bhookzy-border"><h3 class="text-sm font-extrabold mb-2">Opening hours</h3><div class="space-y-1.5" id="hoursGrid">${[1, 2, 3, 4, 5, 6, 0].map((d) => { const h = hrs.find((x) => x.day_of_week === d); return `<div class="flex items-center gap-2 text-xs" data-hrow data-d="${d}"><span class="w-20 font-bold">${DAYS[d]}</span><label class="flex items-center gap-1"><input type="checkbox" data-f="closed" ${h.is_closed ? 'checked' : ''} class="w-4 h-4 accent-bhookzy-orange"> Closed</label><input type="time" data-f="open" value="${h.opens_at}" class="${INP} !w-auto" aria-label="${DAYS[d]} opens"><span>to</span><input type="time" data-f="close" value="${h.closes_at}" class="${INP} !w-auto" aria-label="${DAYS[d]} closes"></div>`; }).join('')}</div><p class="text-[11px] text-gray-500 mt-1.5">If closing time is earlier than opening time (e.g. 18:00 → 01:00) it means after midnight.</p></section>
     <details class="text-sm"><summary class="cursor-pointer text-xs font-extrabold text-gray-600">More (map position, rating)</summary><div class="grid sm:grid-cols-4 gap-3 mt-2">${A.field('Latitude', 'latitude', r?.latitude ?? '', { type: 'number', step: 'any' })}${A.field('Longitude', 'longitude', r?.longitude ?? '', { type: 'number', step: 'any' })}${A.field('Rating (0–5)', 'rating', r?.rating ?? '', { type: 'number', step: '0.1', min: 0, hint: 'Leave blank to hide' })}${A.field('Rating note', 'rating_count_text', r?.rating_count_text, { max: 40, placeholder: 'e.g. 120+ ratings' })}</div></details>
-    <div class="sticky -bottom-4 sm:-bottom-5 -mx-4 sm:-mx-5 px-4 sm:px-5 pb-4 sm:pb-5 pt-3 bg-white border-t border-bhookzy-border">${A.btn(r ? 'Save restaurant' : 'Add restaurant', { type: 'submit', cls: 'w-full' })}</div></form>` });
+    <div class="sticky -bottom-4 sm:-bottom-5 -mx-4 sm:-mx-5 px-4 sm:px-5 pb-4 sm:pb-5 pt-3 bg-white border-t border-bhookzy-border">${A.btn(r ? 'Save outlet' : 'Add outlet', { type: 'submit', cls: 'w-full' })}</div></form>` });
 }
 A.submits['save-rest'] = async (f) => {
   const d = A.formData(f); const id = f.dataset.id; const btn = $('button[type=submit]', f); btn.disabled = true;
   const contact_numbers = $$('[data-f=cphone]', f).map((el) => el.value.trim()).filter(Boolean);
+  const service_areas = $$('[data-f=sarea]', f).filter((el) => el.checked).map((el) => el.value);
   const hours = $$('[data-hrow]', f).map((row) => ({ day_of_week: Number(row.dataset.d), opens_at: $('[data-f=open]', row).value || '17:00', closes_at: $('[data-f=close]', row).value || '22:30', is_closed: $('[data-f=closed]', row).checked })).sort((a, b) => a.day_of_week - b.day_of_week);
   try {
-    const r = await A.api(id ? '/restaurants/' + id : '/restaurants', { method: id ? 'PUT' : 'POST', body: { ...d, contact_numbers, phone: contact_numbers[0] || '' } });
+    const r = await A.api(id ? '/restaurants/' + id : '/restaurants', { method: id ? 'PUT' : 'POST', body: { ...d, contact_numbers, phone: contact_numbers[0] || '', service_areas } });
     await A.api(`/restaurants/${r.restaurant.id}/hours`, { method: 'PUT', body: { hours } });
-    restModal.close(); A.toast('Restaurant saved'); A.restaurantsCache = null; A.route();
+    restModal.close(); A.toast('Outlet saved'); A.restaurantsCache = null; A.route();
   } catch (e) { A.fail(e); } finally { btn.disabled = false; }
 };

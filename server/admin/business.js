@@ -161,6 +161,7 @@ const SETTINGS_SCHEMAS = {
     show_bestseller_carousel: bool.default(true),
     carousel_interval_sec: z.coerce.number().int().min(2).max(15).default(3),
     show_trust_section: bool.default(true),
+    show_local_food_section: bool.default(true),
     show_app_install_card: bool.default(true),
     show_delivery_partner_join: bool.default(true),
     show_restaurant_partner_join: bool.default(true),

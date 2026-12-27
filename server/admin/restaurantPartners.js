@@ -188,19 +188,23 @@ router.post('/tickets/:id', asyncH(async (req, res) => {
 
 router.get('/', asyncH(async (req, res) => {
   const status = req.query.status && ['pending', 'approved', 'rejected', 'suspended'].includes(req.query.status) ? req.query.status : null;
+  const vendorType = req.query.vendor_type && ['restaurant', 'local_restaurant', 'street_stall', 'food_cart', 'food_outlet', 'local'].includes(req.query.vendor_type) ? req.query.vendor_type : null;
   const q = req.query.q ? String(req.query.q).trim() : '';
   const params = [];
   const conds = [];
   if (status) { params.push(status); conds.push(`rp.status = $${params.length}`); }
+  if (vendorType === 'local') { conds.push(`rp.vendor_type <> 'restaurant'`); }
+  else if (vendorType) { params.push(vendorType); conds.push(`rp.vendor_type = $${params.length}`); }
   if (q) {
     params.push(`%${q.replace(/[%_\\]/g, '\\$&')}%`);
     const n = params.length;
-    conds.push(`(rp.partner_code ILIKE $${n} OR rp.restaurant_name ILIKE $${n} OR rp.owner_name ILIKE $${n} OR rp.phone LIKE $${n})`);
+    conds.push(`(rp.partner_code ILIKE $${n} OR rp.restaurant_name ILIKE $${n} OR rp.owner_name ILIKE $${n} OR rp.city_area ILIKE $${n} OR rp.phone LIKE $${n})`);
   }
   const where = conds.length ? conds.join(' AND ') : '1=1';
 
   const rows = (await db.query(
     `SELECT rp.id, rp.partner_code, rp.owner_name, rp.restaurant_name, rp.phone, rp.email, rp.city_area,
+            rp.vendor_type, rp.food_scope, rp.service_areas,
             rp.fssai_number, rp.pan_number, rp.aadhaar_masked, rp.restaurant_id, rp.is_online,
             rp.status, rp.rejection_reason, rp.verified_at, rp.created_at,
             r.name AS linked_restaurant_name,
@@ -239,8 +243,9 @@ router.get('/:id', asyncH(async (req, res) => {
   delete partner.password_hash;
   delete partner.aadhaar_hash;
   const docs = (await db.query('SELECT doc_type, size_bytes, created_at FROM restaurant_partner_documents WHERE partner_id = $1', [partnerId])).rows;
-  const restaurants = (await db.query('SELECT id, name, area FROM restaurants ORDER BY sort_order, id')).rows;
-  res.json({ partner, docs, restaurants });
+  const restaurants = (await db.query('SELECT id, name, area, vendor_type, food_scope FROM restaurants ORDER BY sort_order, id')).rows;
+  const areas = (await db.query('SELECT id, name, short_name FROM delivery_zones WHERE is_active AND NOT is_custom_area ORDER BY sort_order, id')).rows;
+  res.json({ partner, docs, restaurants, areas });
 }));
 
 router.get('/:id/documents/:docType', asyncH(async (req, res) => {
@@ -267,9 +272,13 @@ router.post('/:id/status', requireOwner, asyncH(async (req, res) => {
     status: z.enum(['pending', 'approved', 'rejected', 'suspended']),
     reason: optText(300),
     restaurant_id: z.union([id, z.null()]).optional(),
+    vendor_type: z.enum(['restaurant', 'local_restaurant', 'street_stall', 'food_cart', 'food_outlet']).optional(),
+    food_scope: z.enum(['veg', 'non_veg', 'both']).optional(),
+    city_area: optText(80),
+    service_areas: z.array(text(2, 80)).max(25).optional(),
   }), req.body);
   if (['rejected', 'suspended'].includes(b.status) && !b.reason) {
-    throw badRequest('Please enter a reason for rejecting or suspending this restaurant partner.', 'REASON_REQUIRED');
+    throw badRequest('Please enter a reason for rejecting or suspending this vendor partner.', 'REASON_REQUIRED');
   }
 
   let savedPhotoUrl = null;
@@ -290,6 +299,11 @@ router.post('/:id/status', requireOwner, asyncH(async (req, res) => {
     const cur = (await client.query('SELECT * FROM restaurant_partners WHERE id = $1 FOR UPDATE', [partnerId])).rows[0];
     if (!cur) throw notFound('Restaurant partner not found.');
 
+    const nextType = b.vendor_type || cur.vendor_type || 'restaurant';
+    const nextScope = b.food_scope || cur.food_scope || 'veg';
+    const nextArea = b.city_area || cur.city_area;
+    const nextAreas = b.service_areas !== undefined ? b.service_areas : (Array.isArray(cur.service_areas) ? cur.service_areas : []);
+
     let restId = b.restaurant_id !== undefined ? b.restaurant_id : cur.restaurant_id;
 
     if (b.status === 'approved') {
@@ -301,15 +315,18 @@ router.post('/:id/status', requireOwner, asyncH(async (req, res) => {
           const exists = await client.query('SELECT id FROM restaurants WHERE slug = $1', [cand]);
           if (!exists.rows[0]) { slug = cand; break; }
         }
+        const defaultDesc = nextType === 'restaurant'
+          ? 'Fresh Kitchen on Bhookzy'
+          : 'Fresh Local Food & Street Specialties on Bhookzy';
         const restRow = (await client.query(
           `INSERT INTO restaurants (
-             slug, name, description, cuisine_text, logo_url, cover_url, address, area, phone, contact_numbers, maps_url,
+             slug, name, description, cuisine_text, food_scope, vendor_type, logo_url, cover_url, address, area, service_areas, phone, contact_numbers, maps_url,
              is_active, online_ordering_enabled, delivery_available
-           ) VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9::jsonb,$10,true,true,true)
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9,$10::text[],$11,$12::jsonb,$13,true,true,true)
            RETURNING id`,
           [
-            slug, cur.restaurant_name, cur.description || '100% Pure Veg Kitchen on Bhookzy', cur.cuisine_text || 'Pure Veg Indian',
-            savedPhotoUrl, cur.address, cur.city_area, cur.phone, JSON.stringify([cur.phone]), cur.maps_url || null,
+            slug, cur.restaurant_name, cur.description || defaultDesc, cur.cuisine_text || 'Local & Fresh Food',
+            nextScope, nextType, savedPhotoUrl, cur.address, nextArea, nextAreas, cur.phone, JSON.stringify([cur.phone]), cur.maps_url || null,
           ],
         )).rows[0];
         restId = restRow.id;
@@ -318,7 +335,17 @@ router.post('/:id/status', requireOwner, asyncH(async (req, res) => {
           [restId],
         );
       } else {
-        await client.query(`UPDATE restaurants SET is_active = true, online_ordering_enabled = true WHERE id = $1`, [restId]);
+        await client.query(
+          `UPDATE restaurants
+              SET is_active = true,
+                  online_ordering_enabled = true,
+                  vendor_type = $2,
+                  food_scope = $3,
+                  area = COALESCE($4, area),
+                  service_areas = $5::text[]
+            WHERE id = $1`,
+          [restId, nextType, nextScope, nextArea || null, nextAreas],
+        );
       }
       await bumpMenuVersion(client);
     } else if (['rejected', 'suspended'].includes(b.status)) {
@@ -334,12 +361,16 @@ router.post('/:id/status', requireOwner, asyncH(async (req, res) => {
           SET status = $2,
               rejection_reason = $3,
               restaurant_id = $4,
+              vendor_type = $5,
+              food_scope = $6,
+              city_area = COALESCE($7, city_area),
+              service_areas = $8::text[],
               is_online = CASE WHEN $2 = 'approved' THEN true ELSE false END,
-              verified_by = CASE WHEN $2 = 'approved' THEN $5 ELSE verified_by END,
+              verified_by = CASE WHEN $2 = 'approved' THEN $9 ELSE verified_by END,
               verified_at = CASE WHEN $2 = 'approved' THEN now() ELSE verified_at END
         WHERE id = $1
-        RETURNING id, partner_code, restaurant_name, restaurant_id, status, rejection_reason`,
-      [partnerId, b.status, b.status === 'approved' ? null : (b.reason || null), restId, req.admin.id],
+        RETURNING id, partner_code, restaurant_name, restaurant_id, vendor_type, food_scope, city_area, service_areas, status, rejection_reason`,
+      [partnerId, b.status, b.status === 'approved' ? null : (b.reason || null), restId, nextType, nextScope, nextArea || null, nextAreas, req.admin.id],
     )).rows[0];
   });
 

@@ -10,9 +10,12 @@
     program: null,
     business: null,
     branding: null,
+    areas: [],
+    defaultVendorType: 'restaurant',
     partner: null,
     dash: null,
     ff: null,
+    editDish: null,
     guestView: 'overview', // 'overview' | 'register' | 'login'
     dashTab: 'orders', // 'orders' | 'flash' | 'menu' | 'wallet' | 'support' | 'policies'
     knownOrderIds: new Set(),
@@ -22,6 +25,15 @@
     swReg: null,
     notifPerm: (typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'),
   };
+
+  const VENDOR_TYPES = [
+    ['restaurant', '🏪 Restaurant / Cloud Kitchen'],
+    ['local_restaurant', '🍛 Local Restaurant / Dhaba'],
+    ['street_stall', '🛒 Street Food Stall'],
+    ['food_cart', '🚐 Food Cart / Thela'],
+    ['food_outlet', '🥘 Local Food Outlet'],
+  ];
+  const vendorTypeLabel = (k) => (VENDOR_TYPES.find((x) => x[0] === k) || VENDOR_TYPES[0])[1];
 
   function toast(msg, isErr) {
     const el = $('toast');
@@ -283,34 +295,34 @@
     const share = Number(prog.partner_share_pct ?? 85);
     const fee = 100 - share;
     const reqDocs = [
-      'Restaurant / Kitchen Name',
-      '14-Digit FSSAI Licence Number',
-      'Owner Name, Mobile Number & Email ID',
-      'Complete Kitchen Address & Locality',
-      'No lengthy document uploads needed — fast 30-second signup!',
+      'Outlet / Stall / Restaurant Name',
+      'Vendor Type (Restaurant, Local Stall, Food Cart, Outlet)',
+      '14-Digit FSSAI Number (Optional for Street Stalls & Food Carts)',
+      'Owner Name, Mobile Number, Email & Ranchi Locality',
+      'Veg / Non-Veg Food Classification & Service Areas',
     ];
     return `
       <section class="rounded-3xl bg-gradient-to-br from-bhookzy-charcoal via-[#231917] to-[#3B1712] text-white p-5 sm:p-7 shadow-xl border border-amber-400/20">
         <div class="grid md:grid-cols-12 gap-6 items-center">
           <div class="md:col-span-7 space-y-3">
             <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[11px] font-extrabold">
-              🏪 Restaurant Partner Program – List Your Kitchen
+              🏪 Vendor &amp; Restaurant Partner Program
             </span>
             <h1 class="font-display text-2xl sm:text-3xl font-extrabold leading-tight">
-              Keep <span class="text-amber-300">${share}% of Every Order</span> & Reach Pure-Veg Customers Online
+              Keep <span class="text-amber-300">${share}% of Every Order</span> — Restaurants, Local Food &amp; Street Stalls
             </h1>
             <p class="text-xs sm:text-sm text-gray-200 leading-relaxed">
-              Manage your dishes, toggle stock live, receive instant mobile order alerts, and withdraw earnings directly to your Bank or UPI. On ₹100 net food value, <strong>₹${share} is yours</strong> and ₹${fee} platform fee applies.
+              Whether you run a full Restaurant, Cloud Kitchen, Street Food Stall, or Food Cart in Ranchi — publish your menu, accept orders in real time, and get direct payouts. On ₹100 net food value, <strong>₹${share} is yours</strong> and ₹${fee} platform fee applies.
             </p>
             <div class="flex flex-wrap gap-2.5 pt-1">
-              <button type="button" data-act="guest-tab" data-view="register" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs sm:text-sm font-extrabold shadow-lg">Register Your Kitchen →</button>
-              <button type="button" data-act="guest-tab" data-view="login" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold border border-white/20">Kitchen Sign In</button>
+              <button type="button" data-act="guest-tab" data-view="register" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs sm:text-sm font-extrabold shadow-lg">Register Restaurant / Local Stall →</button>
+              <button type="button" data-act="guest-tab" data-view="login" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold border border-white/20">Vendor Sign In</button>
             </div>
             <p class="text-[11px] text-amber-200/90 pt-1">ⓘ ${esc(prog.policy_notice || '')}</p>
           </div>
           <div class="md:col-span-5 grid grid-cols-2 gap-3">
             <div class="rounded-2xl bg-white/10 border border-emerald-400/40 p-4 text-center">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Kitchen Share</div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Vendor Share</div>
               <div class="font-display text-4xl font-extrabold text-white mt-1">${share}%</div>
               <div class="text-[11px] text-gray-200 mt-1">Net food value</div>
             </div>
@@ -325,18 +337,18 @@
       ${renderGuestNav()}
       <div class="grid md:grid-cols-12 gap-4">
         <section class="md:col-span-5 bg-white rounded-3xl border border-bhookzy-border p-5 space-y-3 shadow-sm">
-          <h2 class="font-display font-extrabold text-base">Simple Partner Onboarding</h2>
+          <h2 class="font-display font-extrabold text-base">Simple Vendor Onboarding</h2>
           <ul class="space-y-2">${reqDocs.map((d) => `<li class="flex items-start gap-2 text-xs font-semibold text-gray-700"><span class="text-emerald-600 font-extrabold">✓</span><span>${esc(d)}</span></li>`).join('')}</ul>
-          <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-[11px] text-emerald-900 font-semibold">⚡ Quick Setup: Only your Restaurant Name and FSSAI Licence Number are required — no document uploads needed!</div>
-          <button type="button" data-act="guest-tab" data-view="register" class="w-full py-3 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold shadow">Register Your Restaurant →</button>
+          <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-[11px] text-emerald-900 font-semibold">⚡ Fast Local Onboarding: Street stalls &amp; food carts can register even without a 14-digit FSSAI certificate!</div>
+          <button type="button" data-act="guest-tab" data-view="register" class="w-full py-3 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold shadow">Register Your Outlet →</button>
         </section>
         <section class="md:col-span-7 bg-white rounded-3xl border border-bhookzy-border p-5 space-y-3 shadow-sm">
           <div class="flex items-center justify-between gap-2 border-b border-bhookzy-border pb-3">
             <div>
-              <h2 class="font-display font-extrabold text-base">Restaurant Partner – Terms & Conditions</h2>
+              <h2 class="font-display font-extrabold text-base">Vendor &amp; Restaurant Partner – Terms &amp; Conditions</h2>
               <p class="text-[11px] text-gray-500">Company Policy · Version ${esc(prog.policy_version || '1.0')}</p>
             </div>
-            <span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-extrabold">Pure-Veg Standard</span>
+            <span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-extrabold">Veg &amp; Non-Veg</span>
           </div>
           <div class="max-h-[420px] overflow-y-auto pr-1">${renderTermsHtml(prog.terms_text)}</div>
         </section>
@@ -346,43 +358,57 @@
 
   function renderRegisterForm() {
     const prog = STATE.program || {};
+    const areas = (STATE.areas || []).map((a) => String(a.short_name || a.name || '').replace(/,\s*ranchi$/i, '').trim()).filter(Boolean);
+    const defaultAreas = areas.length ? areas : ['Morabadi', 'Lalpur', 'Kanke Road', 'Harmu', 'Main Road', 'Doranda'];
     const cls = 'mt-1 w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange';
     return `
       ${renderGuestNav()}
       <form data-submit="register" class="bg-white rounded-3xl border border-bhookzy-border p-5 sm:p-7 space-y-5 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-bhookzy-border pb-4">
           <div>
-            <h2 class="font-display font-extrabold text-xl">Quick Restaurant Partner Registration</h2>
-            <p class="text-xs text-gray-500 mt-0.5">Just enter your Restaurant Name and FSSAI Licence Number — no document uploads required. Share: <strong>${Number(prog.partner_share_pct ?? 85)}%</strong> to your kitchen.</p>
+            <h2 class="font-display font-extrabold text-xl">Vendor &amp; Restaurant Registration</h2>
+            <p class="text-xs text-gray-500 mt-0.5">Open for Restaurants, Local Restaurants, Street Food Stalls, Food Carts &amp; Outlets. Share: <strong>${Number(prog.partner_share_pct ?? 85)}%</strong> to your outlet.</p>
           </div>
-          <span class="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">⚡ No Docs Needed</span>
+          <span class="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">⚡ Fast Approval</span>
         </div>
 
         <div class="grid sm:grid-cols-2 gap-3.5">
-          <label class="block"><span class="text-xs font-bold text-gray-700">Restaurant / Cloud Kitchen Name *</span><input name="restaurant_name" required minlength="2" maxlength="80" placeholder="e.g. Shudh Rasoi Kitchen" class="${cls}"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">14-Digit FSSAI Licence Number *</span><input name="fssai_number" required inputmode="numeric" maxlength="14" placeholder="14-digit FSSAI number" class="${cls}"></label>
+          <label class="block"><span class="text-xs font-bold text-gray-700">Vendor / Outlet Type *</span>
+            <select name="vendor_type" id="regVendorTypeSel" class="${cls}">${VENDOR_TYPES.map(([v, l]) => `<option value="${v}" ${STATE.defaultVendorType === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+          </label>
+          <label class="block"><span class="text-xs font-bold text-gray-700">Food Menu Classification *</span>
+            <select name="food_scope" class="${cls}"><option value="veg">🌿 Pure Veg Only</option><option value="non_veg">🍗 Non-Veg Only</option><option value="both">🌿🍗 Both Veg &amp; Non-Veg</option></select>
+          </label>
+          <label class="block"><span class="text-xs font-bold text-gray-700">Outlet / Stall / Restaurant Name *</span><input name="restaurant_name" required minlength="2" maxlength="80" placeholder="e.g. Sharma Chaat Stall / Shudh Rasoi" class="${cls}"></label>
+          <label class="block"><span class="text-xs font-bold text-gray-700">FSSAI Licence Number <span id="fssaiHint" class="text-[11px] font-normal text-gray-500">(14 digits · Optional for stalls)</span></span><input name="fssai_number" id="regFssaiInput" inputmode="numeric" maxlength="14" placeholder="14-digit FSSAI (optional for street stalls)" class="${cls}"></label>
           <label class="block"><span class="text-xs font-bold text-gray-700">Owner Full Name *</span><input name="owner_name" required minlength="2" maxlength="80" placeholder="Owner name" class="${cls}"></label>
           <label class="block"><span class="text-xs font-bold text-gray-700">Mobile Number (10 digits) *</span><input name="phone" type="tel" required placeholder="9876543210" class="${cls}"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">Email ID *</span><input name="email" type="email" required placeholder="kitchen@example.com" class="${cls}"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">Locality / Area *</span><input name="city_area" required minlength="2" maxlength="80" placeholder="e.g. Kanke Road, Ranchi" class="${cls}"></label>
-          <label class="block sm:col-span-2"><span class="text-xs font-bold text-gray-700">Complete Kitchen Address *</span><input name="address" required minlength="5" maxlength="300" placeholder="Shop/Floor, Road, Landmark, City" class="${cls}"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">Cuisine Specialties (Optional)</span><input name="cuisine_text" maxlength="160" placeholder="Pure Veg Thali, North Indian, Chinese" class="${cls}"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">UPI ID for Payouts (Optional)</span><input name="upi_id" placeholder="kitchen@okaxis (can add later)" class="${cls}"></label>
+          <label class="block"><span class="text-xs font-bold text-gray-700">Email ID *</span><input name="email" type="email" required placeholder="vendor@example.com" class="${cls}"></label>
+          <label class="block"><span class="text-xs font-bold text-gray-700">Primary Ranchi Locality / Area *</span>
+            <select name="city_area" class="${cls}">${defaultAreas.map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join('')}<option value="Other Ranchi">Other Ranchi Locality</option></select>
+          </label>
+          <div class="sm:col-span-2 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border p-3 space-y-1.5">
+            <span class="block text-xs font-bold text-gray-700">Areas Where Customers Can Discover &amp; Order From You (Optional)</span>
+            <div class="flex flex-wrap gap-2.5">${defaultAreas.map((a) => `<label class="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 cursor-pointer"><input type="checkbox" name="service_area_opt" value="${esc(a)}" class="w-4 h-4 accent-bhookzy-orange"> <span>${esc(a)}</span></label>`).join('')}</div>
+          </div>
+          <label class="block sm:col-span-2"><span class="text-xs font-bold text-gray-700">Complete Stall / Kitchen Address *</span><input name="address" required minlength="5" maxlength="300" placeholder="Shop/Cart location, Road, Landmark, Ranchi" class="${cls}"></label>
+          <label class="block"><span class="text-xs font-bold text-gray-700">Food Specialties (Optional)</span><input name="cuisine_text" maxlength="160" placeholder="Chaat, Momos, Rolls, Biryani, Thali" class="${cls}"></label>
+          <label class="block"><span class="text-xs font-bold text-gray-700">UPI ID for Payouts (Optional)</span><input name="upi_id" placeholder="vendor@okaxis (can add later)" class="${cls}"></label>
           <label class="block sm:col-span-2"><span class="text-xs font-bold text-gray-700">Create Dashboard Password (min 8 chars, letters + number) *</span>
             <div class="relative mt-1"><input name="password" type="password" required minlength="8" class="w-full px-3 py-2.5 pr-16 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold"><button type="button" data-act="toggle-pw" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-extrabold text-gray-600 px-2 py-1">Show</button></div></label>
         </div>
 
         <div class="rounded-2xl bg-[#FAF8F5] border border-bhookzy-border p-4 space-y-3">
-          <div class="text-xs font-extrabold">Restaurant Partner Terms & Conditions (v${esc(prog.policy_version || '1.0')})</div>
+          <div class="text-xs font-extrabold">Vendor &amp; Restaurant Partner Terms &amp; Conditions (v${esc(prog.policy_version || '1.0')})</div>
           <div class="max-h-40 overflow-y-auto bg-white rounded-xl border border-bhookzy-border p-3">${renderTermsHtml(prog.terms_text)}</div>
           <label class="flex items-start gap-2.5 cursor-pointer">
             <input name="terms_accepted" type="checkbox" value="true" required class="mt-0.5 w-4 h-4 accent-bhookzy-crimson">
-            <span class="text-xs font-bold text-gray-800">I confirm 100% pure-veg compliance and accept the Restaurant Partner Terms & Conditions (${Number(prog.partner_share_pct ?? 85)}% Kitchen Share).</span>
+            <span class="text-xs font-bold text-gray-800">I confirm hygienic food preparation standards and accept the Partner Terms &amp; Conditions (${Number(prog.partner_share_pct ?? 85)}% Outlet Share).</span>
           </label>
         </div>
 
         <p id="regError" role="alert" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700"></p>
-        <button id="regSubmitBtn" type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-sm shadow-lg">Register Kitchen Now →</button>
+        <button id="regSubmitBtn" type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-sm shadow-lg">Register Vendor / Kitchen Now →</button>
       </form>
     `;
   }
@@ -503,34 +529,49 @@
         </div>
       `;
     } else if (STATE.dashTab === 'menu') {
+      const ed = STATE.editDish;
+      const edVar = ed && ed.variants && ed.variants[0] ? ed.variants[0] : {};
       tabBody = `
         <div class="grid md:grid-cols-12 gap-4">
-          <form data-submit="add-dish" class="md:col-span-5 rounded-2xl border border-bhookzy-border p-4 space-y-3 bg-[#FAF8F5]">
-            <h3 class="font-display font-extrabold text-sm">Add New Dish (Veg or Non-Veg)</h3>
-            <label class="block"><span class="text-xs font-bold text-gray-700">Dish Name *</span><input name="name" required minlength="2" maxlength="120" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold"></label>
+          <form data-submit="${ed ? 'edit-dish' : 'add-dish'}" ${ed ? `data-id="${ed.id}"` : ''} class="md:col-span-5 rounded-2xl border ${ed ? 'border-amber-400 bg-amber-50/40' : 'border-bhookzy-border bg-[#FAF8F5]'} p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-display font-extrabold text-sm">${ed ? `Edit Dish: ${esc(ed.name)}` : 'Add New Dish (Veg or Non-Veg)'}</h3>
+              ${ed ? '<button type="button" data-act="cancel-edit-dish" class="text-[11px] font-extrabold text-rose-600">✕ Cancel Edit</button>' : ''}
+            </div>
+            <label class="block"><span class="text-xs font-bold text-gray-700">Dish Name *</span><input name="name" required minlength="2" maxlength="120" value="${esc(ed ? ed.name : '')}" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold"></label>
             <div class="grid grid-cols-2 gap-2">
-              <label class="block"><span class="text-xs font-bold text-gray-700">Category *</span><input name="category_name" required minlength="2" maxlength="60" placeholder="e.g. Chicken / Paneer / Biryani" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold"></label>
-              <label class="block"><span class="text-xs font-bold text-gray-700">Food Type *</span><select name="food_type" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-bold"><option value="veg">🌿 Veg</option><option value="non_veg">🍗 Non-Veg</option><option value="egg">🥚 Egg (Non-Veg)</option><option value="vegan">🌱 Vegan</option></select></label>
+              <label class="block"><span class="text-xs font-bold text-gray-700">Category *</span><input name="category_name" required minlength="2" maxlength="60" value="${esc(ed ? ed.category_name : '')}" list="vendorCatsList" placeholder="e.g. Chaat / Momos / Chicken" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold"><datalist id="vendorCatsList">${(d.categories || []).map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist></label>
+              <label class="block"><span class="text-xs font-bold text-gray-700">Food Type *</span><select name="food_type" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-bold">${[['veg', '🌿 Veg'], ['non_veg', '🍗 Non-Veg'], ['egg', '🥚 Egg (Non-Veg)'], ['vegan', '🌱 Vegan']].map(([k, l]) => `<option value="${k}" ${(ed ? ed.food_type : (p.food_scope === 'non_veg' ? 'non_veg' : 'veg')) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <label class="block"><span class="text-xs font-bold text-gray-700">Selling Price (₹) *</span><input name="price" type="number" min="1" required class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-bold"></label>
-              <label class="block"><span class="text-xs font-bold text-gray-700">MRP (₹)</span><input name="mrp" type="number" min="1" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-bold"></label>
+              <label class="block"><span class="text-xs font-bold text-gray-700">Selling Price (₹) *</span><input name="price" type="number" min="1" required value="${edVar.price || ''}" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-bold"></label>
+              <label class="block"><span class="text-xs font-bold text-gray-700">MRP (₹)</span><input name="mrp" type="number" min="1" value="${edVar.mrp || ''}" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-bold"></label>
             </div>
-            <label class="block"><span class="text-xs font-bold text-gray-700">Description</span><textarea name="description" rows="2" maxlength="500" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs"></textarea></label>
-            <label class="block"><span class="text-xs font-bold text-gray-700">Dish Photo (Optional)</span><input name="image" type="file" accept="image/*" class="mt-1 block w-full text-xs"></label>
-            <button type="submit" ${p.status !== 'approved' ? 'disabled' : ''} class="w-full py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold disabled:opacity-40">Add Dish to Website →</button>
+            <label class="block"><span class="text-xs font-bold text-gray-700">Description</span><textarea name="description" rows="2" maxlength="500" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs">${esc(ed ? (ed.description || '') : '')}</textarea></label>
+            <label class="block"><span class="text-xs font-bold text-gray-700">${ed ? 'Replace Dish Photo (Optional)' : 'Dish Photo (Optional)'}</span><input name="image" type="file" accept="image/*" class="mt-1 block w-full text-xs"></label>
+            <button type="submit" ${p.status !== 'approved' ? 'disabled' : ''} class="w-full py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold disabled:opacity-40">${ed ? 'Save Dish Changes →' : 'Add Dish to Website →'}</button>
           </form>
           <div class="md:col-span-7 space-y-2">
-            <h3 class="font-display font-extrabold text-sm">Published Dishes</h3>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-display font-extrabold text-sm">Published Dishes (${(d.dishes || []).length})</h3>
+              <form data-submit="add-cat" class="flex gap-1.5">
+                <input name="name" required minlength="2" maxlength="60" placeholder="New category…" class="px-2.5 py-1 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold">
+                <button type="submit" ${p.status !== 'approved' ? 'disabled' : ''} class="px-2.5 py-1 rounded-xl bg-bhookzy-charcoal text-white text-[11px] font-extrabold disabled:opacity-40">+ Cat</button>
+              </form>
+            </div>
             ${(d.dishes || []).length ? (d.dishes || []).map((dish) => `
               <div class="rounded-2xl border border-bhookzy-border p-3 flex items-center justify-between gap-2 text-xs">
-                <div class="min-w-0">
-                  <div class="font-extrabold truncate">${esc(dish.name)}</div>
+                <div class="min-w-0 flex-1">
+                  <div class="font-extrabold truncate">${dish.food_type === 'non_veg' || dish.food_type === 'egg' ? '🍗' : '🌿'} ${esc(dish.name)}</div>
                   <div class="text-[11px] text-gray-500">${esc(dish.category_name)} · <strong>${dish.variants && dish.variants[0] ? rs(dish.variants[0].price) : ''}</strong></div>
                 </div>
-                <button type="button" data-act="toggle-stock" data-id="${dish.id}" data-stock="${dish.in_stock ? '0' : '1'}" ${p.status !== 'approved' ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl text-[11px] font-extrabold ${
-                  dish.in_stock ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-                }">${dish.in_stock ? 'In Stock ✓' : 'Out of Stock'}</button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" data-act="edit-dish" data-id="${dish.id}" ${p.status !== 'approved' ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-xl bg-gray-100 text-gray-800 text-[11px] font-extrabold">Edit</button>
+                  <button type="button" data-act="toggle-stock" data-id="${dish.id}" data-stock="${dish.in_stock ? '0' : '1'}" ${p.status !== 'approved' ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold ${
+                    dish.in_stock ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                  }">${dish.in_stock ? 'In Stock' : 'Out'}</button>
+                  <button type="button" data-act="del-dish" data-id="${dish.id}" ${p.status !== 'approved' ? 'disabled' : ''} class="px-2 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-[11px] font-extrabold">✕</button>
+                </div>
               </div>`).join('') : '<div class="text-xs text-gray-500 py-6">No dishes yet. Add your first dish!</div>'}
           </div>
         </div>
@@ -653,9 +694,10 @@
           <div>
             <div class="flex items-center gap-2 flex-wrap">
               <h1 class="font-display font-extrabold text-lg">${esc(p.restaurant_name)}</h1>
+              <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-extrabold">${esc(vendorTypeLabel(p.vendor_type))}</span>
               ${statusBadge(p.status)}
             </div>
-            <p class="text-xs text-gray-500 font-semibold">${esc(p.partner_code)} · ${esc(p.owner_name)} · FSSAI: ${esc(p.fssai_number)}</p>
+            <p class="text-xs text-gray-500 font-semibold">${esc(p.partner_code)} · ${esc(p.owner_name)} · ${esc(p.city_area)}${p.fssai_number ? ` · FSSAI: ${esc(p.fssai_number)}` : ''}</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             ${p.status === 'approved' ? `
@@ -788,11 +830,13 @@
       STATE.program = info.program;
       STATE.business = info.business;
       STATE.branding = info.branding;
+      STATE.areas = Array.isArray(info.areas) ? info.areas : [];
     } catch (_) { /* ignore */ }
 
     const params = new URLSearchParams(location.search);
     if (params.get('view') === 'register') STATE.guestView = 'register';
     else if (params.get('view') === 'login') STATE.guestView = 'login';
+    if (params.get('vendor_type')) STATE.defaultVendorType = params.get('vendor_type');
 
     try {
       const me = await api('/api/restaurant-partner/me');
@@ -886,6 +930,23 @@
       } catch (err) {
         toast(err.message, true);
       }
+    } else if (act === 'edit-dish') {
+      const dish = ((STATE.dash && STATE.dash.dishes) || []).find((x) => String(x.id) === String(btn.dataset.id));
+      if (dish) { STATE.editDish = dish; render(); }
+    } else if (act === 'cancel-edit-dish') {
+      STATE.editDish = null;
+      render();
+    } else if (act === 'del-dish') {
+      if (!confirm('Remove this dish from your menu? Past order history stays intact.')) return;
+      try {
+        await api(`/api/restaurant-partner/dishes/${btn.dataset.id}`, { method: 'DELETE' });
+        if (STATE.editDish && String(STATE.editDish.id) === String(btn.dataset.id)) STATE.editDish = null;
+        await loadDashboard();
+        render();
+        toast('Dish removed');
+      } catch (err) {
+        toast(err.message, true);
+      }
     } else if (act === 'ff-open-modal') {
       const co = ((STATE.ff && STATE.ff.cancelled_orders) || []).find((x) => String(x.id) === String(btn.dataset.id));
       if (!co) return;
@@ -968,17 +1029,19 @@
       try {
         const fd = new FormData(form);
         const body = Object.fromEntries(fd.entries());
+        delete body.service_area_opt;
+        body.service_areas = fd.getAll('service_area_opt');
         body.terms_accepted = fd.get('terms_accepted') === 'true';
         const res = await api('/api/restaurant-partner/register', { method: 'POST', body });
         STATE.partner = res.partner;
         await loadDashboard();
         render();
-        toast('Kitchen registered! Pending Admin verification.');
+        toast('Outlet registered! Pending Admin verification.');
       } catch (err) {
         errEl.textContent = err.message;
         errEl.classList.remove('hidden');
         btn.disabled = false;
-        btn.textContent = 'Register Kitchen Now →';
+        btn.textContent = 'Register Vendor / Kitchen Now →';
       }
     } else if (kind === 'login') {
       const errEl = $('loginError');
@@ -1005,6 +1068,27 @@
         await loadDashboard();
         render();
         toast('Dish published live to Bhookzy!');
+      } catch (err) {
+        toast(err.message, true);
+      }
+    } else if (kind === 'edit-dish') {
+      try {
+        await api(`/api/restaurant-partner/dishes/${form.dataset.id}`, { method: 'PUT', body: new FormData(form) });
+        STATE.editDish = null;
+        await loadDashboard();
+        render();
+        toast('Dish changes saved!');
+      } catch (err) {
+        toast(err.message, true);
+      }
+    } else if (kind === 'add-cat') {
+      try {
+        const fd = new FormData(form);
+        await api('/api/restaurant-partner/categories', { method: 'POST', body: { name: fd.get('name') } });
+        form.reset();
+        await loadDashboard();
+        render();
+        toast('Category created!');
       } catch (err) {
         toast(err.message, true);
       }

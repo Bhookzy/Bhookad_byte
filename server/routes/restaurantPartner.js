@@ -54,10 +54,13 @@ const restPartnerView = (p, docTypes = []) => ({
   email: p.email,
   address: p.address,
   city_area: p.city_area,
+  vendor_type: p.vendor_type || 'restaurant',
+  food_scope: p.food_scope || 'veg',
+  service_areas: Array.isArray(p.service_areas) ? p.service_areas : [],
   description: p.description || null,
   cuisine_text: p.cuisine_text || null,
   maps_url: p.maps_url || null,
-  fssai_number: p.fssai_number,
+  fssai_number: p.fssai_number || null,
   gst_number: p.gst_number || null,
   pan_number: p.pan_number || null,
   aadhaar_masked: p.aadhaar_masked || null,
@@ -79,19 +82,28 @@ const restPartnerView = (p, docTypes = []) => ({
 });
 
 const registerSchema = z.object({
+  vendor_type: z.enum(['restaurant', 'local_restaurant', 'street_stall', 'food_cart', 'food_outlet']).default('restaurant'),
+  food_scope: z.enum(['veg', 'non_veg', 'both']).default('veg'),
   restaurant_name: text(2, 80),
-  fssai_number: z.string().transform((s) => String(s || '').replace(/\D/g, '')).refine((d) => /^\d{14}$/.test(d), 'Enter a valid 14-digit FSSAI Licence Number'),
+  fssai_number: z.string().nullish().transform((s) => {
+    const d = String(s || '').replace(/\D/g, '');
+    return d || null;
+  }).refine((d) => !d || /^\d{14}$/.test(d), 'FSSAI Licence Number must be 14 digits (or leave blank for street stalls)'),
   owner_name: text(2, 80),
   phone,
   email: z.string().trim().toLowerCase().email('Enter a valid email address').max(120),
   password: z.string().max(200),
   address: text(5, 300),
   city_area: text(2, 80),
+  service_areas: z.array(text(2, 80)).max(25).optional().default([]),
   description: optText(400, true),
   cuisine_text: optText(160),
   maps_url: mapsUrl.transform((s) => s || null),
   upi_id: z.string().nullish().transform((s) => (s ? s.trim().toLowerCase() : null)).refine((v) => !v || /^[a-z0-9._-]{2,64}@[a-z]{2,32}$/.test(v), 'Enter a valid UPI ID (e.g. kitchen@upi)'),
-  terms_accepted: bool.refine((v) => v === true, 'You must accept the Restaurant Partner Terms & Conditions'),
+  terms_accepted: bool.refine((v) => v === true, 'You must accept the Partner Terms & Conditions'),
+}).refine((r) => r.vendor_type !== 'restaurant' || Boolean(r.fssai_number), {
+  message: 'Enter a valid 14-digit FSSAI Licence Number for Restaurant registration (optional for Street Stalls & Local Outlets)',
+  path: ['fssai_number'],
 });
 
 const loginSchema = z.object({
@@ -166,11 +178,15 @@ async function computeWallet(partnerId, restaurantId) {
 }
 
 router.get('/program-info', asyncH(async (req, res) => {
-  const s = await getSettings();
+  const [s, areasRes] = await Promise.all([
+    getSettings(),
+    db.query(`SELECT id, name, short_name FROM delivery_zones WHERE is_active AND NOT is_custom_area ORDER BY sort_order, id`),
+  ]);
   res.json({
     business: { name: s.business.name, tagline: s.business.tagline, phone: s.business.phone },
     branding: { logo_url: s.branding.logo_url },
     program: s.restaurant_program,
+    areas: areasRes.rows,
   });
 }));
 
@@ -181,12 +197,13 @@ router.post('/register', registerLimit, asyncH(async (req, res) => {
 
   const s = await getSettings();
   const pwHash = await hashPassword(b.password);
+  const serviceAreas = [...new Set([b.city_area, ...(b.service_areas || [])].filter(Boolean))];
 
   const partner = await db.tx(async (client) => {
     const dupPhone = await client.query('SELECT id FROM restaurant_partners WHERE phone = $1', [b.phone]);
-    if (dupPhone.rows[0]) throw conflict('A restaurant partner account with this mobile number already exists.', 'PHONE_EXISTS');
+    if (dupPhone.rows[0]) throw conflict('A vendor/partner account with this mobile number already exists.', 'PHONE_EXISTS');
     const dupEmail = await client.query('SELECT id FROM restaurant_partners WHERE lower(email) = lower($1)', [b.email]);
-    if (dupEmail.rows[0]) throw conflict('A restaurant partner account with this email already exists.', 'EMAIL_EXISTS');
+    if (dupEmail.rows[0]) throw conflict('A vendor/partner account with this email already exists.', 'EMAIL_EXISTS');
 
     let inserted = null;
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -195,12 +212,14 @@ router.post('/register', registerLimit, asyncH(async (req, res) => {
         inserted = (await client.query(
           `INSERT INTO restaurant_partners (
              partner_code, owner_name, restaurant_name, phone, email, password_hash, address, city_area,
+             vendor_type, food_scope, service_areas,
              description, cuisine_text, maps_url, fssai_number, upi_id, status, terms_version
-           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending',$14)
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::text[],$12,$13,$14,$15,$16,'pending',$17)
            RETURNING *`,
           [
             code, b.owner_name, b.restaurant_name, b.phone, b.email, pwHash, b.address, b.city_area,
-            b.description || null, b.cuisine_text || null, b.maps_url || null, b.fssai_number, b.upi_id || null,
+            b.vendor_type, b.food_scope, serviceAreas,
+            b.description || null, b.cuisine_text || null, b.maps_url || null, b.fssai_number || null, b.upi_id || null,
             s.restaurant_program.policy_version || '1.0',
           ],
         )).rows[0];
@@ -210,7 +229,7 @@ router.post('/register', registerLimit, asyncH(async (req, res) => {
         throw err;
       }
     }
-    if (!inserted) throw new HttpError(503, 'Could not allocate restaurant partner code. Please try again.');
+    if (!inserted) throw new HttpError(503, 'Could not allocate vendor partner code. Please try again.');
     return inserted;
   });
 
@@ -377,7 +396,7 @@ router.get('/dashboard', requireRestaurantPartner, asyncH(async (req, res) => {
        FROM products p
        JOIN restaurant_categories c ON c.id = p.category_id
        LEFT JOIN product_availability a ON a.product_id = p.id
-      WHERE p.restaurant_id = $1
+      WHERE p.restaurant_id = $1 AND p.is_active
       ORDER BY c.sort_order, p.sort_order, p.id`,
     [restId],
   )).rows : [];
@@ -538,6 +557,107 @@ router.post('/dishes/:id/toggle', requireApprovedRestaurantPartner, asyncH(async
   });
   if (req.app.locals.invalidateMenuCache) req.app.locals.invalidateMenuCache();
   res.json({ id: pid, in_stock: b.in_stock });
+}));
+
+// Create a menu category for this vendor
+router.post('/categories', requireApprovedRestaurantPartner, asyncH(async (req, res) => {
+  const b = parse(z.object({ name: text(2, 60) }), req.body);
+  const restId = req.restPartner.restaurant_id;
+  const row = await db.tx(async (client) => {
+    const existing = (await client.query(
+      `SELECT id, name, is_active FROM restaurant_categories WHERE restaurant_id = $1 AND lower(name) = lower($2) LIMIT 1`,
+      [restId, b.name],
+    )).rows[0];
+    if (existing) return existing;
+    const catOrder = (await client.query('SELECT COALESCE(max(sort_order),0)+1 AS n FROM restaurant_categories WHERE restaurant_id = $1', [restId])).rows[0].n;
+    const created = (await client.query(
+      `INSERT INTO restaurant_categories (restaurant_id, name, slug, is_active, sort_order) VALUES ($1,$2,$3,true,$4) RETURNING id, name, is_active`,
+      [restId, b.name, `${slugify(b.name)}-${Date.now().toString().slice(-4)}`, catOrder],
+    )).rows[0];
+    await bumpMenuVersion(client);
+    return created;
+  });
+  if (req.app.locals.invalidateMenuCache) req.app.locals.invalidateMenuCache();
+  res.status(201).json({ category: row });
+}));
+
+// Edit dish details/price for this vendor
+router.put('/dishes/:id', requireApprovedRestaurantPartner, dishUpload.single('image'), asyncH(async (req, res) => {
+  const pid = Number(req.params.id);
+  if (!Number.isInteger(pid) || pid <= 0) throw badRequest('Invalid dish id');
+  const b = parse(z.object({
+    name: text(2, 120),
+    category_name: text(2, 60),
+    price: money.refine((v) => v >= 1, 'Enter a valid selling price'),
+    mrp: money.optional(),
+    description: optText(500, true),
+    food_type: z.enum(['veg', 'vegan', 'non_veg', 'egg', 'other']).default('veg'),
+  }), req.body);
+  const mrp = b.mrp && b.mrp >= b.price ? b.mrp : b.price;
+  const restId = req.restPartner.restaurant_id;
+
+  const prod = (await db.query('SELECT id, restaurant_id, image_url FROM products WHERE id = $1', [pid])).rows[0];
+  if (!prod || Number(prod.restaurant_id) !== Number(restId)) {
+    throw forbidden('That dish does not belong to your outlet.');
+  }
+
+  let nextImg = prod.image_url;
+  if (req.file && req.file.buffer) {
+    const saved = await saveImage(req.file.buffer, null);
+    nextImg = saved.url;
+  }
+
+  await db.tx(async (client) => {
+    let cat = (await client.query(
+      `SELECT id FROM restaurant_categories WHERE restaurant_id = $1 AND lower(name) = lower($2) LIMIT 1`,
+      [restId, b.category_name],
+    )).rows[0];
+    if (!cat) {
+      const catOrder = (await client.query('SELECT COALESCE(max(sort_order),0)+1 AS n FROM restaurant_categories WHERE restaurant_id = $1', [restId])).rows[0].n;
+      cat = (await client.query(
+        `INSERT INTO restaurant_categories (restaurant_id, name, slug, is_active, sort_order) VALUES ($1,$2,$3,true,$4) RETURNING id`,
+        [restId, b.category_name, `${slugify(b.category_name)}-${Date.now().toString().slice(-4)}`, catOrder],
+      )).rows[0];
+    }
+    await client.query(
+      `UPDATE products SET category_id = $2, name = $3, description = $4, image_url = $5, food_type = $6 WHERE id = $1`,
+      [pid, cat.id, b.name, b.description || null, nextImg, b.food_type],
+    );
+    const defVar = (await client.query(
+      `SELECT id FROM product_variants WHERE product_id = $1 ORDER BY is_default DESC, sort_order, id LIMIT 1`,
+      [pid],
+    )).rows[0];
+    if (defVar) {
+      await client.query(`UPDATE product_variants SET price = $2, mrp = $3 WHERE id = $1`, [defVar.id, b.price, mrp]);
+    } else {
+      await client.query(
+        `INSERT INTO product_variants (product_id, label, mrp, price, cost, is_default, is_active, sort_order) VALUES ($1,'Regular',$2,$3,0,true,true,1)`,
+        [pid, mrp, b.price],
+      );
+    }
+    await bumpMenuVersion(client);
+  });
+  if (req.app.locals.invalidateMenuCache) req.app.locals.invalidateMenuCache();
+  res.json({ ok: true, id: pid });
+}));
+
+// Remove or archive dish for this vendor (preserves order history)
+router.delete('/dishes/:id', requireApprovedRestaurantPartner, asyncH(async (req, res) => {
+  const pid = Number(req.params.id);
+  if (!Number.isInteger(pid) || pid <= 0) throw badRequest('Invalid dish id');
+  const restId = req.restPartner.restaurant_id;
+  const prod = (await db.query('SELECT id, restaurant_id FROM products WHERE id = $1', [pid])).rows[0];
+  if (!prod || Number(prod.restaurant_id) !== Number(restId)) {
+    throw forbidden('That dish does not belong to your outlet.');
+  }
+  const hasOrders = (await db.query('SELECT 1 FROM order_items WHERE product_id = $1 LIMIT 1', [pid])).rows[0];
+  await db.tx(async (client) => {
+    if (hasOrders) await client.query('UPDATE products SET is_active = false WHERE id = $1', [pid]);
+    else await client.query('DELETE FROM products WHERE id = $1', [pid]);
+    await bumpMenuVersion(client);
+  });
+  if (req.app.locals.invalidateMenuCache) req.app.locals.invalidateMenuCache();
+  res.json({ ok: true, archived: Boolean(hasOrders) });
 }));
 
 router.post('/withdrawals', requireApprovedRestaurantPartner, asyncH(async (req, res) => {

@@ -46,6 +46,7 @@ const DEFAULTS = {
     show_bestseller_carousel: true,
     carousel_interval_sec: 3,
     show_trust_section: true,
+    show_local_food_section: true,
     show_app_install_card: true,
     show_delivery_partner_join: true,
     show_restaurant_partner_join: true,

@@ -346,17 +346,91 @@
                     </div>
                 </section>
 
-                <!-- SECTION 7: Explore Our Kitchens -->
-                <section id="restaurantsSection" aria-labelledby="restaurantsHeading" class="space-y-2.5 scroll-mt-28">
-                    <div class="flex items-center justify-between">
+                <!-- SECTION 7: Restaurants (with independent Veg / Non-Veg & Area filters) -->
+                <section id="restaurantsSection" aria-labelledby="restaurantsHeading" class="space-y-3 scroll-mt-28">
+                    <div class="flex flex-wrap items-end justify-between gap-2.5">
                         <div>
-                            <h2 id="restaurantsHeading" class="font-display text-base sm:text-lg font-extrabold text-[#171A1C]" data-i18n="our_kitchens">Explore Our Kitchens</h2>
-                            <p class="text-xs text-[#6B7280]">Verified hygienic kitchens delivering fresh in your area</p>
+                            <h2 id="restaurantsHeading" class="font-display text-base sm:text-lg font-extrabold text-[#171A1C]" data-i18n="our_kitchens">Explore Restaurants</h2>
+                            <p class="text-xs text-[#6B7280]">Verified hygienic restaurants &amp; kitchens — filter independently by Veg / Non-Veg or area</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5" id="restIndependentFilters">
+                            <div class="inline-flex rounded-full bg-white border border-bhookzy-border p-0.5 shadow-2xs" role="group" aria-label="Restaurant Veg or Non-Veg filter">
+                                <button type="button" data-rfood="all" onclick="BK.setRestSectionFood('all')" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-[#171A1C] text-[#FFD84D]">All</button>
+                                <button type="button" data-rfood="veg" onclick="BK.setRestSectionFood('veg')" class="px-2.5 py-1 rounded-full text-[11px] font-bold text-[#171A1C]">🌿 Veg</button>
+                                <button type="button" data-rfood="nonveg" onclick="BK.setRestSectionFood('nonveg')" class="px-2.5 py-1 rounded-full text-[11px] font-bold text-[#171A1C]">🍗 Non-Veg</button>
+                            </div>
+                            <select id="restAreaFilterSelect" onchange="BK.setRestSectionArea(this.value)" aria-label="Filter restaurants by area" class="px-2.5 py-1.5 rounded-full bg-white border border-bhookzy-border text-[11px] font-extrabold text-[#171A1C] focus:outline-none">
+                                <option value="">📍 All Ranchi Areas</option>
+                            </select>
                         </div>
                     </div>
                     <div id="restaurantCards" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div class="skeleton h-56"></div>
                         <div class="skeleton h-56"></div>
+                    </div>
+                </section>
+
+                <!-- SECTION 7B: Local Food & Street Stalls Discovery -->
+                <section id="localFoodSection" aria-labelledby="localFoodHeading" class="space-y-3 scroll-mt-28">
+                    <div class="flex flex-wrap items-end justify-between gap-2">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="px-2 py-0.5 rounded-full bg-[#FFD84D] text-[#171A1C] text-[9.5px] font-extrabold shrink-0">STREET &amp; LOCAL</span>
+                                <h2 id="localFoodHeading" class="font-display text-base sm:text-lg font-extrabold text-[#171A1C]">Local Food &amp; Street Stalls</h2>
+                            </div>
+                            <p class="text-xs text-[#6B7280]">Choose Veg/Non-Veg → Ranchi Area → Budget to discover street stalls, food carts &amp; local eateries</p>
+                        </div>
+                        <a href="/restaurant-partner?view=register&amp;vendor_type=street_stall" class="text-xs font-extrabold text-[#086B3A] hover:underline shrink-0">+ List Local Stall ➔</a>
+                    </div>
+
+                    <div class="bg-white rounded-3xl border border-bhookzy-border p-3.5 sm:p-4 shadow-lux-card space-y-3">
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
+                            <!-- Step 1: Veg / Non-Veg -->
+                            <div class="md:col-span-4 space-y-1">
+                                <span class="block text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280]">1. Food Choice</span>
+                                <div class="inline-grid grid-cols-3 w-full rounded-xl bg-[#F7FAF7] border border-bhookzy-border p-0.5" role="group" aria-label="Local food Veg or Non-Veg">
+                                    <button type="button" data-lfood="all" onclick="BK.setLocalFoodType('all')" class="py-1.5 rounded-lg text-[11px] font-extrabold bg-[#086B3A] text-white">All</button>
+                                    <button type="button" data-lfood="veg" onclick="BK.setLocalFoodType('veg')" class="py-1.5 rounded-lg text-[11px] font-bold text-[#171A1C]">🌿 Veg</button>
+                                    <button type="button" data-lfood="nonveg" onclick="BK.setLocalFoodType('nonveg')" class="py-1.5 rounded-lg text-[11px] font-bold text-[#171A1C]">🍗 Non-Veg</button>
+                                </div>
+                            </div>
+                            <!-- Step 2: Select Area -->
+                            <div class="md:col-span-4 space-y-1">
+                                <span class="block text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280]">2. Select Ranchi Area</span>
+                                <select id="localAreaSelect" onchange="BK.setLocalArea(this.value)" aria-label="Select Ranchi locality" class="w-full px-3 py-1.5 rounded-xl bg-[#F7FAF7] border border-bhookzy-border text-xs font-extrabold text-[#171A1C] focus:outline-none focus:border-[#086B3A]">
+                                    <option value="">📍 All Ranchi Areas</option>
+                                </select>
+                            </div>
+                            <!-- Step 3: Budget Input -->
+                            <div class="md:col-span-4 space-y-1">
+                                <span class="block text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280]">3. Max Budget (₹)</span>
+                                <div class="flex items-center gap-1.5">
+                                    <input type="number" id="localCustomBudgetInput" min="10" max="5000" step="10" oninput="BK.setLocalBudget(this.value, true)" placeholder="Custom max ₹..." aria-label="Custom max budget in rupees" class="w-full min-w-0 px-3 py-1.5 rounded-xl bg-[#F7FAF7] border border-bhookzy-border text-xs font-extrabold text-[#171A1C] focus:outline-none focus:border-[#086B3A]">
+                                    <button type="button" id="localBudgetClearBtn" onclick="BK.setLocalBudget('', false)" class="hidden px-2.5 py-1.5 rounded-xl bg-rose-50 text-[#D94A58] text-[11px] font-extrabold shrink-0">Reset</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Quick Area Pills -->
+                        <div id="localAreaPills" class="flex overflow-x-auto no-scrollbar gap-1.5 pb-0.5"></div>
+
+                        <!-- Quick Budget Pills -->
+                        <div id="localBudgetPills" class="flex overflow-x-auto no-scrollbar gap-1.5 pt-2 border-t border-bhookzy-border">
+                            <button type="button" data-lbudget="" onclick="BK.setLocalBudget('', false)" class="shrink-0 px-3 py-1 rounded-full text-[11px] font-extrabold bg-[#171A1C] text-[#FFD84D]">Any Budget</button>
+                            <button type="button" data-lbudget="50" onclick="BK.setLocalBudget(50, false)" class="shrink-0 px-3 py-1 rounded-full text-[11px] font-bold bg-[#F7FAF7] border border-bhookzy-border text-[#171A1C]">Within ₹50</button>
+                            <button type="button" data-lbudget="100" onclick="BK.setLocalBudget(100, false)" class="shrink-0 px-3 py-1 rounded-full text-[11px] font-bold bg-[#F7FAF7] border border-bhookzy-border text-[#171A1C]">Within ₹100</button>
+                            <button type="button" data-lbudget="150" onclick="BK.setLocalBudget(150, false)" class="shrink-0 px-3 py-1 rounded-full text-[11px] font-bold bg-[#F7FAF7] border border-bhookzy-border text-[#171A1C]">Within ₹150</button>
+                            <button type="button" data-lbudget="200" onclick="BK.setLocalBudget(200, false)" class="shrink-0 px-3 py-1 rounded-full text-[11px] font-bold bg-[#F7FAF7] border border-bhookzy-border text-[#171A1C]">Within ₹200</button>
+                        </div>
+                    </div>
+
+                    <div id="localFoodVendorCards" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+                    <div id="localFoodDishPreview" class="hidden space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-display text-sm font-extrabold text-[#171A1C]">Budget Picks From Local Vendors</h3>
+                            <button type="button" onclick="BK.openLocalExplore()" class="text-xs font-extrabold text-[#086B3A] hover:underline">View all local dishes ➔</button>
+                        </div>
+                        <div id="localFoodDishGrid" class="flex overflow-x-auto no-scrollbar gap-3 pb-1 snap-x sm:grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"></div>
                     </div>
                 </section>
 
@@ -448,16 +522,26 @@
                     <!-- Quick Categories inside Explore -->
                     <div id="exploreCategoriesRail" class="flex overflow-x-auto no-scrollbar gap-2 pb-0.5"></div>
 
-                    <!-- Filters & Sort -->
+                    <!-- Filters, Budget & Sort -->
                     <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-bhookzy-border">
-                        <div class="flex overflow-x-auto no-scrollbar gap-1.5">
-                            <button type="button" onclick="BK.setPriceBand('all')" data-priceband="all" class="shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-[#171A1C] text-[#FFD84D]">Any Price</button>
-                            <button type="button" onclick="BK.setPriceBand('under99')" data-priceband="under99" class="shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#F7FAF7] border border-bhookzy-border text-[#171A1C]">Under ₹99</button>
-                            <button type="button" onclick="BK.setPriceBand('100to199')" data-priceband="100to199" class="shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#F7FAF7] border border-bhookzy-border text-[#171A1C]">₹100–₹199</button>
-                            <button type="button" onclick="BK.setPriceBand('200plus')" data-priceband="200plus" class="shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#F7FAF7] border border-bhookzy-border text-[#171A1C]">₹200+</button>
+                        <div class="flex overflow-x-auto no-scrollbar gap-1.5 items-center">
+                            <button type="button" onclick="BK.setPriceBand('all')" data-priceband="all" class="shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-[#171A1C] text-[#FFD84D]">Any Budget</button>
+                            <button type="button" onclick="BK.setPriceBand('under50')" data-priceband="under50" class="shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#F7FAF7] border border-bhookzy-border text-[#171A1C]">≤ ₹50</button>
+                            <button type="button" onclick="BK.setPriceBand('under100')" data-priceband="under100" class="shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#F7FAF7] border border-bhookzy-border text-[#171A1C]">≤ ₹100</button>
+                            <button type="button" onclick="BK.setPriceBand('under150')" data-priceband="under150" class="shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#F7FAF7] border border-bhookzy-border text-[#171A1C]">≤ ₹150</button>
+                            <button type="button" onclick="BK.setPriceBand('under200')" data-priceband="under200" class="shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#F7FAF7] border border-bhookzy-border text-[#171A1C]">≤ ₹200</button>
+                            <input type="number" id="exploreCustomBudgetInput" min="10" max="5000" step="10" oninput="BK.setCustomExploreBudget(this.value)" placeholder="Custom ₹" aria-label="Custom budget in rupees" class="w-24 shrink-0 px-2.5 py-1 rounded-xl bg-[#F7FAF7] border border-bhookzy-border text-[11px] font-extrabold text-[#171A1C] focus:outline-none focus:border-[#086B3A]">
                             <button type="button" id="chip-no_og" onclick="setDietaryMode(BK.S.dietary === 'no_og' ? 'all' : 'no_og')" class="shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-white border border-bhookzy-border text-gray-700">🙏 No Onion/Garlic</button>
                         </div>
-                        <div class="flex items-center gap-2 ml-auto">
+                        <div class="flex items-center gap-1.5 flex-wrap ml-auto">
+                            <select id="exploreSourceSelect" onchange="BK.setExploreSource(this.value)" aria-label="Filter by outlet type" class="px-2.5 py-1.5 rounded-xl bg-[#F7FAF7] border border-bhookzy-border text-[11px] font-extrabold text-[#171A1C] focus:outline-none">
+                                <option value="all">All Outlets</option>
+                                <option value="restaurant">🏪 Restaurants Only</option>
+                                <option value="local">🛒 Local Food &amp; Stalls</option>
+                            </select>
+                            <select id="exploreAreaSelect" onchange="BK.setExploreArea(this.value)" aria-label="Filter by Ranchi area" class="px-2.5 py-1.5 rounded-xl bg-[#F7FAF7] border border-bhookzy-border text-[11px] font-extrabold text-[#171A1C] focus:outline-none">
+                                <option value="">📍 All Ranchi Areas</option>
+                            </select>
                             <button type="button" onclick="resetAllFilters()" id="resetFiltersBtn" class="hidden px-2.5 py-1 rounded-xl bg-rose-50 text-[#D94A58] text-[11px] font-extrabold">✕ Reset</button>
                             <select id="menuSortSelect" onchange="setMenuSort(this.value)" aria-label="Sort dishes" class="px-2.5 py-1.5 rounded-xl bg-[#F7FAF7] border border-bhookzy-border text-[11px] font-extrabold text-[#171A1C] focus:outline-none">
                                 <option value="rec">Sort: Recommended</option>
@@ -1245,10 +1329,6 @@
                         <h4 class="pl-2.5 border-l-[3px] border-[#086B3A] font-display text-[12.5px] font-extrabold text-[#171A1C] leading-tight">Account &amp; Saved</h4>
                     </div>
                     <div class="divide-y divide-gray-100">
-                        <button type="button" onclick="closeQuick(); BK.user ? openEditProfilePage() : handleAccountHeaderClick();" class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-[#F7FAF7] transition">
-                            <span class="flex items-center gap-2.5 text-[13px] font-semibold text-[#171A1C]"><span class="w-6 text-center">👤</span><span data-i18n="dir_my_profile">My Profile</span></span>
-                            <span class="text-gray-400 text-base leading-none">›</span>
-                        </button>
                         <button type="button" onclick="closeQuick(); BK.user ? openCustomerAccountModal('addresses') : openAreaFromMenu();" class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-[#F7FAF7] transition">
                             <span class="flex items-center gap-2.5 text-[13px] font-semibold text-[#171A1C]"><span class="w-6 text-center">📒</span><span data-i18n="dir_address_book">My Addresses</span></span>
                             <span class="text-gray-400 text-base leading-none">›</span>
@@ -1323,8 +1403,8 @@
                             <span class="flex items-center gap-2.5 min-w-0">
                                 <span class="w-6 text-center text-base shrink-0">🏪</span>
                                 <span class="min-w-0">
-                                    <span class="block text-[13px] font-semibold text-[#171A1C] truncate" data-i18n="rest_partner_join_title">Restaurant Partner Program</span>
-                                    <span class="block text-[10.5px] font-medium text-[#6B7280] truncate" data-i18n="rest_partner_join_sub">Keep 85% order revenue</span>
+                                    <span class="block text-[13px] font-semibold text-[#171A1C] truncate" data-i18n="rest_partner_join_title">Vendor &amp; Restaurant Partner</span>
+                                    <span class="block text-[10.5px] font-medium text-[#6B7280] truncate" data-i18n="rest_partner_join_sub">Register Restaurants, Stalls &amp; Food Carts</span>
                                 </span>
                             </span>
                             <span class="text-gray-400 text-base leading-none shrink-0">›</span>

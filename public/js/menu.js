@@ -13,7 +13,15 @@ Object.assign(S, {
   category: 'All',
   quickCat: '',            // key from QUICK_CATEGORIES when clicked
   exploreTab: 'all',       // 'all' | 'popular' | 'trending' | 'recent' | 'combos' | 'saved'
-  priceBand: 'all',        // 'all' | 'under99' | '100to199' | '200plus'
+  priceBand: 'all',        // 'all' | 'under50' | 'under100' | 'under150' | 'under200' | 'custom'
+  exploreSource: 'all',    // 'all' | 'restaurant' | 'local'
+  exploreArea: '',         // configurable area short_name/name filter
+  exploreCustomBudget: '', // custom ₹ max budget
+  restSectionFood: 'all',  // 'all' | 'veg' | 'nonveg' (independent filter on Restaurants section)
+  restSectionArea: '',     // area filter on Restaurants section
+  localFoodType: 'all',    // 'all' | 'veg' | 'nonveg' (Local Food flow)
+  localArea: '',           // Ranchi area filter on Local Food flow
+  localBudget: '',         // max budget ₹ (50, 100, 150, 200, or custom)
   offersTab: 'all',        // 'all' | 'discounts' | 'combos' | 'free_delivery' | 'coupons' | 'limited'
   dietary: ['all', 'no_og', 'with_og'].includes(savedDiet) ? savedDiet : 'all',
   bestseller: false,
@@ -80,19 +88,21 @@ function applyWorldTheme() {
 }
 BK.applyWorldTheme = applyWorldTheme;
 
-BK.setFoodWorld = (mode) => {
+BK.setFoodWorld = (mode, opts = {}) => {
   const next = mode === 'nonveg' ? 'nonveg' : 'veg';
   if (BK.world === next) return;
   if (BK.saveCart) BK.saveCart();
   BK.world = next;
   BK.store.set(BK.KEYS.world, next);
-  S.restaurantId = null;
-  S.restTab = 'dishes';
-  S.category = 'All';
-  S.limit = PAGE_SIZE;
-  if (window.history && history.replaceState) {
-    try { const u = new URL(location.href); if (u.searchParams.has('r')) { u.searchParams.delete('r'); history.replaceState({}, '', u.pathname + u.search); } } catch (_) { /* ignore */ }
+  if (!opts.keepRest) {
+    S.restaurantId = null;
+    S.restTab = 'dishes';
+    S.category = 'All';
+    if (window.history && history.replaceState) {
+      try { const u = new URL(location.href); if (u.searchParams.has('r')) { u.searchParams.delete('r'); history.replaceState({}, '', u.pathname + u.search); } } catch (_) { /* ignore */ }
+    }
   }
+  S.limit = PAGE_SIZE;
   if (next === 'nonveg') S.dietary = 'all';
   applyWorldTheme();
   if (!BK.menu) return;
@@ -101,7 +111,7 @@ BK.setFoodWorld = (mode) => {
   renderAll();
   if (BK.renderCart) BK.renderCart();
   if (window.scheduleQuote) scheduleQuote();
-  showToast(next === 'nonveg' ? '🍗 Switched to Non-Veg Menu' : '🌿 Switched to Pure Veg Menu');
+  if (!opts.silent) showToast(next === 'nonveg' ? '🍗 Switched to Non-Veg Menu' : '🌿 Switched to Pure Veg Menu');
 };
 
 const CAT_ICONS = { Burger: '🍔', Momos: '🥟', Biryani: '🍛', Rolls: '🌯', Beverages: '🥤' };
@@ -170,12 +180,65 @@ BK.refreshMenu = async (force) => {
   } catch (_) { /* keep cached */ }
 };
 
+const VENDOR_META = {
+  restaurant: { label: 'Restaurant', icon: '🏪', cls: 'bg-[#ECF7F0] text-[#086B3A]' },
+  local_restaurant: { label: 'Local Restaurant', icon: '🍛', cls: 'bg-amber-100 text-amber-950' },
+  street_stall: { label: 'Street Food Stall', icon: '🛒', cls: 'bg-amber-100 text-amber-950' },
+  food_cart: { label: 'Food Cart', icon: '🚐', cls: 'bg-amber-100 text-amber-950' },
+  food_outlet: { label: 'Local Food Outlet', icon: '🥘', cls: 'bg-amber-100 text-amber-950' },
+};
+const isLocalVendor = (r) => Boolean(r && r.vendor_type && r.vendor_type !== 'restaurant');
+const vendorMeta = (r) => VENDOR_META[(r && r.vendor_type) || 'restaurant'] || VENDOR_META.restaurant;
+const matchesFoodScope = (r, scope) => {
+  if (!r) return false;
+  if (scope === 'nonveg') return r.food_scope === 'non_veg' || r.food_scope === 'both';
+  if (scope === 'veg') return r.food_scope !== 'non_veg';
+  return true;
+};
+const areaTokens = () => {
+  const list = [];
+  const seen = new Set();
+  const add = (label) => {
+    const clean = String(label || '').replace(/,\s*ranchi$/i, '').trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    list.push(clean);
+  };
+  (BK.menu && Array.isArray(BK.menu.zones) ? BK.menu.zones : []).forEach((z) => {
+    if (!z.is_custom_area) add(z.short_name || z.name);
+  });
+  (BK.menu && Array.isArray(BK.menu.restaurants) ? BK.menu.restaurants : []).forEach((r) => {
+    if (r.area && !/&/.test(r.area)) add(r.area);
+    (Array.isArray(r.service_areas) ? r.service_areas : []).forEach(add);
+  });
+  return list;
+};
+const matchesArea = (r, area) => {
+  if (!area) return true;
+  if (!r) return false;
+  const target = area.toLowerCase().trim();
+  const primary = String(r.area || '').toLowerCase();
+  const multi = (Array.isArray(r.service_areas) ? r.service_areas : []).map((x) => String(x || '').toLowerCase());
+  return primary.includes(target) || multi.some((a) => a.includes(target) || target.includes(a));
+};
+const activeMaxBudget = (band, customVal) => {
+  if (band === 'under50') return 50;
+  if (band === 'under100') return 100;
+  if (band === 'under150') return 150;
+  if (band === 'under200') return 200;
+  const n = Number(customVal);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
 /* ================= Selectors & Filtering ================= */
 function filtered() {
   const m = BK.menu; if (!m) return [];
   const wantNV = BK.world === 'nonveg';
   const toks = S.q.toLowerCase().split(/\s+/).filter(Boolean);
   const qCat = S.quickCat ? QUICK_CAT_MAP.get(S.quickCat) : null;
+  const maxB = !S.restaurantId && S.view === 'explore' ? activeMaxBudget(S.priceBand, S.exploreCustomBudget) : null;
   const out = m.products.filter((p) => {
     if (!isDishInWorld(p)) return false;
     if (S.restaurantId && p.restaurant_id !== S.restaurantId) return false;
@@ -186,10 +249,11 @@ function filtered() {
     if (!wantNV && S.dietary === 'with_og' && !p.hasOG) return false;
     if (S.bestseller && !p.is_bestseller) return false;
     if (S.under99 && p.minPrice > 99) return false;
-    if (S.priceBand === 'under99' && p.minPrice > 99) return false;
-    if (S.priceBand === '100to199' && (p.minPrice < 100 || p.minPrice > 199)) return false;
-    if (S.priceBand === '200plus' && p.minPrice < 200) return false;
     if (!S.restaurantId && S.view === 'explore') {
+      if (maxB !== null && p.minPrice > maxB) return false;
+      if (S.exploreSource === 'restaurant' && isLocalVendor(p.rest)) return false;
+      if (S.exploreSource === 'local' && !isLocalVendor(p.rest)) return false;
+      if (S.exploreArea && !matchesArea(p.rest, S.exploreArea)) return false;
       if (S.exploreTab === 'popular' && !(p.order_count > 0 || p.is_bestseller)) return false;
       if (S.exploreTab === 'trending' && !(p.is_featured || p.is_bestseller || p.variants.some((v) => v.mrp > v.price))) return false;
       if (S.exploreTab === 'combos' && !isComboDish(p)) return false;
@@ -252,6 +316,7 @@ function syncViewVisibility() {
   if (isHome) {
     if ($('heroBannerCard')) $('heroBannerCard').classList.toggle('hidden', sc.show_hero_banner === false);
     if ($('homeTrustSection')) $('homeTrustSection').classList.toggle('hidden', sc.show_trust_section === false);
+    if ($('localFoodSection')) $('localFoodSection').classList.toggle('hidden', sc.show_local_food_section === false);
   }
   syncNavChrome();
 }
@@ -265,10 +330,17 @@ BK.navigate = (view, opts = {}) => {
   else if (next !== 'explore') S.quickCat = '';
   if (opts.tab) S.exploreTab = opts.tab;
   if (opts.sort) S.sort = opts.sort;
+  if (opts.source !== undefined) S.exploreSource = opts.source;
+  if (opts.area !== undefined) S.exploreArea = opts.area;
+  if (opts.priceBand !== undefined) S.priceBand = opts.priceBand;
+  if (opts.customBudget !== undefined) S.exploreCustomBudget = opts.customBudget;
   if (opts.offersTab) S.offersTab = opts.offersTab;
   if (next !== 'explore') {
     S.category = 'All';
     S.priceBand = 'all';
+    S.exploreSource = 'all';
+    S.exploreArea = '';
+    S.exploreCustomBudget = '';
     S.saved = false;
   }
   S.limit = PAGE_SIZE;
@@ -493,6 +565,11 @@ function renderZones() {
   ['deskCustArea', 'mobCustArea'].forEach((id) => { const el = $(id); if (el) { el.innerHTML = opts; el.value = String(S.zoneId); } });
   ['deskCustAreaText', 'mobCustAreaText'].forEach((id) => { const el = $(id); if (el) { el.classList.toggle('hidden', !(z && z.is_custom_area)); if (document.activeElement !== el) el.value = S.customArea || ''; } });
   if ($('deskEmptyHint')) $('deskEmptyHint').innerHTML = `Orders <strong class="text-[#086B3A]">${inr(thr)}+ get FREE Delivery</strong> in your area!`;
+  const areaOpts = `<option value="">📍 All Ranchi Areas</option>${areaTokens().map((a) => `<option value="${esc(a)}">📍 ${esc(a)}</option>`).join('')}`;
+  [['restAreaFilterSelect', S.restSectionArea], ['localAreaSelect', S.localArea], ['exploreAreaSelect', S.exploreArea]].forEach(([id, cur]) => {
+    const sel = $(id);
+    if (sel) { sel.innerHTML = areaOpts; sel.value = cur || ''; }
+  });
 }
 function selectZone(id, { silent } = {}) {
   S.zoneId = Number(id); BK.store.set(BK.KEYS.zone, { id: S.zoneId, customArea: S.customArea });
@@ -756,33 +833,46 @@ function renderWhyChoose() {
     </div>`).join('');
 }
 
-/* ================= Section 7: Kitchens List ================= */
-function kitchenCardHtml(r) {
-  const worldMode = BK.world === 'nonveg' ? 'nonveg' : 'veg';
-  const nvCard = worldMode === 'nonveg' || r.food_scope === 'non_veg';
+/* ================= Section 7 & 7B: Restaurants & Local Food Vendors ================= */
+function kitchenCardHtml(r, opts = {}) {
+  const scopeFilter = opts.foodScope || (BK.world === 'nonveg' ? 'nonveg' : 'veg');
+  const nvCard = scopeFilter === 'nonveg' || r.food_scope === 'non_veg';
   const open = r.orderable;
-  const worldProds = BK.menu.products.filter((p) => p.restaurant_id === r.id && isDishInWorld(p, worldMode));
+  const vm = vendorMeta(r);
+  const worldProds = BK.menu.products.filter((p) => p.restaurant_id === r.id && (
+    scopeFilter === 'all' ? true : isDishInWorld(p, scopeFilter)
+  ));
+  const maxB = opts.maxBudget != null ? Number(opts.maxBudget) : null;
+  const budgetProds = maxB ? worldProds.filter((p) => p.minPrice <= maxB) : worldProds;
+  const minDishPrice = worldProds.length ? Math.min(...worldProds.map((p) => p.minPrice)) : null;
   const worldCats = BK.menu.categories.filter((c) => c.restaurant_id === r.id && worldProds.some((p) => p.category_id === c.id)).map((c) => c.name);
-  const heroDish = worldProds.find((p) => p.is_featured && p.image_url) || worldProds[0];
+  const heroDish = (budgetProds[0] && budgetProds[0].image_url ? budgetProds[0] : null) || worldProds.find((p) => p.is_featured && p.image_url) || worldProds[0];
   const coverImg = r.cover_url || (heroDish && heroDish.image_url) || r.logo_url;
   const z = curZone(); const thr = z ? z.free_delivery_threshold : 149;
-  const etaTxt = r.est_delivery_min ? `${r.est_delivery_min}–${r.est_delivery_max || r.est_delivery_min + 5} mins` : '25–35 mins';
+  const etaTxt = r.est_delivery_min ? `${r.est_delivery_min}–${r.est_delivery_max || r.est_delivery_min + 5} mins` : '20–30 mins';
   const delivTxt = r.delivery_charge === 0 ? 'Free delivery' : `Free delivery ₹${r.free_delivery_above || thr}+`;
   const btnCls = nvCard ? 'bg-[#B91C22] hover:bg-[#991B1B]' : 'bg-[#086B3A] hover:bg-[#064B2C]';
+  const areasLine = [r.area, ...(Array.isArray(r.service_areas) ? r.service_areas : [])].filter(Boolean);
+  const areaPill = areasLine.length ? [...new Set(areasLine)].slice(0, 2).join(', ') : '';
+  const scopeBadge = r.food_scope === 'non_veg' ? '🍗 Non-Veg' : r.food_scope === 'both' ? '🌿🍗 Veg & Non-Veg' : '🌿 Pure Veg';
   return `<article class="bg-white rounded-3xl border border-bhookzy-border overflow-hidden shadow-lux-card hover:shadow-lux-hover transition flex flex-col justify-between">
     <button type="button" data-act="rest" data-id="${r.id}" class="relative block w-full h-40 overflow-hidden bg-[#F7FAF7] text-left group">
       <img src="${esc(BK.img(coverImg, 700))}" alt="${esc(r.name)}" width="700" height="320" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
       <span class="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-black/25"></span>
-      ${r.area ? `<span class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-black/70 text-white text-[10px] font-extrabold">📍 ${esc(r.area)}</span>` : ''}
+      ${areaPill ? `<span class="absolute top-2.5 left-2.5 max-w-[62%] truncate px-2.5 py-0.5 rounded-full bg-black/70 text-white text-[10px] font-extrabold">📍 ${esc(areaPill)}</span>` : ''}
       <span class="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full ${open ? btnCls : 'bg-gray-600'} text-white text-[10px] font-extrabold">${open ? t('open_badge') : t('closed_badge')}</span>
       <span class="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white text-[11px] font-extrabold">
-        <span>🕒 ${esc(etaTxt)}</span>
-        <span class="px-2 py-0.5 rounded-full bg-white/90 text-[#171A1C] text-[10px]">${worldProds.length} dishes</span>
+        <span>🕒 ${esc(etaTxt)}${minDishPrice !== null ? ` • From ${inr(minDishPrice)}` : ''}</span>
+        <span class="px-2 py-0.5 rounded-full bg-white/90 text-[#171A1C] text-[10px]">${maxB ? `${budgetProds.length} ≤ ${inr(maxB)}` : `${worldProds.length} dishes`}</span>
       </span>
     </button>
     <div class="p-3.5 space-y-2.5">
       <div class="flex items-start justify-between gap-2">
         <div class="min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap mb-1">
+            <span class="px-2 py-0.5 rounded-full ${vm.cls} text-[9.5px] font-extrabold">${vm.icon} ${esc(vm.label)}</span>
+            <span class="px-2 py-0.5 rounded-full bg-[#F7FAF7] border border-bhookzy-border text-[9.5px] font-bold text-[#6B7280]">${scopeBadge}</span>
+          </div>
           <h3 class="font-display text-base font-extrabold text-[#171A1C] truncate">${esc(r.name)}</h3>
           <p class="text-[11px] text-[#6B7280] truncate">${esc(worldCats.slice(0, 4).join(' • ') || r.cuisine_text || 'Fresh Kitchen')}</p>
         </div>
@@ -791,19 +881,131 @@ function kitchenCardHtml(r) {
       <div class="text-[11px] font-semibold text-[#6B7280]">🛵 ${esc(delivTxt)}${r.min_order_value ? ` • Min ${inr(r.min_order_value)}` : ''}</div>
       <div class="grid grid-cols-2 gap-2 pt-1">
         <button type="button" data-act="rest" data-id="${r.id}" class="py-2 rounded-xl ${btnCls} text-white text-xs font-extrabold">Menu</button>
-        <button type="button" data-act="restview" data-id="${r.id}" class="py-2 rounded-xl bg-[#F7FAF7] hover:bg-gray-100 border border-bhookzy-border text-[#171A1C] text-xs font-extrabold">View Kitchen</button>
+        <button type="button" data-act="restview" data-id="${r.id}" class="py-2 rounded-xl bg-[#F7FAF7] hover:bg-gray-100 border border-bhookzy-border text-[#171A1C] text-xs font-extrabold">${isLocalVendor(r) ? 'View Stall' : 'View Kitchen'}</button>
       </div>
     </div>
   </article>`;
 }
 
+BK.setRestSectionFood = (scope) => { S.restSectionFood = ['all', 'veg', 'nonveg'].includes(scope) ? scope : 'all'; renderRestaurants(); };
+BK.setRestSectionArea = (area) => { S.restSectionArea = area || ''; renderRestaurants(); };
+
 function renderRestaurants() {
   if (!BK.menu) return;
-  const worldMode = BK.world === 'nonveg' ? 'nonveg' : 'veg';
-  const list = BK.menu.restaurants.filter((r) => (worldMode === 'nonveg' ? (r.food_scope === 'non_veg' || r.food_scope === 'both') : r.food_scope !== 'non_veg'));
+  const wantNV = BK.world === 'nonveg';
+  const activeBg = wantNV ? 'bg-[#B91C22] text-white' : 'bg-[#086B3A] text-white';
+  document.querySelectorAll('[data-rfood]').forEach((b) => {
+    const on = b.dataset.rfood === S.restSectionFood;
+    b.className = `px-2.5 py-1 rounded-full text-[11px] font-extrabold transition ${on ? activeBg : 'text-[#171A1C] hover:bg-gray-100'}`;
+  });
+  if ($('restAreaFilterSelect') && $('restAreaFilterSelect').value !== S.restSectionArea) {
+    $('restAreaFilterSelect').value = S.restSectionArea;
+  }
+
+  const restaurantsOnly = BK.menu.restaurants.filter((r) => !isLocalVendor(r));
+  const list = restaurantsOnly.filter((r) => matchesFoodScope(r, S.restSectionFood) && matchesArea(r, S.restSectionArea));
   $('restaurantCards').innerHTML = list.length
-    ? list.map(kitchenCardHtml).join('')
-    : `<div class="sm:col-span-2 bg-white rounded-2xl border border-bhookzy-border p-6 text-center text-xs text-[#6B7280]">No ${worldMode === 'nonveg' ? 'Non-Veg' : 'Veg'} kitchens are available right now.</div>`;
+    ? list.map((r) => kitchenCardHtml(r, { foodScope: S.restSectionFood })).join('')
+    : `<div class="sm:col-span-2 bg-white rounded-2xl border border-bhookzy-border p-6 text-center space-y-2">
+        <p class="text-xs font-bold text-[#6B7280]">No restaurants match this Veg/Non-Veg or area filter.</p>
+        <button type="button" onclick="BK.setRestSectionFood('all'); BK.setRestSectionArea('');" class="px-4 py-1.5 rounded-full bg-[#171A1C] text-[#FFD84D] text-[11px] font-extrabold">Show All Restaurants</button>
+      </div>`;
+  renderLocalFoodSection();
+}
+
+/* ================= Section 7B: Local Food & Street Stalls ================= */
+BK.setLocalFoodType = (scope) => { S.localFoodType = ['all', 'veg', 'nonveg'].includes(scope) ? scope : 'all'; renderLocalFoodSection(); };
+BK.setLocalArea = (area) => { S.localArea = area || ''; renderLocalFoodSection(); };
+BK.setLocalBudget = (val, fromInput) => {
+  const numVal = val === '' || val === null ? '' : Math.max(10, Math.min(5000, Math.round(Number(val) || 0)));
+  S.localBudget = numVal || '';
+  const inp = $('localCustomBudgetInput');
+  if (inp && !fromInput) inp.value = S.localBudget ? String(S.localBudget) : '';
+  renderLocalFoodSection();
+};
+BK.openLocalExplore = () => {
+  const b = Number(S.localBudget);
+  let band = 'all';
+  let custom = '';
+  if (b === 50) band = 'under50';
+  else if (b === 100) band = 'under100';
+  else if (b === 150) band = 'under150';
+  else if (b === 200) band = 'under200';
+  else if (b > 0) { band = 'custom'; custom = String(b); }
+  BK.navigate('explore', { source: 'local', area: S.localArea, priceBand: band, customBudget: custom, tab: 'all' });
+};
+
+function renderLocalFoodSection() {
+  const cardsBox = $('localFoodVendorCards');
+  if (!cardsBox || !BK.menu) return;
+  const wantNV = BK.world === 'nonveg';
+  const activeBg = wantNV ? 'bg-[#B91C22] text-white' : 'bg-[#086B3A] text-white';
+
+  document.querySelectorAll('[data-lfood]').forEach((b) => {
+    const on = b.dataset.lfood === S.localFoodType;
+    b.className = `py-1.5 rounded-lg text-[11px] transition ${on ? `${activeBg} font-extrabold` : 'text-[#171A1C] font-bold'}`;
+  });
+  if ($('localAreaSelect') && $('localAreaSelect').value !== S.localArea) $('localAreaSelect').value = S.localArea;
+
+  const areas = areaTokens();
+  const areaPillsBox = $('localAreaPills');
+  if (areaPillsBox) {
+    areaPillsBox.innerHTML = [`<button type="button" onclick="BK.setLocalArea('')" class="shrink-0 px-3 py-1 rounded-full text-[11px] font-extrabold border transition ${!S.localArea ? `${activeBg} border-transparent` : 'bg-[#F7FAF7] border-bhookzy-border text-[#171A1C]'}">All Ranchi</button>`,
+      ...areas.map((a) => `<button type="button" onclick="BK.setLocalArea('${esc(a)}')" class="shrink-0 px-3 py-1 rounded-full text-[11px] font-extrabold border transition ${S.localArea === a ? `${activeBg} border-transparent` : 'bg-[#F7FAF7] border-bhookzy-border text-[#171A1C]'}">📍 ${esc(a)}</button>`),
+    ].join('');
+  }
+
+  const budgetVal = S.localBudget ? Number(S.localBudget) : null;
+  document.querySelectorAll('[data-lbudget]').forEach((b) => {
+    const bv = b.dataset.lbudget ? Number(b.dataset.lbudget) : null;
+    const on = budgetVal === bv;
+    b.className = `shrink-0 px-3 py-1 rounded-full text-[11px] transition ${on ? 'bg-[#171A1C] text-[#FFD84D] font-extrabold' : 'bg-[#F7FAF7] border border-bhookzy-border text-[#171A1C] font-bold'}`;
+  });
+  $('localBudgetClearBtn')?.classList.toggle('hidden', !budgetVal);
+
+  const localVendors = BK.menu.restaurants.filter((r) => isLocalVendor(r));
+  const matchingVendors = localVendors.filter((r) => {
+    if (!matchesFoodScope(r, S.localFoodType)) return false;
+    if (!matchesArea(r, S.localArea)) return false;
+    if (budgetVal) {
+      const hasWithinBudget = BK.menu.products.some((p) => p.restaurant_id === r.id && p.available && p.minPrice <= budgetVal && (
+        S.localFoodType === 'all' ? true : isDishInWorld(p, S.localFoodType)
+      ));
+      if (!hasWithinBudget) return false;
+    }
+    return true;
+  });
+
+  if (matchingVendors.length) {
+    cardsBox.innerHTML = matchingVendors.map((r) => kitchenCardHtml(r, { foodScope: S.localFoodType, maxBudget: budgetVal })).join('');
+  } else {
+    const filtersMsg = [
+      S.localFoodType === 'veg' ? 'Veg' : S.localFoodType === 'nonveg' ? 'Non-Veg' : '',
+      S.localArea ? `in ${S.localArea}` : '',
+      budgetVal ? `within ₹${budgetVal}` : '',
+    ].filter(Boolean).join(' ');
+    cardsBox.innerHTML = `<div class="sm:col-span-2 bg-white rounded-3xl border border-bhookzy-border p-5 sm:p-6 text-center space-y-2.5">
+      <div class="w-12 h-12 mx-auto rounded-2xl bg-[#F7FAF7] border border-bhookzy-border flex items-center justify-center text-2xl">🛒</div>
+      <div class="font-display text-sm font-extrabold text-[#171A1C]">No Local Food Stalls Found${filtersMsg ? ` (${esc(filtersMsg)})` : ''}</div>
+      <p class="text-xs text-[#6B7280] max-w-md mx-auto">Street food stalls, food carts, and local eateries approved by Admin will appear here automatically by Ranchi area &amp; budget.</p>
+      <div class="flex flex-wrap justify-center gap-2 pt-1">
+        ${(S.localArea || budgetVal || S.localFoodType !== 'all') ? `<button type="button" onclick="S.localFoodType='all'; S.localArea=''; BK.setLocalBudget('', false);" class="px-4 py-2 rounded-full bg-[#F7FAF7] border border-bhookzy-border text-xs font-extrabold text-[#171A1C]">Clear Local Filters</button>` : ''}
+        <a href="/restaurant-partner?view=register&amp;vendor_type=street_stall" class="px-4 py-2 rounded-full ff-btn-primary text-xs font-extrabold">Register Street Stall / Local Vendor ➔</a>
+      </div>
+    </div>`;
+  }
+
+  // Matching local budget dishes preview
+  const dishWrap = $('localFoodDishPreview');
+  const dishGrid = $('localFoodDishGrid');
+  if (dishWrap && dishGrid) {
+    const vendorIds = new Set(matchingVendors.map((v) => v.id));
+    const localDishes = BK.menu.products.filter((p) => vendorIds.has(p.restaurant_id) && p.available && (
+      S.localFoodType === 'all' ? true : isDishInWorld(p, S.localFoodType)
+    ) && (!budgetVal || p.minPrice <= budgetVal)).slice(0, 8);
+    dishWrap.classList.toggle('hidden', !localDishes.length);
+    dishGrid.innerHTML = localDishes.map((p) => dishCard(p, { rail: true, compact: true, badge: budgetVal ? `≤ ${inr(budgetVal)}` : 'Local Pick' })).join('');
+  }
 }
 
 /* ================= Dedicated Offers Page & Modal Coupons ================= */
@@ -866,7 +1068,26 @@ function closeOffersModal() { closeModal('offersModal'); }
 
 /* ================= Dedicated Explore Page ================= */
 BK.setExploreTab = (tab) => { S.exploreTab = tab || 'all'; S.limit = PAGE_SIZE; renderExplorePage(); renderGrid(); };
-BK.setPriceBand = (band) => { S.priceBand = band || 'all'; S.limit = PAGE_SIZE; renderExplorePage(); renderGrid(); };
+BK.setPriceBand = (band) => {
+  S.priceBand = band || 'all';
+  if (band !== 'custom') {
+    S.exploreCustomBudget = '';
+    if ($('exploreCustomBudgetInput')) $('exploreCustomBudgetInput').value = '';
+  }
+  S.limit = PAGE_SIZE;
+  renderExplorePage();
+  renderGrid();
+};
+BK.setCustomExploreBudget = (val) => {
+  const numVal = val === '' || val === null ? '' : Math.max(10, Math.min(5000, Math.round(Number(val) || 0)));
+  S.exploreCustomBudget = numVal ? String(numVal) : '';
+  S.priceBand = S.exploreCustomBudget ? 'custom' : 'all';
+  S.limit = PAGE_SIZE;
+  renderExplorePage();
+  renderGrid();
+};
+BK.setExploreSource = (src) => { S.exploreSource = src || 'all'; S.limit = PAGE_SIZE; renderExplorePage(); renderGrid(); };
+BK.setExploreArea = (area) => { S.exploreArea = area || ''; S.limit = PAGE_SIZE; renderExplorePage(); renderGrid(); };
 function renderExplorePage() {
   if (!BK.menu || S.view !== 'explore' || S.restaurantId) return;
   const wantNV = BK.world === 'nonveg';
@@ -879,21 +1100,34 @@ function renderExplorePage() {
     const on = b.dataset.priceband === S.priceBand;
     b.className = `shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-extrabold border transition ${on ? 'bg-[#171A1C] text-[#FFD84D] border-[#171A1C]' : 'bg-[#F7FAF7] border-bhookzy-border text-[#171A1C]'}`;
   });
+  if ($('exploreCustomBudgetInput') && $('exploreCustomBudgetInput') !== document.activeElement) {
+    $('exploreCustomBudgetInput').value = S.exploreCustomBudget || '';
+  }
+  if ($('exploreSourceSelect') && $('exploreSourceSelect').value !== S.exploreSource) $('exploreSourceSelect').value = S.exploreSource;
+  if ($('exploreAreaSelect') && $('exploreAreaSelect').value !== S.exploreArea) $('exploreAreaSelect').value = S.exploreArea;
   if ($('chip-no_og')) {
     const on = S.dietary === 'no_og';
     $('chip-no_og').className = `shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-bold border transition ${on ? 'bg-[#086B3A] text-white border-[#086B3A]' : 'bg-white border-bhookzy-border text-gray-700'}`;
     $('chip-no_og').classList.toggle('hidden', wantNV);
   }
   if ($('menuSortSelect') && $('menuSortSelect').value !== S.sort) $('menuSortSelect').value = S.sort;
-  $('resetFiltersBtn')?.classList.toggle('hidden', !(S.q || S.quickCat || S.exploreTab !== 'all' || S.priceBand !== 'all' || S.dietary !== 'all' || S.sort !== 'rec'));
+  $('resetFiltersBtn')?.classList.toggle('hidden', !(S.q || S.quickCat || S.exploreTab !== 'all' || S.priceBand !== 'all' || S.exploreSource !== 'all' || S.exploreArea || S.dietary !== 'all' || S.sort !== 'rec'));
 
-  const worldRests = BK.menu.restaurants.filter((r) => (wantNV ? (r.food_scope === 'non_veg' || r.food_scope === 'both') : r.food_scope !== 'non_veg'));
-  const matchingRests = S.q ? worldRests.filter((r) => `${r.name} ${r.cuisine_text || ''} ${r.area || ''}`.toLowerCase().includes(S.q.toLowerCase())) : [];
+  const worldRests = BK.menu.restaurants.filter((r) => {
+    if (!matchesFoodScope(r, wantNV ? 'nonveg' : 'veg')) return false;
+    if (S.exploreSource === 'restaurant' && isLocalVendor(r)) return false;
+    if (S.exploreSource === 'local' && !isLocalVendor(r)) return false;
+    if (S.exploreArea && !matchesArea(r, S.exploreArea)) return false;
+    return true;
+  });
+  const matchingRests = (S.q || S.exploreSource !== 'all' || S.exploreArea)
+    ? worldRests.filter((r) => !S.q || `${r.name} ${r.cuisine_text || ''} ${r.area || ''}`.toLowerCase().includes(S.q.toLowerCase()))
+    : [];
   const rkWrap = $('exploreKitchensWrap');
   const rkGrid = $('exploreKitchensGrid');
   if (rkWrap && rkGrid) {
     rkWrap.classList.toggle('hidden', !matchingRests.length);
-    rkGrid.innerHTML = matchingRests.map(kitchenCardHtml).join('');
+    rkGrid.innerHTML = matchingRests.map((r) => kitchenCardHtml(r, { maxBudget: activeMaxBudget(S.priceBand, S.exploreCustomBudget) })).join('');
   }
 }
 
@@ -1187,6 +1421,13 @@ function selectRestaurant(id, { scroll = true, tab = 'dishes', pushUrl = true, t
   S.q = '';
   syncSearchBoxes();
   const r = S.restaurantId && BK.idx.r.get(S.restaurantId);
+  if (r) {
+    if (r.food_scope === 'non_veg' && BK.world !== 'nonveg') {
+      BK.setFoodWorld('nonveg', { keepRest: true, silent: true });
+    } else if (r.food_scope === 'veg' && BK.world !== 'veg') {
+      BK.setFoodWorld('veg', { keepRest: true, silent: true });
+    }
+  }
   if (pushUrl && window.history && history.pushState) {
     try {
       const u = new URL(location.href);
@@ -1249,7 +1490,7 @@ function setDietaryMode(mode) {
   renderAll();
 }
 function resetAllFilters() {
-  Object.assign(S, { q: '', quickCat: '', exploreTab: 'all', priceBand: 'all', category: 'All', dietary: 'all', bestseller: false, under99: false, halfFull: false, offers: false, saved: false, sort: 'rec' });
+  Object.assign(S, { q: '', quickCat: '', exploreTab: 'all', priceBand: 'all', exploreSource: 'all', exploreArea: '', exploreCustomBudget: '', category: 'All', dietary: 'all', bestseller: false, under99: false, halfFull: false, offers: false, saved: false, sort: 'rec' });
   BK.store.set(DIET_KEY, 'all');
   syncSearchBoxes();
   rerender();

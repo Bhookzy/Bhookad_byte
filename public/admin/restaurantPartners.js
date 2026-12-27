@@ -1,7 +1,14 @@
 'use strict';
 (() => {
   const { esc, inr } = A;
-  const ST = { tab: 'partners', filterStatus: '', q: '', data: null, withdrawals: null, tickets: null, program: null };
+  const ST = { tab: 'partners', filterStatus: '', filterType: '', q: '', data: null, withdrawals: null, tickets: null, program: null };
+  const VT_LABELS = {
+    restaurant: '🏪 Restaurant',
+    local_restaurant: '🍛 Local Restaurant',
+    street_stall: '🛒 Street Stall',
+    food_cart: '🚐 Food Cart',
+    food_outlet: '🥘 Food Outlet',
+  };
 
   const statusPill = (s) => {
     const map = {
@@ -37,6 +44,7 @@
       if (ST.tab === 'partners') {
         const qs = new URLSearchParams();
         if (ST.filterStatus) qs.set('status', ST.filterStatus);
+        if (ST.filterType) qs.set('vendor_type', ST.filterType);
         if (ST.q) qs.set('q', ST.q);
         ST.data = await A.api('/restaurant-partners' + (qs.toString() ? '?' + qs : ''));
         paintPartners(view);
@@ -67,30 +75,34 @@
     const filters = ['', 'pending', 'approved', 'rejected', 'suspended'].map((st) => `
       <button type="button" data-act="rp-filter" data-st="${st}" class="px-3 py-1.5 rounded-xl text-xs font-bold ${
         ST.filterStatus === st ? 'bg-bhookzy-orange text-white' : 'bg-[#FAF8F5] border border-bhookzy-border text-gray-700'
-      }">${st ? st[0].toUpperCase() + st.slice(1) : 'All'}</button>`).join('');
+      }">${st ? st[0].toUpperCase() + st.slice(1) : 'All Status'}</button>`).join('');
+    const typeFilters = [['', 'All Types'], ['restaurant', '🏪 Restaurants'], ['local', '🛒 Local Stalls & Carts']].map(([vt, lbl]) => `
+      <button type="button" data-act="rp-type" data-vt="${vt}" class="px-2.5 py-1 rounded-xl text-[11px] font-bold ${
+        ST.filterType === vt ? 'bg-bhookzy-charcoal text-amber-300' : 'bg-[#FAF8F5] border border-bhookzy-border text-gray-700'
+      }">${lbl}</button>`).join('');
 
     const table = rows.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-xs">
       <thead class="text-[11px] uppercase text-gray-500 border-b border-bhookzy-border">
-        <tr><th class="py-2 pr-3">Kitchen & Owner</th><th class="py-2 pr-3">FSSAI & KYC</th><th class="py-2 pr-3">Orders</th><th class="py-2 pr-3">Net Earned</th><th class="py-2 pr-3">Status</th><th class="py-2 text-right">Action</th></tr>
+        <tr><th class="py-2 pr-3">Outlet &amp; Owner</th><th class="py-2 pr-3">Type &amp; FSSAI</th><th class="py-2 pr-3">Orders</th><th class="py-2 pr-3">Net Earned</th><th class="py-2 pr-3">Status</th><th class="py-2 text-right">Action</th></tr>
       </thead>
       <tbody class="divide-y divide-bhookzy-border/60">${rows.map((r) => `
         <tr>
-          <td class="py-2.5 pr-3"><div class="font-extrabold">${esc(r.restaurant_name)} <span class="text-[11px] text-gray-400">${esc(r.partner_code)}</span></div><div class="text-[11px] text-gray-500">${esc(r.owner_name)} · ${esc(r.phone)} · ${esc(r.city_area)}</div></td>
-          <td class="py-2.5 pr-3"><div>FSSAI: <strong>${esc(r.fssai_number)}</strong></div><div class="text-[11px] text-gray-500">${(r.pan_number || r.aadhaar_masked) ? `${r.pan_number ? `PAN: ${esc(r.pan_number)}` : ''}${r.aadhaar_masked ? ` · ${esc(r.aadhaar_masked)}` : ''}` : 'Fast FSSAI Onboarding'}</div></td>
+          <td class="py-2.5 pr-3"><div class="font-extrabold">${esc(r.restaurant_name)} <span class="text-[11px] text-gray-400">${esc(r.partner_code)}</span></div><div class="text-[11px] text-gray-500">${esc(r.owner_name)} · ${esc(r.phone)} · 📍 ${esc(r.city_area)}</div></td>
+          <td class="py-2.5 pr-3"><div class="font-bold">${esc(VT_LABELS[r.vendor_type || 'restaurant'] || r.vendor_type)} · ${r.food_scope === 'non_veg' ? '🍗 Non-Veg' : r.food_scope === 'both' ? '🌿🍗 Both' : '🌿 Veg'}</div><div class="text-[11px] text-gray-500">${r.fssai_number ? `FSSAI: ${esc(r.fssai_number)}` : 'Street/Local Onboarding (No FSSAI)'}</div></td>
           <td class="py-2.5 pr-3 font-bold">${r.delivered_count} delivered</td>
           <td class="py-2.5 pr-3 font-extrabold text-emerald-700">${inr(r.total_earnings)}</td>
           <td class="py-2.5 pr-3">${statusPill(r.status)}${r.is_online ? ' <span class="text-[10px] font-bold text-emerald-700">● Online</span>' : ''}</td>
           <td class="py-2.5 text-right"><button type="button" data-act="rp-open" data-id="${r.id}" class="px-3 py-1.5 rounded-xl bg-bhookzy-charcoal text-white font-extrabold text-xs">Inspect / Verify</button></td>
         </tr>`).join('')}
-      </tbody></table></div>` : A.empty('🏬', 'No restaurant partner registrations yet.');
+      </tbody></table></div>` : A.empty('🏬', 'No vendor/restaurant partner registrations yet.');
 
     view.innerHTML = `<div class="space-y-4">
       ${tabBar()}
       ${kpis}
-      ${A.card('Registered Restaurant Partners', `<div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div class="flex flex-wrap gap-1.5">${filters}</div>
+      ${A.card('Registered Restaurants & Local Vendors', `<div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex flex-wrap gap-1.5 items-center">${filters}<span class="text-gray-300 px-1">|</span>${typeFilters}</div>
         <form data-submit="rp-search" class="flex gap-1.5">
-          <input name="q" value="${esc(ST.q)}" placeholder="Search kitchen, owner, phone…" class="px-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
+          <input name="q" value="${esc(ST.q)}" placeholder="Search outlet, area, owner, phone…" class="px-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
           ${A.btn('Search', { type: 'submit', kind: 'dark' })}
         </form>
       </div>${table}`)}
@@ -161,6 +173,7 @@
 
   A.actions['rp-tab'] = (el) => { ST.tab = el.dataset.tab; renderRestPartners($('#pageRoot')); };
   A.actions['rp-filter'] = (el) => { ST.filterStatus = el.dataset.st || ''; renderRestPartners($('#pageRoot')); };
+  A.actions['rp-type'] = (el) => { ST.filterType = el.dataset.vt || ''; renderRestPartners($('#pageRoot')); };
   A.submits['rp-search'] = (f) => { ST.q = (A.formData(f).q || '').trim(); renderRestPartners($('#pageRoot')); };
 
   A.actions['rp-open'] = async (el) => {
@@ -168,6 +181,9 @@
     try { d = await A.api('/restaurant-partners/' + el.dataset.id); } catch (e) { return A.fail(e); }
     const p = d.partner;
     const labels = { restaurant_photo: 'Kitchen Photo', owner_photo: 'Owner Photo', fssai: 'FSSAI Cert', pan: 'PAN Card', aadhaar: 'Owner Aadhaar' };
+    const areaNames = [...new Set((d.areas || []).map((a) => String(a.short_name || a.name || '').replace(/,\s*ranchi$/i, '').trim()).filter(Boolean))];
+    const availAreas = areaNames.length ? areaNames : ['Morabadi', 'Lalpur', 'Kanke Road', 'Harmu', 'Main Road', 'Doranda'];
+    const curAreas = new Set(Array.isArray(p.service_areas) && p.service_areas.length ? p.service_areas : [p.city_area].filter(Boolean));
     A.modal({
       title: `${p.restaurant_name} (${p.partner_code})`,
       side: true,
@@ -176,15 +192,15 @@
         ${p.rejection_reason ? `<div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 font-bold text-rose-800">Note: ${esc(p.rejection_reason)}</div>` : ''}
         <div class="p-3 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-1">
           <div><strong>Owner:</strong> ${esc(p.owner_name)} · <strong>Phone:</strong> ${esc(p.phone)} · <strong>Email:</strong> ${esc(p.email)}</div>
-          <div><strong>Address:</strong> ${esc(p.address)} (${esc(p.city_area)})</div>
+          <div><strong>Address:</strong> ${esc(p.address)} (Primary Area: ${esc(p.city_area)})</div>
           <div><strong>Cuisine:</strong> ${esc(p.cuisine_text || '—')} ${p.maps_url ? `· <a href="${esc(p.maps_url)}" target="_blank" rel="noopener" class="text-bhookzy-crimson underline">Maps</a>` : ''}</div>
-          <div><strong>FSSAI:</strong> ${esc(p.fssai_number)}${p.gst_number ? ` · <strong>GST:</strong> ${esc(p.gst_number)}` : ''}</div>
+          <div><strong>FSSAI:</strong> ${esc(p.fssai_number || 'Not provided (Local Stall/Outlet)')}${p.gst_number ? ` · <strong>GST:</strong> ${esc(p.gst_number)}` : ''}</div>
           ${(p.pan_number || p.aadhaar_masked) ? `<div>${p.pan_number ? `<strong>PAN:</strong> ${esc(p.pan_number)}` : ''}${p.aadhaar_masked ? ` · <strong>Aadhaar:</strong> ${esc(p.aadhaar_masked)}` : ''}</div>` : ''}
           <div><strong>UPI:</strong> ${esc(p.upi_id || '—')} · <strong>Bank:</strong> ${p.bank_account_number ? `${esc(p.bank_account_holder || '')} (${esc(p.bank_account_number)} / ${esc(p.bank_ifsc)})` : '—'}</div>
-          <div><strong>Linked Storefront Kitchen:</strong> ${p.linked_restaurant_name ? esc(p.linked_restaurant_name) : 'Will be auto-created on Approve'}</div>
+          <div><strong>Linked Storefront Outlet:</strong> ${p.linked_restaurant_name ? esc(p.linked_restaurant_name) : 'Will be auto-created on Approve'}</div>
         </div>
         ${(d.docs || []).length ? `<section>
-          <h4 class="text-[11px] font-extrabold uppercase text-gray-500 mb-2">Kitchen Documents</h4>
+          <h4 class="text-[11px] font-extrabold uppercase text-gray-500 mb-2">Kitchen / Stall Documents</h4>
           <div class="grid grid-cols-2 gap-2">
             ${(d.docs || []).map((doc) => `
               <a href="/api/admin/restaurant-partners/${p.id}/documents/${doc.doc_type}" target="_blank" rel="noopener" class="block rounded-xl border border-bhookzy-border p-2 bg-white text-center">
@@ -192,11 +208,20 @@
                 <span class="font-bold text-gray-700">${esc(labels[doc.doc_type] || doc.doc_type)}</span>
               </a>`).join('')}
           </div>
-        </section>` : '<div class="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] font-semibold text-emerald-800">⚡ Simplified FSSAI registration (no document uploads required).</div>'}
-        <form data-submit="rp-approve" data-id="${p.id}" class="space-y-2.5 pt-2 border-t border-bhookzy-border">
-          ${A.select('Link to existing Restaurant (or leave auto-create)', 'restaurant_id', [['', 'Auto-create new restaurant listing on website'], ...(d.restaurants || []).map((r) => [r.id, `${r.name} (${r.area || 'Ranchi'})`])], p.restaurant_id || '')}
+        </section>` : '<div class="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] font-semibold text-emerald-800">⚡ Simplified onboarding (no heavy KYC document uploads required).</div>'}
+        <form data-submit="rp-approve" data-id="${p.id}" class="space-y-3 pt-2 border-t border-bhookzy-border">
+          <div class="grid sm:grid-cols-2 gap-2.5">
+            ${A.select('Vendor Type Classification', 'vendor_type', [['restaurant', '🏪 Restaurant / Cloud Kitchen'], ['local_restaurant', '🍛 Local Restaurant'], ['street_stall', '🛒 Street Food Stall'], ['food_cart', '🚐 Food Cart'], ['food_outlet', '🥘 Local Food Outlet']], p.vendor_type || 'restaurant')}
+            ${A.select('Food World Classification', 'food_scope', [['veg', '🌿 Pure Veg Only'], ['non_veg', '🍗 Non-Veg Only'], ['both', '🌿🍗 Both Veg & Non-Veg']], p.food_scope || 'veg')}
+          </div>
+          ${A.field('Primary Locality / Area', 'city_area', p.city_area || '', { max: 80 })}
+          <div class="p-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border space-y-1.5">
+            <span class="block text-[11px] font-bold text-gray-700">Discovery Areas Served</span>
+            <div class="flex flex-wrap gap-2.5">${availAreas.map((a) => `<label class="inline-flex items-center gap-1 text-xs font-semibold cursor-pointer"><input type="checkbox" data-f="rparea" value="${esc(a)}" ${curAreas.has(a) ? 'checked' : ''} class="w-3.5 h-3.5 accent-bhookzy-orange"> <span>${esc(a)}</span></label>`).join('')}</div>
+          </div>
+          ${A.select('Link to existing Restaurant / Vendor (or auto-create)', 'restaurant_id', [['', 'Auto-create new listing on website'], ...(d.restaurants || []).map((r) => [r.id, `${r.name} (${r.area || 'Ranchi'})`])], p.restaurant_id || '')}
           <div class="flex flex-wrap gap-2">
-            ${p.status !== 'approved' ? `<button type="submit" class="px-3 py-2 rounded-xl bg-emerald-600 text-white font-extrabold">✓ Approve & Publish Live</button>` : ''}
+            <button type="submit" class="px-3 py-2 rounded-xl bg-emerald-600 text-white font-extrabold">${p.status === 'approved' ? '✓ Save Classification & Keep Live' : '✓ Approve & Publish Live'}</button>
             ${p.status !== 'rejected' ? `<button type="button" data-act="rp-status" data-id="${p.id}" data-status="rejected" class="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-extrabold">✖ Reject</button>` : ''}
             ${p.status !== 'suspended' ? `<button type="button" data-act="rp-status" data-id="${p.id}" data-status="suspended" class="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-extrabold">⏸ Suspend</button>` : ''}
           </div>
@@ -208,12 +233,20 @@
   A.submits['rp-approve'] = async (f) => {
     const id = f.dataset.id;
     const d = A.formData(f);
+    const service_areas = $$('[data-f=rparea]', f).filter((c) => c.checked).map((c) => c.value);
     try {
       await A.api(`/restaurant-partners/${id}/status`, {
         method: 'POST',
-        body: { status: 'approved', restaurant_id: d.restaurant_id ? Number(d.restaurant_id) : null },
+        body: {
+          status: 'approved',
+          restaurant_id: d.restaurant_id ? Number(d.restaurant_id) : null,
+          vendor_type: d.vendor_type,
+          food_scope: d.food_scope,
+          city_area: d.city_area,
+          service_areas,
+        },
       });
-      A.toast('Restaurant Partner approved & published live!');
+      A.toast('Vendor / Partner approved & live on Bhookzy!');
       A.closeTopModal();
       renderRestPartners($('#pageRoot'));
     } catch (e) { A.fail(e); }

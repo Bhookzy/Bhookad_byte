@@ -15,8 +15,11 @@ const schema = z.object({
   description: optText(600, true),
   cuisine_text: optText(160),
   food_scope: z.enum(['veg', 'non_veg', 'both']).default('veg'),
+  vendor_type: z.enum(['restaurant', 'local_restaurant', 'street_stall', 'food_cart', 'food_outlet']).default('restaurant'),
   logo_url: imageUrl, cover_url: imageUrl,
-  address: optText(240), area: optText(80), phone: optText(20),
+  address: optText(240), area: optText(80),
+  service_areas: z.array(text(2, 80)).max(25).optional().default([]),
+  phone: optText(20),
   contact_numbers: z.array(text(5, 20)).max(6).optional().default([]),
   maps_url: mapsUrl.transform((s) => s || null),
   latitude: z.union([z.null(), z.literal(''), z.coerce.number().min(-90).max(90)]).optional().transform((v) => (v === '' || v === undefined ? null : v)),
@@ -40,11 +43,15 @@ const schema = z.object({
     return { ...r, contact_numbers: nums, phone: nums[0] || r.phone || null };
   });
 
-const COLS = ['name', 'description', 'cuisine_text', 'food_scope', 'logo_url', 'cover_url', 'address', 'area', 'phone', 'contact_numbers', 'maps_url', 'latitude', 'longitude', 'delivery_available',
+const COLS = ['name', 'description', 'cuisine_text', 'food_scope', 'vendor_type', 'logo_url', 'cover_url', 'address', 'area', 'service_areas', 'phone', 'contact_numbers', 'maps_url', 'latitude', 'longitude', 'delivery_available',
   'min_order_value', 'delivery_charge', 'free_delivery_above', 'prep_time_min', 'est_delivery_min', 'est_delivery_max', 'online_ordering_enabled',
   'is_featured', 'is_active', 'sort_order', 'rating', 'rating_count_text'];
 
-const colVal = (b, k) => (k === 'contact_numbers' ? JSON.stringify(b.contact_numbers || []) : b[k]);
+const colVal = (b, k) => {
+  if (k === 'contact_numbers') return JSON.stringify(b.contact_numbers || []);
+  if (k === 'service_areas') return Array.isArray(b.service_areas) ? b.service_areas : [];
+  return b[k];
+};
 
 const hoursSchema = z.array(z.object({
   day_of_week: z.coerce.number().int().min(0).max(6), opens_at: timeStr, closes_at: timeStr, is_closed: bool.default(false),
