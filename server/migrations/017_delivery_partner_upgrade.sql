@@ -33,8 +33,8 @@ END $$;
 
 UPDATE delivery_partners
    SET vehicle_category = CASE
-     WHEN LOWER(vehicle_type) IN ('cycle', 'bicycle') THEN 'bicycle'
-     WHEN LOWER(vehicle_type) IN ('ev', 'e_vehicle') THEN 'e_vehicle'
+     WHEN LOWER(COALESCE(vehicle_type, '')) IN ('cycle', 'bicycle') THEN 'bicycle'
+     WHEN LOWER(COALESCE(vehicle_type, '')) IN ('ev', 'e_vehicle', 'ev scooter', 'e-vehicle') THEN 'e_vehicle'
      ELSE 'other'
    END
  WHERE vehicle_category = 'other' OR vehicle_category IS NULL;
@@ -43,7 +43,7 @@ ALTER TABLE delivery_partners
   ADD CONSTRAINT delivery_partners_status_check
     CHECK (status IN ('pending', 'correction_requested', 'approved', 'rejected', 'suspended')),
   ADD CONSTRAINT delivery_partners_vehicle_type_check
-    CHECK (vehicle_type IN ('bicycle', 'e_vehicle', 'bike', 'scooter', 'ev', 'cycle', 'car', 'other')),
+    CHECK (LOWER(COALESCE(vehicle_type, '')) IN ('bicycle', 'e_vehicle', 'ev scooter', 'e-vehicle', 'bike', 'scooter', 'ev', 'cycle', 'car', 'other')),
   ADD CONSTRAINT delivery_partners_vehicle_category_check
     CHECK (vehicle_category IN ('bicycle', 'e_vehicle', 'other'));
 
