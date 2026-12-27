@@ -93,8 +93,22 @@ function createApp() {
     next();
   });
 
+  // cached HTML shell loader (re-reads only when file mtime changes in dev)
+  const makeShell = (relPath) => {
+    const file = path.join(PUBLIC_DIR, relPath);
+    let cached = null; let mtime = 0;
+    return () => {
+      const st = fs.statSync(file).mtimeMs;
+      if (!cached || st !== mtime) {
+        cached = fs.readFileSync(file, 'utf8').replace(/\{\{V\}\}/g, BUILD_ID);
+        mtime = st;
+      }
+      return cached;
+    };
+  };
+
   // admin single-page app
-  const adminHtml = () => fs.readFileSync(path.join(PUBLIC_DIR, 'admin', 'index.html'), 'utf8').replace(/\{\{V\}\}/g, BUILD_ID);
+  const adminHtml = makeShell(path.join('admin', 'index.html'));
   const sendAdmin = (req, res) => {
     res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' }).type('html').send(adminHtml());
   };
@@ -103,7 +117,7 @@ function createApp() {
   app.get(/^\/admin\/.*/, sendAdmin);
 
   // delivery partner portal single-page app
-  const partnerHtml = () => fs.readFileSync(path.join(PUBLIC_DIR, 'partner', 'index.html'), 'utf8').replace(/\{\{V\}\}/g, BUILD_ID);
+  const partnerHtml = makeShell(path.join('partner', 'index.html'));
   const sendPartner = (req, res) => {
     res.set({ 'Cache-Control': 'no-store' }).type('html').send(partnerHtml());
   };
@@ -112,7 +126,7 @@ function createApp() {
   app.get(/^\/partner\/.*/, sendPartner);
 
   // restaurant partner portal single-page app
-  const restPartnerHtml = () => fs.readFileSync(path.join(PUBLIC_DIR, 'restaurant-partner', 'index.html'), 'utf8').replace(/\{\{V\}\}/g, BUILD_ID);
+  const restPartnerHtml = makeShell(path.join('restaurant-partner', 'index.html'));
   const sendRestPartner = (req, res) => {
     res.set({ 'Cache-Control': 'no-store' }).type('html').send(restPartnerHtml());
   };

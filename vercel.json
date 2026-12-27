@@ -33,6 +33,21 @@
       "headers": { "Cache-Control": "public, max-age=31536000, immutable" }
     },
     {
+      "src": "/admin/([^/]+\\.(?:js|css|map))",
+      "dest": "/public/admin/$1",
+      "headers": { "Cache-Control": "public, max-age=31536000, immutable" }
+    },
+    {
+      "src": "/partner/(app\\.js)",
+      "dest": "/public/partner/$1",
+      "headers": { "Cache-Control": "public, max-age=31536000, immutable" }
+    },
+    {
+      "src": "/restaurant-partner/([^/]+\\.(?:js|css))",
+      "dest": "/public/restaurant-partner/$1",
+      "headers": { "Cache-Control": "public, max-age=31536000, immutable" }
+    },
+    {
       "src": "/(.*\\.(png|jpg|jpeg|gif|svg|ico|webp|woff2?))",
       "dest": "/public/$1",
       "headers": { "Cache-Control": "public, max-age=600" }

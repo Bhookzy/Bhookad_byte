@@ -23,7 +23,7 @@ router.get('/', asyncH(async (req, res) => {
   res.json(await O.listOrders(f, req.scope));
 }));
 
-// Lightweight poll used by the dashboard to detect new orders (works on every host, no websockets needed).
+// Single-pass poll used by the dashboard to detect new orders & notification badges.
 router.get('/poll', asyncH(async (req, res) => {
   const since = Math.max(0, parseInt(req.query.since_id, 10) || 0);
   const params = [since];
@@ -31,23 +31,23 @@ router.get('/poll', asyncH(async (req, res) => {
   const agg = (await db.query(
     `SELECT COALESCE(max(o.id), 0)::int AS max_id,
             count(*) FILTER (WHERE o.id > $1)::int AS new_count,
-            count(*) FILTER (WHERE o.status IN ('new','pending_confirmation'))::int AS pending_count
+            count(*) FILTER (WHERE o.status IN ('new','pending_confirmation'))::int AS pending_count,
+            ((SELECT count(*)::int FROM hot_deals WHERE status = 'PENDING_APPROVAL')
+              + (SELECT count(*)::int FROM cancelled_orders WHERE is_eligible_hot_deal AND owner_decision = 'PENDING'))::int AS pending_ff,
+            (SELECT count(*)::int FROM flash_feast_notifications WHERE audience = 'admin' AND NOT is_read)::int AS unread_ff,
+            (SELECT count(*)::int FROM support_tickets WHERE status = 'open')::int AS open_tickets
        FROM orders o WHERE TRUE ${sc}`, params)).rows[0];
   const latest = agg.new_count ? (await db.query(
     `SELECT o.id, o.order_code, o.customer_name, o.total, o.restaurant_name FROM orders o WHERE o.id > $1 ${sc} ORDER BY o.id DESC LIMIT 5`, params)).rows : [];
-  const ffCount = (await db.query(
-    `SELECT (SELECT count(*)::int FROM hot_deals WHERE status = 'PENDING_APPROVAL')
-          + (SELECT count(*)::int FROM cancelled_orders WHERE is_eligible_hot_deal AND owner_decision = 'PENDING') AS pending_ff,
-            (SELECT count(*)::int FROM flash_feast_notifications WHERE audience = 'admin' AND NOT is_read) AS unread_ff,
-            (SELECT count(*)::int FROM support_tickets WHERE status = 'open') AS open_tickets`,
-  )).rows[0];
   const settings = await getSettings();
   res.json({
-    ...agg,
+    max_id: agg.max_id,
+    new_count: agg.new_count,
+    pending_count: agg.pending_count,
     latest,
     store: storeStatus(settings),
-    flash_feast_badge: ffCount.pending_ff || ffCount.unread_ff,
-    support_open_count: ffCount.open_tickets || 0,
+    flash_feast_badge: agg.pending_ff || agg.unread_ff,
+    support_open_count: agg.open_tickets || 0,
   });
 }));
 

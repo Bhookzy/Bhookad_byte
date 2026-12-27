@@ -348,6 +348,7 @@ async function pollOnce() {
     }
   } catch (_) { /* transient */ }
 }
-A.startPolling = () => { A.stopPolling(); lastMax = null; pollOnce(); pollTimer = setInterval(pollOnce, 5000); };
+document.querySelectorAll('link[data-async-font]').forEach((l) => { l.media = 'all'; });
+A.startPolling = () => { A.stopPolling(); lastMax = null; pollOnce(); pollTimer = setInterval(pollOnce, 10000); };
 A.stopPolling = () => { clearInterval(pollTimer); pollTimer = null; };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pollOnce(); });

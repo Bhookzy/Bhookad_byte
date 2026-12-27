@@ -75,11 +75,27 @@ A.renderDashStoreCard = () => {
       </div>`;
 };
 
+let chartLoading = null;
+function ensureChartJs() {
+  if (typeof Chart !== 'undefined') return Promise.resolve(true);
+  if (chartLoading) return chartLoading;
+  chartLoading = new Promise((resolve) => {
+    const core = document.querySelector('script[src*="/admin/core.js"]');
+    const q = core && core.src.includes('?') ? '?' + core.src.split('?')[1] : '';
+    const s = document.createElement('script');
+    s.src = '/admin/vendor/chart.umd.js' + q;
+    s.onload = () => resolve(true);
+    s.onerror = () => resolve(false);
+    document.head.appendChild(s);
+  });
+  return chartLoading;
+}
+
 A.pages.dashboard = {
   async render(root) {
     const f = A.state.f; const q = qs(f, { granularity: f.gran });
     const [bar0, d, queue] = await Promise.all([A.filterBar({ extra: `<span class="ml-auto inline-flex rounded-xl border border-bhookzy-border bg-white overflow-hidden text-xs font-bold" role="tablist" aria-label="Chart period">${[['day', 'Daily'], ['week', 'Weekly'], ['month', 'Monthly']].map(([v, l]) => `<button type="button" role="tab" aria-selected="${f.gran === v}" data-act="gran" data-v="${v}" class="px-3 py-2 ${f.gran === v ? 'bg-bhookzy-charcoal text-amber-300' : 'text-gray-600'}">${l}</button>`).join('')}</span>` }),
-      A.api('/dashboard?' + q), A.api('/orders?status=active&page_size=8')]);
+      A.api('/dashboard?' + q), A.api('/orders?status=active&page_size=8'), ensureChartJs()]);
     const s = d.summary; const ov = d.overview || {}; const inProg = s.confirmed_orders + s.preparing_orders + s.ready_orders + s.out_for_delivery_orders;
     const hdr = `<p class="text-xs text-gray-500 mb-3">Showing <strong>${esc(d.range.label)}</strong> (${esc(d.range.from)}${d.range.from !== d.range.to ? ' → ' + esc(d.range.to) : ''}) • all figures come from real orders in your database.</p>`;
     const overviewRow = `<div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 mb-3">

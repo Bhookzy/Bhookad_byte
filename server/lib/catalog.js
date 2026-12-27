@@ -110,7 +110,7 @@ async function loadPublicMenu() {
          FROM reviews r
          LEFT JOIN restaurants rs ON rs.id = r.restaurant_id
         WHERE r.status = 'approved'
-        ORDER BY r.created_at DESC LIMIT 160`,
+        ORDER BY r.created_at DESC LIMIT 50`,
     ),
   ]);
 

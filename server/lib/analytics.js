@@ -107,15 +107,36 @@ async function statusSnapshot(scope, restaurantId) {
   return Object.fromEntries(rows.map((x) => [x.status, x.n]));
 }
 
-/** "Today / this month / lifetime" cards: delivered sales, independent of the selected filter. */
+/** "Today / this month / lifetime" cards: single-pass query instead of 3 sequential summary() scans. */
 async function fixedTotals(scope, restaurantId) {
   const t = todayStr();
-  const out = {};
-  for (const [key, from, to] of [['today', t, t], ['month', `${t.slice(0, 8)}01`, t], ['lifetime', null, null]]) {
-    const s = await summary(scope, { restaurantId, from, to });
-    out[key] = { delivered_sales: s.delivered_sales, net_sales: s.net_sales, gross_sales: s.delivered_items_total, orders: s.delivered_orders };
-  }
-  return out;
+  const monthStart = `${t.slice(0, 8)}01`;
+  const params = [config.timezone, t, monthStart];
+  let where = `o.status = 'delivered'` + scopeSql(scope, 'o.restaurant_id', params);
+  if (restaurantId) { params.push(restaurantId); where += ` AND o.restaurant_id = $${params.length}`; }
+  const r = (await db.query(
+    `SELECT
+       COUNT(*) FILTER (WHERE (o.created_at AT TIME ZONE $1)::date = $2::date)::int AS t_orders,
+       COALESCE(SUM(o.total) FILTER (WHERE (o.created_at AT TIME ZONE $1)::date = $2::date), 0)::int AS t_deliv,
+       COALESCE(SUM(o.subtotal - o.coupon_discount) FILTER (WHERE (o.created_at AT TIME ZONE $1)::date = $2::date), 0)::int AS t_net,
+       COALESCE(SUM(o.subtotal) FILTER (WHERE (o.created_at AT TIME ZONE $1)::date = $2::date), 0)::int AS t_gross,
+       COUNT(*) FILTER (WHERE (o.created_at AT TIME ZONE $1)::date BETWEEN $3::date AND $2::date)::int AS m_orders,
+       COALESCE(SUM(o.total) FILTER (WHERE (o.created_at AT TIME ZONE $1)::date BETWEEN $3::date AND $2::date), 0)::int AS m_deliv,
+       COALESCE(SUM(o.subtotal - o.coupon_discount) FILTER (WHERE (o.created_at AT TIME ZONE $1)::date BETWEEN $3::date AND $2::date), 0)::int AS m_net,
+       COALESCE(SUM(o.subtotal) FILTER (WHERE (o.created_at AT TIME ZONE $1)::date BETWEEN $3::date AND $2::date), 0)::int AS m_gross,
+       COUNT(*)::int AS l_orders,
+       COALESCE(SUM(o.total), 0)::int AS l_deliv,
+       COALESCE(SUM(o.subtotal - o.coupon_discount), 0)::int AS l_net,
+       COALESCE(SUM(o.subtotal), 0)::int AS l_gross
+       FROM orders o
+      WHERE ${where}`,
+    params,
+  )).rows[0] || {};
+  return {
+    today: { delivered_sales: r.t_deliv || 0, net_sales: r.t_net || 0, gross_sales: r.t_gross || 0, orders: r.t_orders || 0 },
+    month: { delivered_sales: r.m_deliv || 0, net_sales: r.m_net || 0, gross_sales: r.m_gross || 0, orders: r.m_orders || 0 },
+    lifetime: { delivered_sales: r.l_deliv || 0, net_sales: r.l_net || 0, gross_sales: r.l_gross || 0, orders: r.l_orders || 0 },
+  };
 }
 
 function addDays(dateStr, n) {
@@ -207,28 +228,28 @@ async function dailyTable(scope, opts) {
 }
 
 async function overviewStats(scope, restaurantId) {
-  const rParams = [];
-  let rWhere = 'is_active' + scopeSql(scope, 'id', rParams);
-  if (restaurantId) { rParams.push(restaurantId); rWhere += ` AND id = $${rParams.length}`; }
-  const totalRestaurants = (await db.query(`SELECT count(*)::int AS n FROM restaurants WHERE ${rWhere}`, rParams)).rows[0].n;
+  const params = [];
+  const ridIdx = restaurantId ? (params.push(restaurantId), params.length) : 0;
+  let rWhere = 'is_active' + scopeSql(scope, 'id', params);
+  if (ridIdx) rWhere += ` AND id = $${ridIdx}`;
+  let dWhere = 'is_active' + scopeSql(scope, 'restaurant_id', params);
+  if (ridIdx) dWhere += ` AND restaurant_id = $${ridIdx}`;
+  let oWhere = 'TRUE' + scopeSql(scope, 'o.restaurant_id', params);
+  if (ridIdx) oWhere += ` AND o.restaurant_id = $${ridIdx}`;
 
-  const dParams = [];
-  let dWhere = 'is_active' + scopeSql(scope, 'restaurant_id', dParams);
-  if (restaurantId) { dParams.push(restaurantId); dWhere += ` AND restaurant_id = $${dParams.length}`; }
-  const totalDishes = (await db.query(`SELECT count(*)::int AS n FROM products WHERE ${dWhere}`, dParams)).rows[0].n;
-
-  const oParams = [];
-  const oWhere = baseWhere(scope, { restaurantId }, oParams);
-  const agg = (await db.query(
-    `SELECT count(*)::int AS total_orders,
-            count(*) FILTER (WHERE o.status IN ${PENDING})::int AS pending_orders,
-            count(*) FILTER (WHERE p.status = 'verification_pending' OR (p.method <> 'cod' AND p.status = 'pending' AND o.status <> 'cancelled'))::int AS pending_verifications,
-            count(*) FILTER (WHERE p.status IN ('paid','verified') AND o.status <> 'cancelled')::int AS verified_payments,
-            COALESCE(sum(p.amount_received) FILTER (WHERE p.status IN ('paid','verified') AND o.status <> 'cancelled'), 0)::int AS total_revenue
-       FROM orders o JOIN payments p ON p.order_id = o.id WHERE ${oWhere}`, oParams,
+  const r = (await db.query(
+    `SELECT
+       (SELECT count(*)::int FROM restaurants WHERE ${rWhere}) AS total_restaurants,
+       (SELECT count(*)::int FROM products WHERE ${dWhere}) AS total_dishes,
+       count(*)::int AS total_orders,
+       count(*) FILTER (WHERE o.status IN ${PENDING})::int AS pending_orders,
+       count(*) FILTER (WHERE p.status = 'verification_pending' OR (p.method <> 'cod' AND p.status = 'pending' AND o.status <> 'cancelled'))::int AS pending_verifications,
+       count(*) FILTER (WHERE p.status IN ('paid','verified') AND o.status <> 'cancelled')::int AS verified_payments,
+       COALESCE(sum(p.amount_received) FILTER (WHERE p.status IN ('paid','verified') AND o.status <> 'cancelled'), 0)::int AS total_revenue
+       FROM orders o JOIN payments p ON p.order_id = o.id WHERE ${oWhere}`,
+    params,
   )).rows[0];
-
-  return { total_restaurants: totalRestaurants, total_dishes: totalDishes, ...agg };
+  return r;
 }
 
 module.exports = { resolveRange, summary, customerStats, statusSnapshot, fixedTotals, series, paymentMix, topProducts, byRestaurant, dailyTable, overviewStats, baseWhere };

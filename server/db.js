@@ -26,9 +26,11 @@ function getPool() {
     pool = new Pool({
       connectionString: config.databaseUrl,
       ssl: sslOption(),
-      max: parseInt(process.env.DB_POOL_MAX || '10', 10),
-      idleTimeoutMillis: 30000,
+      max: parseInt(process.env.DB_POOL_MAX || '12', 10),
+      idleTimeoutMillis: 20000,
       connectionTimeoutMillis: 10000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10000,
     });
     pool.on('error', (err) => console.error('[db] idle client error', err.message));
   }

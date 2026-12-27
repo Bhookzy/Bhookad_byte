@@ -151,6 +151,15 @@ router.get('/me', asyncH(async (req, res) => {
   res.json({ user: meView(req.admin) });
 }));
 
+// Single-round-trip boot endpoint for /admin (avoids sequential /me 401 -> /setup-status waterfall)
+router.get('/session', asyncH(async (req, res) => {
+  if (req.admin) {
+    return res.json({ authenticated: true, needs_setup: false, user: meView(req.admin) });
+  }
+  const n = (await db.query('SELECT count(*)::int AS n FROM admin_users')).rows[0].n;
+  res.json({ authenticated: false, needs_setup: n === 0, user: null });
+}));
+
 router.post('/change-password', requireAdmin, asyncH(async (req, res) => {
   const body = parse(z.object({ current_password: z.string().max(200), new_password: z.string().max(200) }), req.body);
   const problem = passwordProblem(body.new_password);

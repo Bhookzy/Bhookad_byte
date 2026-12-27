@@ -43,7 +43,7 @@ BK.boot = async function boot() {
   renderAccountLabels();
   BK.renderSavedAddressPickers && BK.renderSavedAddressPickers();
   scheduleQuote();
-  if (BK.refreshFlashFeast) setTimeout(() => BK.refreshFlashFeast(false), 900);
+  if (BK.renderFlashFeast) BK.renderFlashFeast();
 
   const sp = new URLSearchParams(location.search);
   const slug = sp.get('r');
@@ -60,7 +60,7 @@ BK.boot = async function boot() {
   }
   if (!BK.bootDone) {
     BK.bootDone = true;
-    setInterval(() => { if (!document.hidden) { BK.refreshMenu(); BK.refreshFlashFeast && BK.refreshFlashFeast(true); } }, 25000);
+    setInterval(() => { if (!document.hidden) { BK.refreshMenu(); BK.refreshFlashFeast && BK.refreshFlashFeast(true); } }, 35000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { BK.refreshMenu(); BK.refreshFlashFeast && BK.refreshFlashFeast(true); } });
     document.addEventListener('click', (e) => {
       const d = $('locationDropdown');
