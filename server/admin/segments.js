@@ -91,9 +91,14 @@ function mapSegRow(seg, row, prefix = '') {
  */
 async function computeSegmentComparison({ from = null, to = null, includeTodayAndLifetime = false } = {}) {
   const today = todayStr();
+  const hasRange = Boolean(from && to);
   const useFrom = from || today;
   const useTo = to || today;
-  const params = [config.timezone, useFrom, useTo, today];
+  const params = includeTodayAndLifetime
+    ? [config.timezone, useFrom, useTo, today]
+    : (hasRange ? [config.timezone, useFrom, useTo] : [config.timezone]);
+  const periodCond = hasRange ? 'odate BETWEEN $2::date AND $3::date' : 'TRUE';
+  const periodAnd = hasRange ? `${periodCond} AND ` : '';
 
   const rows = (await db.query(
     `WITH base AS (
@@ -105,25 +110,25 @@ async function computeSegmentComparison({ from = null, to = null, includeTodayAn
          FROM orders o
          JOIN payments p ON p.order_id = o.id
          LEFT JOIN restaurants r ON r.id = o.restaurant_id
-        ${!includeTodayAndLifetime && from && to ? `WHERE (o.created_at AT TIME ZONE $1)::date BETWEEN $2::date AND $3::date` : ''}
+        ${!includeTodayAndLifetime && hasRange ? `WHERE (o.created_at AT TIME ZONE $1)::date BETWEEN $2::date AND $3::date` : ''}
      )
      SELECT seg_key AS segment,
             -- Selected Period
-            COUNT(*) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date' : 'TRUE'})::int AS orders_total,
-            COUNT(*) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status IN ('new','pending_confirmation'))::int AS pending_orders,
-            COUNT(*) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status IN ('confirmed','preparing','ready_for_pickup','out_for_delivery'))::int AS active_orders,
-            COUNT(*) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'delivered')::int AS delivered_orders,
-            COUNT(*) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'cancelled')::int AS cancelled_orders,
-            COALESCE(SUM(total) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date' : 'TRUE'}), 0)::int AS gross_order_value,
-            COALESCE(SUM(total) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'delivered'), 0)::int AS delivered_sales,
-            COALESCE(SUM(subtotal - coupon_discount) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'delivered'), 0)::int AS net_sales,
-            COALESCE(SUM(est_ingredient_cost) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'delivered'), 0)::int AS est_ingredient_cost,
-            COALESCE(SUM(GREATEST(0, (subtotal - coupon_discount) - COALESCE(restaurant_net_earning, 0))) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'delivered'), 0)::int AS kitchen_commission_profit,
-            COALESCE(SUM(GREATEST(0, COALESCE(delivery_fee, 0) - COALESCE(partner_earning, 0))) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'delivered'), 0)::numeric(10,2) AS delivery_company_profit,
-            COALESCE(SUM(amount_received) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}payment_status IN ('paid','verified') AND status <> 'cancelled'), 0)::int AS collected_revenue,
-            COALESCE(SUM(total - amount_received) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'delivered' AND payment_status NOT IN ('paid','verified')), 0)::int AS outstanding,
-            COALESCE(SUM(total) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status <> 'cancelled'), 0)::int AS active_value,
-            COUNT(*) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status <> 'cancelled')::int AS non_cancelled_count
+            COUNT(*) FILTER (WHERE ${periodCond})::int AS orders_total,
+            COUNT(*) FILTER (WHERE ${periodAnd}status IN ('new','pending_confirmation'))::int AS pending_orders,
+            COUNT(*) FILTER (WHERE ${periodAnd}status IN ('confirmed','preparing','ready_for_pickup','out_for_delivery'))::int AS active_orders,
+            COUNT(*) FILTER (WHERE ${periodAnd}status = 'delivered')::int AS delivered_orders,
+            COUNT(*) FILTER (WHERE ${periodAnd}status = 'cancelled')::int AS cancelled_orders,
+            COALESCE(SUM(total) FILTER (WHERE ${periodCond}), 0)::int AS gross_order_value,
+            COALESCE(SUM(total) FILTER (WHERE ${periodAnd}status = 'delivered'), 0)::int AS delivered_sales,
+            COALESCE(SUM(subtotal - coupon_discount) FILTER (WHERE ${periodAnd}status = 'delivered'), 0)::int AS net_sales,
+            COALESCE(SUM(est_ingredient_cost) FILTER (WHERE ${periodAnd}status = 'delivered'), 0)::int AS est_ingredient_cost,
+            COALESCE(SUM(GREATEST(0, (subtotal - coupon_discount) - COALESCE(restaurant_net_earning, 0))) FILTER (WHERE ${periodAnd}status = 'delivered'), 0)::int AS kitchen_commission_profit,
+            COALESCE(SUM(GREATEST(0, COALESCE(delivery_fee, 0) - COALESCE(partner_earning, 0))) FILTER (WHERE ${periodAnd}status = 'delivered'), 0)::numeric(10,2) AS delivery_company_profit,
+            COALESCE(SUM(amount_received) FILTER (WHERE ${periodAnd}payment_status IN ('paid','verified') AND status <> 'cancelled'), 0)::int AS collected_revenue,
+            COALESCE(SUM(total - amount_received) FILTER (WHERE ${periodAnd}status = 'delivered' AND payment_status NOT IN ('paid','verified')), 0)::int AS outstanding,
+            COALESCE(SUM(total) FILTER (WHERE ${periodAnd}status <> 'cancelled'), 0)::int AS active_value,
+            COUNT(*) FILTER (WHERE ${periodAnd}status <> 'cancelled')::int AS non_cancelled_count
             ${includeTodayAndLifetime ? `,
             -- Today
             COUNT(*) FILTER (WHERE odate = $4::date AND status = 'delivered')::int AS t_delivered_orders,
