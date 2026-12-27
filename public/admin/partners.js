@@ -47,6 +47,8 @@
     return A.badge(lbl, tone);
   };
 
+  let cachedPartnersPayload = null;
+
   async function renderPartners(view) {
     const [listData, progData, wdData, ticketData] = await Promise.all([
       A.api(`/partners?${new URLSearchParams({ ...(ST.filterStatus ? { status: ST.filterStatus } : {}), ...(ST.q ? { q: ST.q } : {}) }).toString()}`),
@@ -54,6 +56,13 @@
       A.api('/partners/withdrawals'),
       A.api('/partners/tickets'),
     ]);
+    cachedPartnersPayload = { listData, progData, wdData, ticketData };
+    paintPartners(view);
+  }
+
+  function paintPartners(view) {
+    if (!cachedPartnersPayload) return;
+    const { listData, progData, wdData, ticketData } = cachedPartnersPayload;
 
     const c = listData.counts || {};
     const approvedPartners = (listData.rows || []).filter((p) => p.status === 'approved');
@@ -323,7 +332,7 @@
     `;
   }
 
-  A.actions['pt-tab'] = (el) => { ST.tab = el.dataset.tab; renderPartners($('#pageRoot')); };
+  A.actions['pt-tab'] = (el) => { ST.tab = el.dataset.tab; if (cachedPartnersPayload) paintPartners($('#pageRoot')); else renderPartners($('#pageRoot')); };
   A.actions['pt-filter'] = (el) => { ST.filterStatus = el.dataset.st || ''; renderPartners($('#pageRoot')); };
   A.submits['pt-search'] = (f) => { ST.q = (A.formData(f).q || '').trim(); renderPartners($('#pageRoot')); };
 

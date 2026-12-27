@@ -1,4 +1,4 @@
-/* Super Admin — Dedicated Veg, Non-Veg & Local/Street Food Profit + Control Centers */
+/* Super Admin — Dedicated Veg, Non-Veg & Local/Street Food Profit + Control Centers (Zero-Lag Cached UI) */
 'use strict';
 (function () {
   const esc = A.esc;
@@ -35,12 +35,40 @@
     },
   };
 
-  const ST = { seg: 'veg', range: 'today', tab: 'stores', q: '' };
+  const ST = { seg: 'veg', range: 'today', tab: 'stores', q: '', cache: new Map() };
 
-  async function renderSegment(seg, root) {
+  async function renderSegment(seg, root, { force = false } = {}) {
     ST.seg = seg;
+    const key = `${seg}:${ST.range}`;
+    const hit = ST.cache.get(key);
+    if (hit && !force && Date.now() - hit.at < 20_000) {
+      paintSegment(root, hit.data);
+      return;
+    }
     const data = await A.api(`/segments/${seg}?range=${encodeURIComponent(ST.range)}`);
+    ST.cache.set(key, { at: Date.now(), data });
     paintSegment(root, data);
+  }
+
+  function curData() {
+    const hit = ST.cache.get(`${ST.seg}:${ST.range}`);
+    return hit ? hit.data : null;
+  }
+
+  function paintTabOnly() {
+    const d = curData();
+    const box = $('#segTabPanel');
+    if (!d || !box) return;
+    $$('[data-act="seg-tab"]').forEach((btn) => {
+      const active = btn.dataset.tab === ST.tab;
+      btn.className = `px-3.5 py-2 rounded-xl font-extrabold ${active ? 'bg-bhookzy-charcoal text-amber-300 shadow' : 'bg-white border border-bhookzy-border text-gray-700'}`;
+    });
+    const qLower = ST.q.toLowerCase();
+    const filteredDishes = (d.dishes || []).filter((x) => !qLower || x.name.toLowerCase().includes(qLower) || (x.restaurant_name || '').toLowerCase().includes(qLower));
+    box.innerHTML = ST.tab === 'stores' ? renderStoresTab(d.restaurants || [], d.segment)
+      : ST.tab === 'dishes' ? renderDishesTab(filteredDishes)
+      : ST.tab === 'zones' ? renderZonesTab(d.zones || [])
+      : renderOrdersTab(d.orders || [], d.top_dishes || []);
   }
 
   function paintSegment(root, d) {
@@ -78,9 +106,6 @@
       `;
     }).join('');
 
-    const qLower = ST.q.toLowerCase();
-    const filteredDishes = (d.dishes || []).filter((x) => !qLower || x.name.toLowerCase().includes(qLower) || (x.restaurant_name || '').toLowerCase().includes(qLower));
-
     root.innerHTML = `
       <div class="space-y-5">
         <section class="rounded-3xl bg-gradient-to-r ${meta.grad} text-white p-5 sm:p-6 shadow-lg space-y-4">
@@ -94,18 +119,19 @@
 
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div class="text-xs text-white/90">Period: <strong>${esc(d.range?.label || 'Today')}</strong> (${esc(d.range?.from || '')}${d.range?.from !== d.range?.to ? ` → ${esc(d.range?.to)}` : ''})</div>
-            <div class="flex rounded-xl bg-black/20 p-1 text-xs font-bold">
-              ${[['today', 'Today'], ['yesterday', 'Yesterday'], ['last7', '7 Days'], ['last30', '30 Days'], ['this_month', 'This Month']].map(([v, lbl]) => `
-                <button type="button" data-act="seg-range" data-v="${v}" class="px-2.5 py-1 rounded-lg ${ST.range === v ? 'bg-white text-bhookzy-charcoal' : 'text-white/85 hover:text-white'}">${lbl}</button>
-              `).join('')}
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex rounded-xl bg-black/20 p-1 text-xs font-bold">
+                ${[['today', 'Today'], ['yesterday', 'Yesterday'], ['last7', '7 Days'], ['last30', '30 Days'], ['this_month', 'This Month']].map(([v, lbl]) => `
+                  <button type="button" data-act="seg-range" data-v="${v}" class="px-2.5 py-1 rounded-lg ${ST.range === v ? 'bg-white text-bhookzy-charcoal' : 'text-white/85 hover:text-white'}">${lbl}</button>
+                `).join('')}
+              </div>
+              <button type="button" data-act="seg-refresh" class="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold" title="Refresh data">↻</button>
             </div>
           </div>
         </section>
 
-        <!-- 3-Way Quick Switch & Comparison -->
         <div class="grid sm:grid-cols-3 gap-3">${compCards}</div>
 
-        <!-- Profit & Sales KPIs for Selected Segment -->
         <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
           <div class="bg-white rounded-2xl border border-bhookzy-border p-3.5"><div class="text-[10px] font-bold text-gray-500 uppercase">Delivered Orders</div><div class="text-xl font-extrabold mt-0.5">${p.delivered_orders || 0}</div><div class="text-[10px] text-gray-500">${p.orders_total || 0} total • ${p.active_orders || 0} active</div></div>
           <div class="bg-white rounded-2xl border border-bhookzy-border p-3.5"><div class="text-[10px] font-bold text-gray-500 uppercase">Delivered Sales</div><div class="text-xl font-extrabold mt-0.5">${inr2(p.delivered_sales)}</div><div class="text-[10px] text-gray-500">Avg ${inr2(p.avg_order_value)}</div></div>
@@ -116,7 +142,6 @@
           <div class="bg-white rounded-2xl border border-bhookzy-border p-3.5"><div class="text-[10px] font-bold text-bhookzy-charcoal uppercase">Lifetime Profit</div><div class="text-xl font-extrabold mt-0.5">${inr2(lf.platform_profit)}</div><div class="text-[10px] text-gray-500">${lf.delivered_orders || 0} deliv · ${inr2(lf.delivered_sales)}</div></div>
         </div>
 
-        <!-- Live Website Controls for this Segment -->
         <form data-submit="seg-controls" class="bg-white rounded-2xl border border-bhookzy-border p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="font-display font-extrabold text-sm text-bhookzy-charcoal">🎛️ Live Storefront Controls (${meta.short})</h3>
@@ -141,7 +166,6 @@
           </div>
         </form>
 
-        <!-- Sub-Navigation inside Segment -->
         <div class="flex flex-wrap gap-1.5 text-xs">
           ${[
             ['stores', `🏪 Kitchens / Stalls (${(d.restaurants || []).length})`],
@@ -153,12 +177,10 @@
           `).join('')}
         </div>
 
-        ${ST.tab === 'stores' ? renderStoresTab(d.restaurants || [], seg) : ''}
-        ${ST.tab === 'dishes' ? renderDishesTab(filteredDishes) : ''}
-        ${ST.tab === 'zones' ? renderZonesTab(d.zones || []) : ''}
-        ${ST.tab === 'orders' ? renderOrdersTab(d.orders || [], d.top_dishes || []) : ''}
+        <div id="segTabPanel"></div>
       </div>
     `;
+    paintTabOnly();
   }
 
   function renderStoresTab(rows, seg) {
@@ -225,7 +247,7 @@
         <form data-submit="seg-dish-search" class="flex flex-wrap gap-2 items-center justify-between">
           <div class="font-bold text-gray-600">Toggle Stock, Visibility or update base price instantaneously across the live website:</div>
           <div class="flex gap-1.5">
-            <input name="q" value="${esc(ST.q)}" placeholder="Filter dish or kitchen…" class="px-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border font-semibold">
+            <input name="q" data-change="seg-dish-q" data-on="input" value="${esc(ST.q)}" placeholder="Filter dish or kitchen…" class="px-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border font-semibold">
             <button type="submit" class="px-3 py-1.5 rounded-xl bg-bhookzy-charcoal text-white font-bold">Filter</button>
           </div>
         </form>
@@ -261,7 +283,7 @@
                     </td>
                     <td class="py-2.5 text-right whitespace-nowrap">
                       ${p.default_variant_id ? `
-                        <form data-submit="seg-variant-price" data-vid="${p.default_variant_id}" class="inline-flex items-center gap-1.5">
+                        <form data-submit="seg-variant-price" data-vid="${p.default_variant_id}" data-pid="${p.id}" class="inline-flex items-center gap-1.5">
                           <span class="text-[10.5px] text-gray-500">${esc(p.default_variant_label || '')}: ₹</span>
                           <input name="price" type="number" min="1" max="100000" value="${p.price}" class="w-20 px-2 py-1 rounded-lg bg-[#FAF8F5] border border-bhookzy-border font-extrabold text-xs">
                           <button type="submit" class="px-2.5 py-1 rounded-lg bg-bhookzy-orange text-white font-extrabold text-[11px]">Save</button>
@@ -371,65 +393,92 @@
   }
 
   A.actions['seg-range'] = (el) => { ST.range = el.dataset.v; renderSegment(ST.seg, $('#pageRoot')); };
-  A.actions['seg-tab'] = (el) => { ST.tab = el.dataset.tab; renderSegment(ST.seg, $('#pageRoot')); };
-  A.submits['seg-dish-search'] = (f) => { ST.q = (A.formData(f).q || '').trim(); renderSegment(ST.seg, $('#pageRoot')); };
+  A.actions['seg-refresh'] = () => renderSegment(ST.seg, $('#pageRoot'), { force: true });
+  A.actions['seg-tab'] = (el) => { ST.tab = el.dataset.tab; paintTabOnly(); };
+  A.changes['seg-dish-q'] = A.debounce((el) => { ST.q = (el.value || '').trim(); paintTabOnly(); }, 120);
+  A.submits['seg-dish-search'] = (f) => { ST.q = (A.formData(f).q || '').trim(); paintTabOnly(); };
 
   A.actions['seg-rest-toggle'] = async (el) => {
+    const rid = Number(el.dataset.id); const field = el.dataset.field; const val = el.dataset.val === '1';
     try {
-      await A.api(`/segments/restaurant/${el.dataset.id}/toggle`, {
-        method: 'PATCH',
-        body: { [el.dataset.field]: el.dataset.val === '1' },
-      });
+      await A.api(`/segments/restaurant/${rid}/toggle`, { method: 'PATCH', body: { [field]: val } });
+      const d = curData();
+      if (d && d.restaurants) {
+        const row = d.restaurants.find((x) => Number(x.id) === rid);
+        if (row) row[field] = val;
+      }
       A.toast('Store status updated on live website ✓');
-      renderSegment(ST.seg, $('#pageRoot'));
+      paintTabOnly();
     } catch (e) { A.fail(e); }
   };
 
   A.actions['seg-dish-quick'] = async (el) => {
+    const pid = Number(el.dataset.id); const field = el.dataset.field; const val = el.dataset.val === '1';
     try {
-      await A.api(`/menu/products/${el.dataset.id}/quick`, {
-        method: 'PATCH',
-        body: { [el.dataset.field]: el.dataset.val === '1' },
-      });
+      await A.api(`/menu/products/${pid}/quick`, { method: 'PATCH', body: { [field]: val } });
+      const d = curData();
+      if (d && d.dishes) {
+        const row = d.dishes.find((x) => Number(x.id) === pid);
+        if (row) row[field] = val;
+      }
       A.toast('Dish updated live ✓');
-      renderSegment(ST.seg, $('#pageRoot'));
+      paintTabOnly();
     } catch (e) { A.fail(e); }
   };
 
   A.submits['seg-variant-price'] = async (f) => {
-    const d = A.formData(f);
+    const dForm = A.formData(f);
+    const nextPrice = Number(dForm.price);
+    const pid = Number(f.dataset.pid);
     try {
-      await A.api(`/segments/variant/${f.dataset.vid}/price`, { method: 'PATCH', body: { price: Number(d.price) } });
+      await A.api(`/segments/variant/${f.dataset.vid}/price`, { method: 'PATCH', body: { price: nextPrice } });
+      const d = curData();
+      if (d && d.dishes) {
+        const row = d.dishes.find((x) => Number(x.id) === pid);
+        if (row) row.price = nextPrice;
+      }
       A.toast('Dish price updated live ✓');
-      renderSegment(ST.seg, $('#pageRoot'));
     } catch (e) { A.fail(e); }
   };
 
   A.actions['seg-zone-toggle'] = async (el) => {
+    const zid = Number(el.dataset.id); const val = el.dataset.val === '1';
     try {
-      await A.api(`/segments/zone/${el.dataset.id}/toggle`, { method: 'PATCH', body: { is_active: el.dataset.val === '1' } });
+      await A.api(`/segments/zone/${zid}/toggle`, { method: 'PATCH', body: { is_active: val } });
+      const d = curData();
+      if (d && d.zones) {
+        const z = d.zones.find((x) => Number(x.id) === zid);
+        if (z) z.is_active = val;
+      }
       A.toast('Delivery area updated ✓');
-      renderSegment(ST.seg, $('#pageRoot'));
+      paintTabOnly();
     } catch (e) { A.fail(e); }
   };
 
   A.submits['seg-zone-fee'] = async (f) => {
-    const d = A.formData(f);
+    const dForm = A.formData(f);
+    const zid = Number(f.dataset.id);
+    const charge = Number(dForm.delivery_charge);
+    const threshold = Number(dForm.free_delivery_threshold);
     try {
-      await A.api(`/segments/zone/${f.dataset.id}/toggle`, {
+      await A.api(`/segments/zone/${zid}/toggle`, {
         method: 'PATCH',
-        body: { delivery_charge: Number(d.delivery_charge), free_delivery_threshold: Number(d.free_delivery_threshold) },
+        body: { delivery_charge: charge, free_delivery_threshold: threshold },
       });
+      const d = curData();
+      if (d && d.zones) {
+        const z = d.zones.find((x) => Number(x.id) === zid);
+        if (z) { z.delivery_charge = charge; z.free_delivery_threshold = threshold; }
+      }
       A.toast('Zone delivery pricing updated ✓');
-      renderSegment(ST.seg, $('#pageRoot'));
     } catch (e) { A.fail(e); }
   };
 
   A.submits['seg-controls'] = async (f) => {
     try {
       await A.api('/segments/controls', { method: 'PATCH', body: A.formData(f) });
+      ST.cache.delete(`${ST.seg}:${ST.range}`);
       A.toast('Live storefront controls updated ✓');
-      renderSegment(ST.seg, $('#pageRoot'));
     } catch (e) { A.fail(e); }
   };
 

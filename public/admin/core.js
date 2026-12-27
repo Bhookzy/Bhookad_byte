@@ -14,11 +14,14 @@ A.debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTim
 A.store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* ignore */ } } };
 
 /* ---------------- API ---------------- */
-A.api = async function api(path, { method = 'GET', body, form, raw } = {}) {
+A.api = async function api(path, { method = 'GET', body, form, raw, signal } = {}) {
   let res;
   try {
-    res = await fetch('/api/admin' + path, { method, credentials: 'same-origin', headers: body ? { 'content-type': 'application/json' } : undefined, body: form || (body ? JSON.stringify(body) : undefined) });
-  } catch (e) { throw Object.assign(new Error('Cannot reach the server. Check your internet connection.'), { code: 'NETWORK' }); }
+    res = await fetch('/api/admin' + path, { method, credentials: 'same-origin', signal: signal || (A.routeSignal && method === 'GET' ? A.routeSignal : undefined), headers: body ? { 'content-type': 'application/json' } : undefined, body: form || (body ? JSON.stringify(body) : undefined) });
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw Object.assign(new Error('Aborted'), { silent: true, aborted: true });
+    throw Object.assign(new Error('Cannot reach the server. Check your internet connection.'), { code: 'NETWORK' });
+  }
   if (res.status === 401 && !path.startsWith('/auth/login')) { A.onSignedOut('Your session has ended. Please sign in again.'); throw Object.assign(new Error('Signed out'), { status: 401, silent: true }); }
   if (raw) return res;
   let data = null; try { data = await res.json(); } catch (_) { /* no body */ }
@@ -200,8 +203,12 @@ A.isOwner = () => A.user && A.user.role === 'owner';
 A.renderNav = () => { $('#navList').innerHTML = A.NAV.filter((n) => !n[3] || A.isOwner()).map(([k, l, i]) => `<a href="#/${k}" data-nav="${k}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold hover:bg-white/10"><span aria-hidden="true">${i}</span>${l}<span data-badge="${k}" class="hidden ml-auto px-1.5 rounded-full bg-bhookzy-crimson text-white text-[10px]"></span></a>`).join(''); };
 A.parseHash = () => { const h = location.hash.replace(/^#\/?/, ''); const [path, q] = h.split('?'); return { page: path || 'dashboard', params: Object.fromEntries(new URLSearchParams(q || '')) }; };
 A.go = (page, params = {}) => { const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString(); location.hash = `#/${page}${q ? '?' + q : ''}`; };
+let routeAbort = null;
 A.route = async () => {
   if (!A.user) return;
+  if (routeAbort) { try { routeAbort.abort(); } catch (_) { /* ignore */ } }
+  routeAbort = new AbortController();
+  A.routeSignal = routeAbort.signal;
   const { page, params } = A.parseHash(); const def = A.NAV.find((n) => n[0] === page && (!n[3] || A.isOwner()));
   const key = def ? page : 'dashboard'; const pg = A.pages[key];
   if (A.cleanup) { try { A.cleanup(); } catch (_) { /* ignore */ } A.cleanup = null; }
@@ -209,7 +216,7 @@ A.route = async () => {
   const nav = A.NAV.find((n) => n[0] === key); $('#pageTitle').textContent = nav ? nav[1] : 'Dashboard'; document.title = `${nav ? nav[1] : 'Admin'} · Bhookzy Admin`;
   A.actions['nav-close'](); A.state.page = key;
   const root = $('#pageRoot'); root.innerHTML = A.skeleton(); window.scrollTo({ top: 0 });
-  try { A.cleanup = (await pg.render(root, params)) || null; } catch (e) { if (!e.silent) root.innerHTML = A.card('', A.empty('⚠️', e.message || 'Could not load this page') + `<div class="text-center">${A.btn('Try again', { act: 'reload-page' })}</div>`); }
+  try { A.cleanup = (await pg.render(root, params)) || null; } catch (e) { if (!e.silent && !e.aborted) root.innerHTML = A.card('', A.empty('⚠️', e.message || 'Could not load this page') + `<div class="text-center">${A.btn('Try again', { act: 'reload-page' })}</div>`); }
 };
 A.actions['reload-page'] = () => A.route();
 window.addEventListener('hashchange', () => A.route());
@@ -320,10 +327,12 @@ A.beep = () => {
     });
   } catch (_) { /* needs a user gesture first */ }
 };
+let pollInFlight = false;
 async function pollOnce() {
-  if (!A.user || document.hidden) return;
+  if (!A.user || document.hidden || pollInFlight) return;
+  pollInFlight = true;
   try {
-    const r = await A.api(`/orders/poll?since_id=${lastMax == null ? 0 : lastMax}`);
+    const r = await A.api(`/orders/poll?since_id=${lastMax == null ? 0 : lastMax}`, { signal: AbortSignal?.timeout ? AbortSignal.timeout(8000) : undefined });
     if (r.store) A.setStoreState(r.store);
     const first = lastMax == null; lastMax = r.max_id;
     const chip = $('#newOrdersChip'); chip.classList.toggle('hidden', !r.pending_count); chip.textContent = `${r.pending_count} new order${r.pending_count === 1 ? '' : 's'}`;
@@ -347,9 +356,9 @@ async function pollOnce() {
       }
       if (A.onNewOrders) A.onNewOrders(r);
     }
-  } catch (_) { /* transient */ }
+  } catch (_) { /* transient */ } finally { pollInFlight = false; }
 }
 document.querySelectorAll('link[data-async-font]').forEach((l) => { l.media = 'all'; });
-A.startPolling = () => { A.stopPolling(); lastMax = null; pollOnce(); pollTimer = setInterval(pollOnce, 10000); };
+A.startPolling = () => { A.stopPolling(); lastMax = null; pollOnce(); pollTimer = setInterval(pollOnce, 15000); };
 A.stopPolling = () => { clearInterval(pollTimer); pollTimer = null; };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pollOnce(); });

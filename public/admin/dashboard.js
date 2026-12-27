@@ -24,7 +24,7 @@ const kpi = (label, value, o = {}) => `<${o.href ? `a href="${o.href}"` : 'div'}
 /* ---------- charts (thin marks, 4px rounded data-ends, recessive grid, legend only when >1 series) ---------- */
 const charts = [];
 function baseOpts(money, multi) {
-  return { responsive: true, maintainAspectRatio: false, animation: { duration: 250 }, interaction: { mode: 'index', intersect: false },
+  return { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
     plugins: { legend: { display: multi, position: 'top', align: 'start', labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, color: PAL.ink, font: { size: 11, weight: '600' } } },
       tooltip: { backgroundColor: '#141518', padding: 10, cornerRadius: 10, callbacks: { label: (c) => ` ${c.dataset.label}: ${money ? A.inr(c.parsed.y ?? c.parsed.x) : A.num(c.parsed.y ?? c.parsed.x)}` } } },
     scales: { x: { grid: { display: false }, ticks: { color: PAL.ink, font: { size: 10 }, maxRotation: 0, autoSkip: true }, border: { display: false } },

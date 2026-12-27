@@ -14,11 +14,13 @@ router.use(requireOwner);
 
 const SEG_ENUM = z.enum(['veg', 'nonveg', 'local']);
 
+// Fast segment attribution: avoids EXISTS scan unless restaurant is mixed ('both')
 const ORDER_SEG_EXPR = `
   CASE
     WHEN COALESCE(r.vendor_type, 'restaurant') <> 'restaurant' THEN 'local'
-    WHEN COALESCE(r.food_scope, 'veg') = 'non_veg'
-      OR EXISTS (
+    WHEN COALESCE(r.food_scope, 'veg') = 'non_veg' THEN 'nonveg'
+    WHEN COALESCE(r.food_scope, 'veg') = 'both'
+      AND EXISTS (
         SELECT 1 FROM order_items oi
         JOIN products pr ON pr.id = oi.product_id
         WHERE oi.order_id = o.id AND pr.food_type IN ('non_veg', 'egg')
@@ -54,85 +56,117 @@ function emptySegStats(seg) {
   };
 }
 
-/**
- * Compute Veg / Non-Veg / Local comparison metrics for a given date range (or all-time when from/to are null).
- */
-async function computeSegmentComparison({ from = null, to = null } = {}) {
-  const params = [config.timezone];
-  let dateCond = 'TRUE';
-  if (from && to) {
-    params.push(from, to);
-    dateCond = `(o.created_at AT TIME ZONE $1)::date BETWEEN $2::date AND $3::date`;
-  }
-
-  const rows = (await db.query(
-    `SELECT seg.seg_key AS segment,
-            COUNT(*)::int AS orders_total,
-            COUNT(*) FILTER (WHERE seg.status IN ('new','pending_confirmation'))::int AS pending_orders,
-            COUNT(*) FILTER (WHERE seg.status IN ('confirmed','preparing','ready_for_pickup','out_for_delivery'))::int AS active_orders,
-            COUNT(*) FILTER (WHERE seg.status = 'delivered')::int AS delivered_orders,
-            COUNT(*) FILTER (WHERE seg.status = 'cancelled')::int AS cancelled_orders,
-            COALESCE(SUM(seg.total), 0)::int AS gross_order_value,
-            COALESCE(SUM(seg.total) FILTER (WHERE seg.status = 'delivered'), 0)::int AS delivered_sales,
-            COALESCE(SUM(seg.subtotal - seg.coupon_discount) FILTER (WHERE seg.status = 'delivered'), 0)::int AS net_sales,
-            COALESCE(SUM(seg.est_ingredient_cost) FILTER (WHERE seg.status = 'delivered'), 0)::int AS est_ingredient_cost,
-            COALESCE(SUM(GREATEST(0, (seg.subtotal - seg.coupon_discount) - COALESCE(seg.restaurant_net_earning, 0))) FILTER (WHERE seg.status = 'delivered'), 0)::int AS kitchen_commission_profit,
-            COALESCE(SUM(GREATEST(0, COALESCE(seg.delivery_fee, 0) - COALESCE(seg.partner_earning, 0))) FILTER (WHERE seg.status = 'delivered'), 0)::numeric(10,2) AS delivery_company_profit,
-            COALESCE(SUM(seg.amount_received) FILTER (WHERE seg.payment_status IN ('paid','verified') AND seg.status <> 'cancelled'), 0)::int AS collected_revenue,
-            COALESCE(SUM(seg.total - seg.amount_received) FILTER (WHERE seg.status = 'delivered' AND seg.payment_status NOT IN ('paid','verified')), 0)::int AS outstanding,
-            COALESCE(SUM(seg.total) FILTER (WHERE seg.status <> 'cancelled'), 0)::int AS active_value,
-            COUNT(*) FILTER (WHERE seg.status <> 'cancelled')::int AS non_cancelled_count
-       FROM (
-         SELECT o.id, o.status, o.total, o.subtotal, o.coupon_discount, o.est_ingredient_cost,
-                o.restaurant_net_earning, o.delivery_fee, o.partner_earning,
-                p.status AS payment_status, p.amount_received,
-                ${ORDER_SEG_EXPR} AS seg_key
-           FROM orders o
-           JOIN payments p ON p.order_id = o.id
-           LEFT JOIN restaurants r ON r.id = o.restaurant_id
-          WHERE ${dateCond}
-       ) seg
-      GROUP BY seg.seg_key`,
-    params,
-  )).rows;
-
-  const map = new Map();
-  for (const seg of ['veg', 'nonveg', 'local']) map.set(seg, emptySegStats(seg));
-
-  for (const r of rows) {
-    const net = Number(r.net_sales || 0);
-    const cost = Number(r.est_ingredient_cost || 0);
-    const kitchenComm = Number(r.kitchen_commission_profit || 0);
-    const deliveryShare = Math.round(Number(r.delivery_company_profit || 0) * 100) / 100;
-    map.set(r.segment, {
-      segment: r.segment,
-      orders_total: Number(r.orders_total || 0),
-      pending_orders: Number(r.pending_orders || 0),
-      active_orders: Number(r.active_orders || 0),
-      delivered_orders: Number(r.delivered_orders || 0),
-      cancelled_orders: Number(r.cancelled_orders || 0),
-      gross_order_value: Number(r.gross_order_value || 0),
-      delivered_sales: Number(r.delivered_sales || 0),
-      net_sales: net,
-      est_ingredient_cost: cost,
-      gross_profit: net - cost,
-      kitchen_commission_profit: kitchenComm,
-      delivery_company_profit: deliveryShare,
-      platform_profit: Math.round((kitchenComm + deliveryShare) * 100) / 100,
-      collected_revenue: Number(r.collected_revenue || 0),
-      outstanding: Number(r.outstanding || 0),
-      avg_order_value: r.non_cancelled_count ? Math.round(r.active_value / r.non_cancelled_count) : 0,
-    });
-  }
-
+function mapSegRow(seg, row, prefix = '') {
+  if (!row) return emptySegStats(seg);
+  const net = Number(row[`${prefix}net_sales`] || 0);
+  const cost = Number(row[`${prefix}est_ingredient_cost`] || 0);
+  const kitchenComm = Number(row[`${prefix}kitchen_commission_profit`] || 0);
+  const deliveryShare = Math.round(Number(row[`${prefix}delivery_company_profit`] || 0) * 100) / 100;
+  const nonCancelled = Number(row[`${prefix}non_cancelled_count`] || 0);
+  const activeVal = Number(row[`${prefix}active_value`] || 0);
   return {
-    veg: map.get('veg'),
-    nonveg: map.get('nonveg'),
-    local: map.get('local'),
+    segment: seg,
+    orders_total: Number(row[`${prefix}orders_total`] || 0),
+    pending_orders: Number(row[`${prefix}pending_orders`] || 0),
+    active_orders: Number(row[`${prefix}active_orders`] || 0),
+    delivered_orders: Number(row[`${prefix}delivered_orders`] || 0),
+    cancelled_orders: Number(row[`${prefix}cancelled_orders`] || 0),
+    gross_order_value: Number(row[`${prefix}gross_order_value`] || 0),
+    delivered_sales: Number(row[`${prefix}delivered_sales`] || 0),
+    net_sales: net,
+    est_ingredient_cost: cost,
+    gross_profit: net - cost,
+    kitchen_commission_profit: kitchenComm,
+    delivery_company_profit: deliveryShare,
+    platform_profit: Math.round((kitchenComm + deliveryShare) * 100) / 100,
+    collected_revenue: Number(row[`${prefix}collected_revenue`] || 0),
+    outstanding: Number(row[`${prefix}outstanding`] || 0),
+    avg_order_value: nonCancelled ? Math.round(activeVal / nonCancelled) : 0,
   };
 }
 
-// 3-way Segment Profit Summary (for Dashboard & comparison strip)
+/**
+ * Single-pass SQL scan returning Veg / Non-Veg / Local stats for Period + Today + Lifetime together.
+ * Eliminates the 3x duplicate table scans.
+ */
+async function computeSegmentComparison({ from = null, to = null, includeTodayAndLifetime = false } = {}) {
+  const today = todayStr();
+  const useFrom = from || today;
+  const useTo = to || today;
+  const params = [config.timezone, useFrom, useTo, today];
+
+  const rows = (await db.query(
+    `WITH base AS (
+       SELECT o.status, o.total, o.subtotal, o.coupon_discount, o.est_ingredient_cost,
+              o.restaurant_net_earning, o.delivery_fee, o.partner_earning,
+              p.status AS payment_status, p.amount_received,
+              (o.created_at AT TIME ZONE $1)::date AS odate,
+              (${ORDER_SEG_EXPR}) AS seg_key
+         FROM orders o
+         JOIN payments p ON p.order_id = o.id
+         LEFT JOIN restaurants r ON r.id = o.restaurant_id
+        ${!includeTodayAndLifetime && from && to ? `WHERE (o.created_at AT TIME ZONE $1)::date BETWEEN $2::date AND $3::date` : ''}
+     )
+     SELECT seg_key AS segment,
+            -- Selected Period
+            COUNT(*) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date' : 'TRUE'})::int AS orders_total,
+            COUNT(*) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status IN ('new','pending_confirmation'))::int AS pending_orders,
+            COUNT(*) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status IN ('confirmed','preparing','ready_for_pickup','out_for_delivery'))::int AS active_orders,
+            COUNT(*) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'delivered')::int AS delivered_orders,
+            COUNT(*) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'cancelled')::int AS cancelled_orders,
+            COALESCE(SUM(total) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date' : 'TRUE'}), 0)::int AS gross_order_value,
+            COALESCE(SUM(total) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'delivered'), 0)::int AS delivered_sales,
+            COALESCE(SUM(subtotal - coupon_discount) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'delivered'), 0)::int AS net_sales,
+            COALESCE(SUM(est_ingredient_cost) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'delivered'), 0)::int AS est_ingredient_cost,
+            COALESCE(SUM(GREATEST(0, (subtotal - coupon_discount) - COALESCE(restaurant_net_earning, 0))) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'delivered'), 0)::int AS kitchen_commission_profit,
+            COALESCE(SUM(GREATEST(0, COALESCE(delivery_fee, 0) - COALESCE(partner_earning, 0))) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'delivered'), 0)::numeric(10,2) AS delivery_company_profit,
+            COALESCE(SUM(amount_received) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}payment_status IN ('paid','verified') AND status <> 'cancelled'), 0)::int AS collected_revenue,
+            COALESCE(SUM(total - amount_received) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status = 'delivered' AND payment_status NOT IN ('paid','verified')), 0)::int AS outstanding,
+            COALESCE(SUM(total) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status <> 'cancelled'), 0)::int AS active_value,
+            COUNT(*) FILTER (WHERE ${from && to ? 'odate BETWEEN $2::date AND $3::date AND ' : ''}status <> 'cancelled')::int AS non_cancelled_count
+            ${includeTodayAndLifetime ? `,
+            -- Today
+            COUNT(*) FILTER (WHERE odate = $4::date AND status = 'delivered')::int AS t_delivered_orders,
+            COALESCE(SUM(total) FILTER (WHERE odate = $4::date AND status = 'delivered'), 0)::int AS t_delivered_sales,
+            COALESCE(SUM(subtotal - coupon_discount) FILTER (WHERE odate = $4::date AND status = 'delivered'), 0)::int AS t_net_sales,
+            COALESCE(SUM(est_ingredient_cost) FILTER (WHERE odate = $4::date AND status = 'delivered'), 0)::int AS t_est_ingredient_cost,
+            COALESCE(SUM(GREATEST(0, (subtotal - coupon_discount) - COALESCE(restaurant_net_earning, 0))) FILTER (WHERE odate = $4::date AND status = 'delivered'), 0)::int AS t_kitchen_commission_profit,
+            COALESCE(SUM(GREATEST(0, COALESCE(delivery_fee, 0) - COALESCE(partner_earning, 0))) FILTER (WHERE odate = $4::date AND status = 'delivered'), 0)::numeric(10,2) AS t_delivery_company_profit,
+            -- Lifetime
+            COUNT(*) FILTER (WHERE status = 'delivered')::int AS l_delivered_orders,
+            COALESCE(SUM(total) FILTER (WHERE status = 'delivered'), 0)::int AS l_delivered_sales,
+            COALESCE(SUM(subtotal - coupon_discount) FILTER (WHERE status = 'delivered'), 0)::int AS l_net_sales,
+            COALESCE(SUM(est_ingredient_cost) FILTER (WHERE status = 'delivered'), 0)::int AS l_est_ingredient_cost,
+            COALESCE(SUM(GREATEST(0, (subtotal - coupon_discount) - COALESCE(restaurant_net_earning, 0))) FILTER (WHERE status = 'delivered'), 0)::int AS l_kitchen_commission_profit,
+            COALESCE(SUM(GREATEST(0, COALESCE(delivery_fee, 0) - COALESCE(partner_earning, 0))) FILTER (WHERE status = 'delivered'), 0)::numeric(10,2) AS l_delivery_company_profit` : ''}
+       FROM base
+      GROUP BY seg_key`,
+    params,
+  )).rows;
+
+  const bySeg = new Map(rows.map((r) => [r.segment, r]));
+  const period = {
+    veg: mapSegRow('veg', bySeg.get('veg')),
+    nonveg: mapSegRow('nonveg', bySeg.get('nonveg')),
+    local: mapSegRow('local', bySeg.get('local')),
+  };
+  if (!includeTodayAndLifetime) return period;
+  return {
+    period,
+    today: {
+      veg: mapSegRow('veg', bySeg.get('veg'), 't_'),
+      nonveg: mapSegRow('nonveg', bySeg.get('nonveg'), 't_'),
+      local: mapSegRow('local', bySeg.get('local'), 't_'),
+    },
+    lifetime: {
+      veg: mapSegRow('veg', bySeg.get('veg'), 'l_'),
+      nonveg: mapSegRow('nonveg', bySeg.get('nonveg'), 'l_'),
+      local: mapSegRow('local', bySeg.get('local'), 'l_'),
+    },
+  };
+}
+
+// 3-way Segment Profit Summary (used by Dashboard & comparison strip)
 router.get('/summary', asyncH(async (req, res) => {
   const q = req.query;
   const range = A.resolveRange({ range: q.range || 'today', from: q.from, to: q.to });
@@ -140,19 +174,12 @@ router.get('/summary', asyncH(async (req, res) => {
   res.json({ range, comparison });
 }));
 
-// Detailed Segment Hub: Profit (Period + Today + Lifetime), Kitchens/Stalls, Dishes/Prices, Zones & Website Controls
+// Fast Segment Hub (single-pass analytics + aggregated joins, cached settings)
 router.get('/:seg', asyncH(async (req, res) => {
   const seg = parse(SEG_ENUM, req.params.seg);
   const q = req.query;
   const range = A.resolveRange({ range: q.range || 'today', from: q.from, to: q.to });
   const today = todayStr();
-
-  const [periodComp, todayComp, lifetimeComp, settings] = await Promise.all([
-    computeSegmentComparison({ from: range.from, to: range.to }),
-    computeSegmentComparison({ from: today, to: today }),
-    computeSegmentComparison({ from: null, to: null }),
-    getSettings({ fresh: true }),
-  ]);
 
   let restWhere = `COALESCE(r.vendor_type, 'restaurant') = 'restaurant' AND COALESCE(r.food_scope, 'veg') IN ('veg', 'both')`;
   let prodWhere = `COALESCE(r.vendor_type, 'restaurant') = 'restaurant' AND p.food_type = 'veg'`;
@@ -164,33 +191,55 @@ router.get('/:seg', asyncH(async (req, res) => {
     prodWhere = `COALESCE(r.vendor_type, 'restaurant') <> 'restaurant'`;
   }
 
-  const [restaurantsRes, dishesRes, ordersRes, topDishesRes, zonesRes] = await Promise.all([
+  const [allMetrics, settings, restaurantsRes, dishesRes, ordersRes, topDishesRes, zonesRes] = await Promise.all([
+    computeSegmentComparison({ from: range.from, to: range.to, includeTodayAndLifetime: true }),
+    getSettings(),
     db.query(
-      `SELECT r.id, r.name, r.slug, r.vendor_type, r.food_scope, r.area, r.service_areas,
+      `WITH pcounts AS (
+         SELECT restaurant_id, COUNT(*)::int AS total_dishes, COUNT(*) FILTER (WHERE is_active)::int AS active_dishes
+           FROM products GROUP BY restaurant_id
+       ),
+       ocounts AS (
+         SELECT restaurant_id,
+                COUNT(*) FILTER (WHERE status = 'delivered' AND (created_at AT TIME ZONE $1)::date BETWEEN $2::date AND $3::date)::int AS period_delivered,
+                COALESCE(SUM(total) FILTER (WHERE status = 'delivered' AND (created_at AT TIME ZONE $1)::date BETWEEN $2::date AND $3::date), 0)::int AS period_sales,
+                COALESCE(SUM((subtotal - coupon_discount) - est_ingredient_cost) FILTER (WHERE status = 'delivered' AND (created_at AT TIME ZONE $1)::date BETWEEN $2::date AND $3::date), 0)::int AS period_gross_profit
+           FROM orders
+          GROUP BY restaurant_id
+       )
+       SELECT r.id, r.name, r.slug, r.vendor_type, r.food_scope, r.area, r.service_areas,
               r.is_active, r.online_ordering_enabled, r.delivery_available, r.is_featured, r.phone,
-              (SELECT COUNT(*)::int FROM products p WHERE p.restaurant_id = r.id) AS total_dishes,
-              (SELECT COUNT(*)::int FROM products p WHERE p.restaurant_id = r.id AND p.is_active) AS active_dishes,
-              COUNT(o.id) FILTER (WHERE o.status = 'delivered' AND (o.created_at AT TIME ZONE $1)::date BETWEEN $2::date AND $3::date)::int AS period_delivered,
-              COALESCE(SUM(o.total) FILTER (WHERE o.status = 'delivered' AND (o.created_at AT TIME ZONE $1)::date BETWEEN $2::date AND $3::date), 0)::int AS period_sales,
-              COALESCE(SUM((o.subtotal - o.coupon_discount) - o.est_ingredient_cost) FILTER (WHERE o.status = 'delivered' AND (o.created_at AT TIME ZONE $1)::date BETWEEN $2::date AND $3::date), 0)::int AS period_gross_profit
+              COALESCE(pc.total_dishes, 0) AS total_dishes,
+              COALESCE(pc.active_dishes, 0) AS active_dishes,
+              COALESCE(oc.period_delivered, 0) AS period_delivered,
+              COALESCE(oc.period_sales, 0) AS period_sales,
+              COALESCE(oc.period_gross_profit, 0) AS period_gross_profit
          FROM restaurants r
-         LEFT JOIN orders o ON o.restaurant_id = r.id
+         LEFT JOIN pcounts pc ON pc.restaurant_id = r.id
+         LEFT JOIN ocounts oc ON oc.restaurant_id = r.id
         WHERE ${restWhere}
-        GROUP BY r.id
         ORDER BY r.sort_order, r.id`,
       [config.timezone, range.from, range.to],
     ),
     db.query(
-      `SELECT p.id, p.name, p.restaurant_id, r.name AS restaurant_name, r.vendor_type, p.food_type,
+      `WITH sold AS (
+         SELECT oi.product_id, COALESCE(SUM(oi.qty), 0)::int AS period_qty
+           FROM order_items oi
+           JOIN orders o ON o.id = oi.order_id
+          WHERE o.status <> 'cancelled'
+            AND (o.created_at AT TIME ZONE $1)::date BETWEEN $2::date AND $3::date
+          GROUP BY oi.product_id
+       )
+       SELECT p.id, p.name, p.restaurant_id, r.name AS restaurant_name, r.vendor_type, p.food_type,
               p.is_active, p.is_bestseller, p.is_featured, COALESCE(pa.in_stock, TRUE) AS in_stock,
               c.name AS category_name,
               pv.id AS default_variant_id, pv.label AS default_variant_label, pv.price, pv.mrp, pv.cost,
-              (SELECT COALESCE(SUM(oi.qty), 0)::int FROM order_items oi JOIN orders o ON o.id = oi.order_id
-                WHERE oi.product_id = p.id AND o.status <> 'cancelled' AND (o.created_at AT TIME ZONE $1)::date BETWEEN $2::date AND $3::date) AS period_qty
+              COALESCE(sold.period_qty, 0) AS period_qty
          FROM products p
          JOIN restaurants r ON r.id = p.restaurant_id
          LEFT JOIN restaurant_categories c ON c.id = p.category_id
          LEFT JOIN product_availability pa ON pa.product_id = p.id
+         LEFT JOIN sold ON sold.product_id = p.id
          LEFT JOIN LATERAL (
            SELECT id, label, price, mrp, cost
              FROM product_variants
@@ -200,22 +249,19 @@ router.get('/:seg', asyncH(async (req, res) => {
          ) pv ON TRUE
         WHERE ${prodWhere}
         ORDER BY r.sort_order, p.sort_order, p.id
-        LIMIT 120`,
+        LIMIT 80`,
       [config.timezone, range.from, range.to],
     ),
     db.query(
-      `SELECT seg.id, seg.order_code, seg.customer_name, seg.restaurant_name, seg.status,
-              seg.total, seg.subtotal, seg.coupon_discount, seg.est_ingredient_cost, seg.created_at,
-              seg.payment_status, seg.payment_method
-         FROM (
-           SELECT o.*, p.status AS payment_status, ${ORDER_SEG_EXPR} AS seg_key
-             FROM orders o
-             JOIN payments p ON p.order_id = o.id
-             LEFT JOIN restaurants r ON r.id = o.restaurant_id
-         ) seg
-        WHERE seg.seg_key = $1
-        ORDER BY seg.created_at DESC
-        LIMIT 30`,
+      `SELECT o.id, o.order_code, o.customer_name, o.restaurant_name, o.status,
+              o.total, o.subtotal, o.coupon_discount, o.est_ingredient_cost, o.created_at,
+              p.status AS payment_status, p.method AS payment_method
+         FROM orders o
+         JOIN payments p ON p.order_id = o.id
+         LEFT JOIN restaurants r ON r.id = o.restaurant_id
+        WHERE (${ORDER_SEG_EXPR}) = $1
+        ORDER BY o.created_at DESC
+        LIMIT 25`,
       [seg],
     ),
     db.query(
@@ -239,11 +285,11 @@ router.get('/:seg', asyncH(async (req, res) => {
     range,
     today_date: today,
     metrics: {
-      period: periodComp[seg],
-      today: todayComp[seg],
-      lifetime: lifetimeComp[seg],
+      period: allMetrics.period[seg],
+      today: allMetrics.today[seg],
+      lifetime: allMetrics.lifetime[seg],
     },
-    comparison: periodComp,
+    comparison: allMetrics.period,
     restaurants: restaurantsRes.rows,
     dishes: dishesRes.rows,
     orders: ordersRes.rows,
