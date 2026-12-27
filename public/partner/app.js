@@ -1,1016 +1,1478 @@
+/* Bhookzy Delivery Partner Portal — 3-Step Conditional KYC, Looping New Order Alert,
+   6-Stage Workflow, Exact 75/25 Ledger, ₹700 Min Withdrawal & Live GPS Tracking. (Zero inline scripts/handlers) */
 'use strict';
 (function () {
-  const esc = (s) => String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  const rs = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
-  const dt = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
   const $ = (id) => document.getElementById(id);
-
-  const STATE = {
-    program: null,
-    business: null,
-    branding: null,
-    partner: null,
-    dash: null,
-    guestView: 'overview', // 'overview' | 'register' | 'login'
-    dashTab: 'deliveries', // 'deliveries' | 'earnings' | 'withdrawals' | 'support' | 'policies'
-    knownAvailableIds: new Set(),
-    pollTimer: null,
-    swReg: null,
-    notifPerm: (typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'),
-    gpsWatchId: null,
-    gpsActive: false,
-    lastGpsSentAt: 0,
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const inr2 = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: Math.abs(Number(n || 0) % 1) > 0.001 ? 2 : 0,
+    maximumFractionDigits: 2,
+  });
+  const fmtDt = (iso) => {
+    if (!iso) return '—';
+    try {
+      return new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+    } catch { return String(iso); }
   };
 
-  let sharedAudioCtx = null;
-  function unlockAlertAudio() {
-    try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      sharedAudioCtx = sharedAudioCtx || new Ctx();
-      if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume().catch(() => {});
-    } catch (_) { /* ignore */ }
-  }
-  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, unlockAlertAudio, { passive: true }));
+  let state = {
+    partner: null,
+    program: null,
+    vehicleCategories: [],
+    dashboard: null,
+    authMode: 'login',
+    regStep: 1,
+    regDraft: {
+      full_name: '', phone: '', email: '', password: '', emergency_contact: '',
+      address: '', city: '', pin_code: '',
+      vehicle_category: 'other', vehicle_type: 'Bike', vehicle_ev_exempt: true,
+      vehicle_number: '', dl_number: '', aadhaar_number: '', pan_number: '',
+      bank_account_holder: '', bank_account_number: '', bank_ifsc: '', upi_id: '',
+      terms_accepted: false,
+    },
+    regFiles: {},
+    tab: 'overview',
+    orderFilter: 'all',
+    earningsView: 'ledger',
+    gpsWatchId: null,
+    pollTimer: null,
+    audioState: 'unknown',
+    notifPerm: typeof Notification !== 'undefined' ? Notification.permission : 'denied',
+  };
 
-  function playAlertRing() {
+  const DECLINED_KEY = 'bkz_dp_declined';
+  const NOTIFIED_KEY = 'bkz_dp_notified';
+  const readIdSet = (key) => {
+    try { return new Set(JSON.parse(sessionStorage.getItem(key) || '[]').map(Number)); } catch { return new Set(); }
+  };
+  const writeIdSet = (key, set) => {
+    try { sessionStorage.setItem(key, JSON.stringify([...set].slice(-80))); } catch { /* ignore */ }
+  };
+  const declinedIds = readIdSet(DECLINED_KEY);
+  const browserNotifiedIds = readIdSet(NOTIFIED_KEY);
+
+  /* ------------------------- Web Audio Looping Alert Controller ------------------------- */
+  let audioCtx = null;
+  let ringLoopTimer = null;
+  let activePopupOrder = null;
+
+  function ensureAudioCtx() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) { state.audioState = 'unsupported'; return null; }
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().then(() => {
+        state.audioState = audioCtx.state;
+        updateSoundBadge();
+      }).catch(() => {});
+    } else {
+      state.audioState = audioCtx.state;
+    }
+    return audioCtx;
+  }
+
+  function unlockAudioOnGesture() {
+    const ctx = ensureAudioCtx();
+    if (ctx && ctx.state === 'running') {
+      state.audioState = 'running';
+      updateSoundBadge();
+    }
+  }
+  ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => {
+    document.addEventListener(ev, unlockAudioOnGesture, { passive: true });
+  });
+
+  function playLoudChime() {
     try {
-      unlockAlertAudio();
-      const ctx = sharedAudioCtx;
-      if (!ctx) return;
+      const ctx = ensureAudioCtx();
+      if (!ctx || ctx.state !== 'running') return false;
       const now = ctx.currentTime;
-      const notes = [880, 1175, 1568, 880, 1175, 1568];
-      const offsets = [0, 0.14, 0.28, 0.55, 0.69, 0.83];
-      notes.forEach((freq, idx) => {
+      const playNote = (freq, startOffset, dur, gainPeak = 0.24) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, now + offsets[idx]);
-        gain.gain.setValueAtTime(0.001, now + offsets[idx]);
-        gain.gain.exponentialRampToValueAtTime(0.32, now + offsets[idx] + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + offsets[idx] + 0.14);
+        osc.frequency.setValueAtTime(freq, now + startOffset);
+        gain.gain.setValueAtTime(0.001, now + startOffset);
+        gain.gain.exponentialRampToValueAtTime(gainPeak, now + startOffset + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + dur);
         osc.connect(gain);
         gain.connect(ctx.destination);
-        osc.start(now + offsets[idx]);
-        osc.stop(now + offsets[idx] + 0.15);
-      });
-    } catch (_) { /* ignore autoplay restriction */ }
-    try { if (navigator.vibrate) navigator.vibrate([300, 120, 300, 120, 300]); } catch (_) { /* ignore */ }
-  }
-
-  async function notifyIncomingOrders(newOrders) {
-    if (!newOrders.length) return;
-    playAlertRing();
-    const first = newOrders[0];
-    const title = newOrders.length === 1
-      ? `🛵 New Order ${first.order_code} · Earn ₹${first.estimated_earning}`
-      : `🛵 ${newOrders.length} New Orders Waiting!`;
-    const body = `${first.restaurant_name} → ${first.address_area || 'Delivery'} (Tap Accept before another partner claims it)`;
-    toast(title);
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      try {
-        if (STATE.swReg && STATE.swReg.showNotification) {
-          await STATE.swReg.showNotification(title, { body, icon: '/favicon.png', tag: 'bkz-new-order', renotify: true, data: { url: '/partner' } });
-        } else {
-          new Notification(title, { body, icon: '/favicon.png', tag: 'bkz-new-order' });
-        }
-      } catch (_) { /* ignore */ }
+        osc.start(now + startOffset);
+        osc.stop(now + startOffset + dur + 0.02);
+      };
+      // Triple-note urgent ringtone pattern
+      playNote(880, 0, 0.22);
+      playNote(1174.66, 0.22, 0.22);
+      playNote(1567.98, 0.44, 0.38, 0.28);
+      if (navigator.vibrate) navigator.vibrate([220, 100, 220]);
+      return true;
+    } catch {
+      return false;
     }
   }
 
-  function toast(msg, isErr) {
+  function stopRingingPopup() {
+    if (ringLoopTimer) {
+      clearInterval(ringLoopTimer);
+      ringLoopTimer = null;
+    }
+    activePopupOrder = null;
+    const host = $('partnerPopupHost');
+    if (host) host.innerHTML = '';
+  }
+
+  function startRingingPopup(order) {
+    if (!order || !order.id) return;
+    const alreadySame = activePopupOrder && Number(activePopupOrder.id) === Number(order.id);
+    activePopupOrder = order;
+    renderNewOrderPopup(order);
+    if (!alreadySame) {
+      playLoudChime();
+      if (ringLoopTimer) clearInterval(ringLoopTimer);
+      ringLoopTimer = setInterval(() => {
+        if (!activePopupOrder || !state.partner || !state.partner.is_online) {
+          stopRingingPopup();
+          return;
+        }
+        playLoudChime();
+      }, 2200);
+    }
+  }
+
+  function updateSoundBadge() {
+    const btn = $('soundStatusBtn');
+    if (!btn) return;
+    if (audioCtx && audioCtx.state === 'running') {
+      btn.textContent = '🔔 Sound Active';
+      btn.className = 'px-2.5 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-300 border border-emerald-400/30 text-[11px] font-bold';
+    } else {
+      btn.textContent = '🔇 Tap to Enable Sound';
+      btn.className = 'px-2.5 py-1.5 rounded-xl bg-amber-500 text-bhookzy-charcoal text-[11px] font-extrabold animate-pulse';
+    }
+  }
+
+  function ensurePopupHost() {
+    let host = $('partnerPopupHost');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'partnerPopupHost';
+      document.body.appendChild(host);
+    }
+    return host;
+  }
+
+  function renderNewOrderPopup(o) {
+    const host = ensurePopupHost();
+    const soundBlocked = !audioCtx || audioCtx.state !== 'running';
+    host.innerHTML = `
+      <div class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="New Delivery Request">
+        <div class="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden border-2 border-amber-400">
+          <div class="bg-gradient-to-r from-bhookzy-charcoal via-[#29170D] to-bhookzy-crimson text-white px-5 py-4 flex items-center justify-between gap-2">
+            <div>
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300 animate-pulse">🔔 New Delivery Assignment</div>
+              <div class="font-display text-xl font-extrabold mt-0.5">${esc(o.order_code)}</div>
+            </div>
+            <div class="text-right">
+              <div class="text-[10px] text-amber-200 uppercase font-bold">Your Earning (${esc(o.partner_commission_rate || 75)}%)</div>
+              <div class="text-2xl font-black text-emerald-400">${inr2(o.partner_earning)}</div>
+            </div>
+          </div>
+          <div class="p-5 space-y-3 text-xs">
+            ${soundBlocked ? `
+              <button type="button" data-act="enable-sound" class="w-full py-2 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 font-extrabold text-[11px]">
+                🔊 Tap here once to enable loud ringing sound alerts
+              </button>
+            ` : ''}
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border">
+                <div class="text-[10px] font-bold text-gray-500 uppercase">Pickup From</div>
+                <div class="font-extrabold text-gray-900 mt-0.5">${esc(o.pickup_name || o.restaurant_name || 'Kitchen')}</div>
+                <div class="text-[11px] text-gray-600 mt-0.5">${esc(o.pickup_address || 'See order details')}</div>
+              </div>
+              <div class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border">
+                <div class="text-[10px] font-bold text-gray-500 uppercase">Deliver To</div>
+                <div class="font-extrabold text-gray-900 mt-0.5">${esc(o.customer_name)}</div>
+                <div class="text-[11px] text-gray-600 mt-0.5">${esc(o.address_house)}, ${esc(o.address_area)}</div>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 font-bold">
+              <span>📏 Distance: <strong>${o.distance_km != null ? `${o.distance_km} km` : 'GPS ready'}</strong></span>
+              <span>🛵 Delivery Charge: <strong>${inr2(o.delivery_fee)}</strong></span>
+              <span>📦 Items: <strong>${o.item_count || (o.items ? o.items.length : 1)}</strong></span>
+            </div>
+            ${o.items_summary ? `<div class="text-[11px] text-gray-600 bg-gray-50 rounded-xl px-3 py-2"><strong>Order Items:</strong> ${esc(o.items_summary)}</div>` : ''}
+            <div class="grid grid-cols-2 gap-3 pt-1">
+              <button type="button" data-act="reject-order" data-id="${o.id}" class="py-3.5 rounded-2xl bg-rose-50 border-2 border-rose-200 text-rose-700 font-extrabold text-sm hover:bg-rose-100">
+                ✖ REJECT
+              </button>
+              <button type="button" data-act="accept-order" data-id="${o.id}" class="py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-extrabold text-sm shadow-lg hover:brightness-105">
+                ✓ ACCEPT ORDER
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function showBrowserNotification(o) {
+    if (!o || browserNotifiedIds.has(o.id)) return;
+    browserNotifiedIds.add(o.id);
+    writeIdSet(NOTIFIED_KEY, browserNotifiedIds);
+    const title = `🔔 New Delivery: ${o.order_code} (${inr2(o.partner_earning)})`;
+    const body = `Pickup: ${o.pickup_name || 'Kitchen'} → Drop: ${o.address_area || 'Customer'}${o.distance_km ? ` (${o.distance_km} km)` : ''}`;
+    if (navigator.serviceWorker && navigator.serviceWorker.controller && state.notifPerm === 'granted') {
+      navigator.serviceWorker.ready.then((reg) => {
+        if (reg && reg.showNotification) {
+          reg.showNotification(title, { body, icon: '/logo.jpg', badge: '/logo.jpg', tag: `order-${o.id}`, requireInteraction: true });
+        }
+      }).catch(() => {});
+    } else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try {
+        const n = new Notification(title, { body, icon: '/logo.jpg', tag: `order-${o.id}` });
+        n.onclick = () => { window.focus(); n.close(); };
+      } catch { /* ignore */ }
+    }
+  }
+
+  function processIncomingOrders(available) {
+    const online = !!(state.partner && state.partner.is_online);
+    if (!online || !Array.isArray(available) || !available.length) {
+      if (activePopupOrder) stopRingingPopup();
+      return;
+    }
+    const candidates = available.filter((o) => !declinedIds.has(Number(o.id)));
+    if (!candidates.length) {
+      if (activePopupOrder) stopRingingPopup();
+      return;
+    }
+    const stillActive = activePopupOrder && candidates.find((c) => Number(c.id) === Number(activePopupOrder.id));
+    const chosen = stillActive || candidates[0];
+    startRingingPopup(chosen);
+    candidates.forEach(showBrowserNotification);
+  }
+
+  /* ------------------------- Helpers ------------------------- */
+  function toast(msg, isError) {
     const el = $('toast');
     if (!el) return;
     el.textContent = msg;
-    el.className = `fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-xs font-extrabold shadow-lg ${
-      isErr ? 'bg-rose-600 text-white' : 'bg-bhookzy-charcoal text-white'
-    }`;
-    clearTimeout(toast._t);
-    toast._t = setTimeout(() => el.classList.add('hidden'), 3200);
+    el.className = `fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xl ${isError ? 'bg-rose-600 text-white' : 'bg-bhookzy-charcoal text-amber-300 border border-amber-400/30'}`;
+    el.classList.remove('hidden');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.add('hidden'), isError ? 4500 : 2800);
   }
 
-  async function api(url, opts = {}) {
+  async function api(path, opts = {}) {
     const isForm = opts.body instanceof FormData;
-    const res = await fetch(url, {
+    const headers = isForm ? {} : { 'Content-Type': 'application/json' };
+    const res = await fetch('/api/partner' + path, {
+      method: opts.method || 'GET',
       credentials: 'same-origin',
-      headers: isForm ? {} : { 'Content-Type': 'application/json' },
-      ...opts,
+      headers,
       body: isForm ? opts.body : (opts.body ? JSON.stringify(opts.body) : undefined),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const err = new Error(data.error || data.message || `Request failed (${res.status})`);
-      err.status = res.status;
-      err.code = data.code;
+      const msg = data?.error?.message || data?.message || 'Request failed. Please try again.';
+      const err = new Error(msg);
+      err.code = data?.error?.code;
+      err.details = data?.error?.details;
       throw err;
     }
     return data;
   }
 
-  function statusBadge(status) {
-    const map = {
-      pending: 'bg-amber-100 text-amber-800 border-amber-200',
-      approved: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-      rejected: 'bg-rose-100 text-rose-800 border-rose-200',
-      suspended: 'bg-rose-100 text-rose-800 border-rose-200',
-      paid: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-      open: 'bg-amber-100 text-amber-800 border-amber-200',
-      in_progress: 'bg-blue-100 text-blue-800 border-blue-200',
-      resolved: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-      out_for_delivery: 'bg-indigo-100 text-indigo-800 border-indigo-200',
-      delivered: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-      cancelled: 'bg-gray-100 text-gray-600 border-gray-200',
-    };
-    const labelMap = {
-      pending: 'Pending Verification',
-      approved: 'Verified Partner',
-      rejected: 'Rejected',
-      suspended: 'Suspended',
-      paid: 'Paid',
-      open: 'Open',
-      in_progress: 'In Progress',
-      resolved: 'Resolved',
-      new: 'New',
-      confirmed: 'Confirmed',
-      preparing: 'Preparing',
-      out_for_delivery: 'Out for Delivery',
-      delivered: 'Delivered',
-      cancelled: 'Cancelled',
-    };
-    const cls = map[status] || 'bg-gray-100 text-gray-700 border-gray-200';
-    return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${cls}">${esc(labelMap[status] || status)}</span>`;
+  function registerServiceWorker() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/partner/sw.js').catch(() => {});
+    }
   }
 
-  function renderTermsHtml(text) {
-    const lines = String(text || '').split('\n');
-    return lines.map((line) => {
-      const t = line.trim();
-      if (!t) return '<div class="h-2"></div>';
-      if (/^\d+\.\s/.test(t)) return `<h4 class="font-display font-extrabold text-sm text-bhookzy-charcoal mt-3 mb-1">${esc(t)}</h4>`;
-      if (t.startsWith('•') || t.startsWith('-')) return `<p class="text-xs text-gray-600 pl-3 leading-relaxed">${esc(t)}</p>`;
-      return `<p class="text-xs text-gray-700 leading-relaxed font-medium">${esc(t)}</p>`;
-    }).join('');
+  /* ------------------------- GPS & Live Polling ------------------------- */
+  function toggleGpsTracking(enable) {
+    if (!enable) {
+      if (state.gpsWatchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(state.gpsWatchId);
+        state.gpsWatchId = null;
+      }
+      render();
+      return;
+    }
+    if (!navigator.geolocation) { toast('GPS is not supported on this device.', true); return; }
+    let lastSentAt = 0;
+    state.gpsWatchId = navigator.geolocation.watchPosition(
+      async (pos) => {
+        const now = Date.now();
+        if (now - lastSentAt < 10000) return;
+        lastSentAt = now;
+        try {
+          await api('/location', { method: 'POST', body: { lat: pos.coords.latitude, lng: pos.coords.longitude } });
+        } catch { /* ignore transient GPS errors */ }
+      },
+      (err) => { toast(err.message || 'Location permission denied.', true); },
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 },
+    );
+    toast('Live GPS tracking active!');
+    render();
   }
 
-  function renderCommissionHero(prog) {
-    const pct = Number(prog?.commission_pct ?? 75);
-    const comp = 100 - pct;
-    const notice = prog?.policy_notice || `Policy changes include at least ${prog?.advance_notice_days ?? 7} days advance notice.`;
+  function startLivePolling() {
+    stopLivePolling();
+    state.pollTimer = setInterval(async () => {
+      if (!state.partner || state.partner.status !== 'approved') return;
+      try {
+        const dash = await api('/dashboard');
+        state.partner = dash.partner;
+        state.program = dash.program;
+        state.dashboard = dash;
+        processIncomingOrders(dash.available_orders || []);
+        // Re-render only when user isn't typing inside an input/textarea
+        const ae = document.activeElement;
+        const isTyping = ae && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName);
+        if (!isTyping) render();
+      } catch { /* silent background retry */ }
+    }, 6000);
+  }
+
+  function stopLivePolling() {
+    if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+  }
+
+  /* ------------------------- Boot ------------------------- */
+  async function boot() {
+    registerServiceWorker();
+    try {
+      const [progInfo, meRes] = await Promise.all([
+        api('/program-info').catch(() => ({ program: { commission_pct: 75, min_withdrawal: 700, terms_text: '' }, vehicle_categories: [] })),
+        api('/me').catch(() => null),
+      ]);
+      state.program = progInfo.program || { commission_pct: 75, min_withdrawal: 700, terms_text: '' };
+      state.vehicleCategories = progInfo.vehicle_categories || [];
+      if (meRes && meRes.partner) {
+        state.partner = meRes.partner;
+        state.program = meRes.program || state.program;
+        if (state.partner.status === 'approved') {
+          state.dashboard = await api('/dashboard');
+          processIncomingOrders(state.dashboard.available_orders || []);
+          startLivePolling();
+        }
+      }
+    } catch { /* public auth landing */ }
+    render();
+  }
+
+  /* ------------------------- Render Root ------------------------- */
+  function render() {
+    const signOutBtn = $('hdrSignOutBtn');
+    if (signOutBtn) signOutBtn.classList.toggle('hidden', !state.partner);
+
+    const root = $('appRoot');
+    if (!root) return;
+
+    if (!state.partner) {
+      root.innerHTML = renderAuthLanding();
+      return;
+    }
+    if (state.partner.status !== 'approved') {
+      stopRingingPopup();
+      root.innerHTML = renderPreApprovalView();
+      return;
+    }
+    root.innerHTML = renderDashboardView();
+    updateSoundBadge();
+  }
+
+  /* ------------------------- Landing & 3-Step Registration ------------------------- */
+  function isVehicleDlRcRequired() {
+    const d = state.regDraft;
+    const evMandatory = Boolean(state.program?.ev_requires_license_rc);
+    if (d.vehicle_category === 'bicycle') return false;
+    if (d.vehicle_category === 'e_vehicle') return !d.vehicle_ev_exempt || evMandatory;
+    return true;
+  }
+
+  function renderAuthLanding() {
+    const prog = state.program || { commission_pct: 75, min_withdrawal: 700 };
+    const compPct = 100 - (prog.commission_pct || 75);
     return `
-      <section class="rounded-3xl bg-gradient-to-br from-bhookzy-charcoal via-[#231917] to-[#3B1712] text-white p-5 sm:p-7 shadow-xl border border-amber-400/20">
-        <div class="grid md:grid-cols-12 gap-6 items-center">
-          <div class="md:col-span-7 space-y-3">
-            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-200 text-[11px] font-extrabold">
+      <section class="rounded-3xl bg-gradient-to-br from-bhookzy-charcoal via-[#29170D] to-[#4A1C12] text-white p-6 sm:p-8 shadow-xl overflow-hidden relative">
+        <div class="grid md:grid-cols-5 gap-6 items-center">
+          <div class="md:col-span-3 space-y-3">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 text-[11px] font-extrabold tracking-wide uppercase">
               🛵 Delivery Partner Program – Join Our Network
             </span>
-            <h1 class="font-display text-2xl sm:text-3xl font-extrabold leading-tight">
-              Earn <span class="text-amber-300">${pct}% of Delivery Charges</span> on Every Completed Order
+            <h1 class="font-display text-2xl sm:text-4xl font-extrabold leading-tight">
+              Earn <span class="text-amber-400">${prog.commission_pct}% Commission</span> on Every Delivery Charge
             </h1>
-            <p class="text-xs sm:text-sm text-gray-200 leading-relaxed">
-              Transparent delivery-charge-based payouts. For example, on a ₹100 delivery charge, <strong>₹${pct} goes to you</strong> and ₹${comp} goes to the company. Product purchase value is never included in commission calculations.
+            <p class="text-xs sm:text-sm text-gray-200 max-w-xl leading-relaxed">
+              Partner share is calculated strictly on collected delivery fees (${prog.commission_pct}% to you, ${compPct}% to company — e.g. ₹30 fee → ₹22.50 yours). Fast bank/UPI withdrawals once balance reaches ₹${prog.min_withdrawal || 700}.
             </p>
-            <div class="flex flex-wrap gap-2.5 pt-1">
-              <button type="button" data-act="guest-tab" data-view="register" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs sm:text-sm font-extrabold shadow-lg">
-                Register as Partner →
-              </button>
-              <button type="button" data-act="guest-tab" data-view="login" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold border border-white/20">
-                Partner Sign In
-              </button>
+            <div class="grid grid-cols-3 gap-2 pt-1 max-w-md text-center">
+              <div class="rounded-2xl bg-white/10 p-2.5 border border-white/10">
+                <div class="text-lg sm:text-2xl font-extrabold text-amber-400">${prog.commission_pct}%</div>
+                <div class="text-[10px] text-gray-300">Delivery Fee Share</div>
+              </div>
+              <div class="rounded-2xl bg-white/10 p-2.5 border border-white/10">
+                <div class="text-lg sm:text-2xl font-extrabold text-emerald-400">₹${prog.min_withdrawal || 700}</div>
+                <div class="text-[10px] text-gray-300">Min Withdrawal</div>
+              </div>
+              <div class="rounded-2xl bg-white/10 p-2.5 border border-white/10">
+                <div class="text-lg sm:text-2xl font-extrabold text-sky-300">3-Step</div>
+                <div class="text-[10px] text-gray-300">Quick KYC Setup</div>
+              </div>
             </div>
-            <p class="text-[11px] text-amber-200/90 pt-1">ⓘ ${esc(notice)}</p>
           </div>
-          <div class="md:col-span-5 grid grid-cols-2 gap-3">
-            <div class="rounded-2xl bg-white/10 border border-emerald-400/40 p-4 text-center">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Delivery Partner</div>
-              <div class="font-display text-4xl font-extrabold text-white mt-1">${pct}%</div>
-              <div class="text-[11px] text-gray-200 mt-1">Share of delivery fee</div>
-            </div>
-            <div class="rounded-2xl bg-white/5 border border-white/15 p-4 text-center">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-gray-300">Company Share</div>
-              <div class="font-display text-4xl font-extrabold text-amber-200 mt-1">${comp}%</div>
-              <div class="text-[11px] text-gray-300 mt-1">Platform & operations</div>
-            </div>
-            <div class="col-span-2 rounded-2xl bg-black/30 border border-white/10 p-3 text-xs text-gray-200 flex items-center justify-between">
-              <span>Example ₹100 Delivery Fee</span>
-              <span class="font-extrabold text-emerald-300">Partner: ₹${pct} · Co: ₹${comp}</span>
-            </div>
+          <div class="md:col-span-2 bg-white/10 backdrop-blur rounded-2xl p-4 border border-white/15 space-y-2 text-xs">
+            <div class="font-display font-bold text-amber-300 text-sm">Supported Vehicles &amp; KYC</div>
+            <ul class="space-y-1.5 text-gray-200">
+              <li>🚲 <strong>Bicycle:</strong> Aadhaar, PAN &amp; Bank only (No DL/RC!)</li>
+              <li>⚡ <strong>E-Vehicle:</strong> Exempt low-speed EVs need Aadhaar, PAN &amp; Bank</li>
+              <li>🏍️ <strong>Motorcycle / Scooter / Car:</strong> Aadhaar, PAN, DL, RC &amp; Bank</li>
+              <li>🔔 <strong>Live Sound Alerts:</strong> Instant new delivery popups</li>
+            </ul>
           </div>
         </div>
       </section>
-    `;
-  }
 
-  function renderGuestNav() {
-    const v = STATE.guestView;
-    const tabBtn = (id, label) => `<button type="button" data-act="guest-tab" data-view="${id}" class="px-4 py-2 rounded-xl text-xs font-extrabold transition ${
-      v === id ? 'bg-bhookzy-charcoal text-white shadow' : 'bg-white text-gray-700 border border-bhookzy-border hover:bg-gray-50'
-    }">${label}</button>`;
-    return `
-      <div class="flex flex-wrap gap-2">
-        ${tabBtn('overview', '📋 Overview & Terms')}
-        ${tabBtn('register', '📝 Partner Registration')}
-        ${tabBtn('login', '🔐 Partner Sign In')}
-      </div>
-    `;
-  }
-
-  function renderGuestOverview() {
-    const prog = STATE.program || {};
-    const docs = [
-      'Full Name & Complete Address',
-      'Mobile Number & Email ID',
-      'Emergency Contact Number',
-      'Profile Photograph (Live/Passport)',
-      'Aadhaar Card (Identity Verification)',
-      'PAN Card (Tax / Payout Compliance)',
-      'Valid Driving Licence',
-      'Vehicle Type & Registration Number',
-      'Bank Account / UPI Payout Details',
-    ];
-    return `
-      ${renderCommissionHero(prog)}
-      ${renderGuestNav()}
-      <div class="grid md:grid-cols-12 gap-4">
-        <section class="md:col-span-5 bg-white rounded-3xl border border-bhookzy-border p-5 space-y-3 shadow-sm">
-          <h2 class="font-display font-extrabold text-base">Required Documents & Details</h2>
-          <p class="text-xs text-gray-500">Keep these ready before registering. Sensitive KYC docs (Aadhaar, PAN, Driving Licence) are stored privately and never displayed publicly.</p>
-          <ul class="space-y-2">
-            ${docs.map((d) => `<li class="flex items-start gap-2 text-xs font-semibold text-gray-700"><span class="text-emerald-600 font-extrabold">✓</span><span>${esc(d)}</span></li>`).join('')}
-          </ul>
-          <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-[11px] text-emerald-900 font-semibold">
-            🔒 Privacy Guarantee: Aadhaar numbers are masked (XXXX-XXXX-1234) and verified confidentially. Customers never see your KYC files.
-          </div>
-          <button type="button" data-act="guest-tab" data-view="register" class="w-full py-3 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold shadow">
-            Start Registration Now →
-          </button>
-        </section>
-        <section class="md:col-span-7 bg-white rounded-3xl border border-bhookzy-border p-5 space-y-3 shadow-sm">
-          <div class="flex items-center justify-between gap-2 border-b border-bhookzy-border pb-3">
-            <div>
-              <h2 class="font-display font-extrabold text-base">Delivery Partner – Terms & Conditions</h2>
-              <p class="text-[11px] text-gray-500">Company Policy · Version ${esc(prog.policy_version || '1.0')}</p>
-            </div>
-            <span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-extrabold">Mandatory Acceptance</span>
-          </div>
-          <div class="max-h-[420px] overflow-y-auto pr-1">
-            ${renderTermsHtml(prog.terms_text)}
-          </div>
-        </section>
-      </div>
-    `;
-  }
-
-  function renderRegisterForm() {
-    const prog = STATE.program || {};
-    const inputCls = 'mt-1 w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange';
-    const fileField = (name, label, hint) => `
-      <label class="block rounded-2xl border border-dashed border-bhookzy-border bg-[#FAF8F5] p-3 hover:border-bhookzy-orange transition cursor-pointer">
-        <span class="block text-xs font-extrabold text-gray-800">${label} *</span>
-        <span class="block text-[11px] text-gray-500 mb-2">${hint}</span>
-        <input name="${name}" type="file" accept="image/*" required data-preview="prev_${name}" class="block w-full text-xs text-gray-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-extrabold file:bg-bhookzy-charcoal file:text-white">
-        <img id="prev_${name}" alt="" class="hidden mt-2 h-20 w-auto rounded-lg border border-bhookzy-border object-cover">
-      </label>
-    `;
-    return `
-      ${renderGuestNav()}
-      <form id="partnerRegisterForm" data-submit="register" class="bg-white rounded-3xl border border-bhookzy-border p-5 sm:p-7 space-y-6 shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-bhookzy-border pb-4">
-          <div>
-            <h2 class="font-display font-extrabold text-xl">Delivery Partner Registration</h2>
-            <p class="text-xs text-gray-500 mt-0.5">All fields and KYC documents are compulsory for verification. You earn <strong>${Number(prog.commission_pct ?? 75)}%</strong> of delivery charges.</p>
-          </div>
-          <span class="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">🔒 Private KYC Storage</span>
-        </div>
-
-        <div class="space-y-4">
-          <h3 class="text-xs font-extrabold uppercase tracking-wider text-bhookzy-crimson">1. Personal & Contact Details</h3>
-          <div class="grid sm:grid-cols-2 gap-3.5">
-            <label class="block"><span class="text-xs font-bold text-gray-700">Full Name *</span>
-              <input name="full_name" required minlength="2" maxlength="80" placeholder="As on Aadhaar / PAN" class="${inputCls}"></label>
-            <label class="block"><span class="text-xs font-bold text-gray-700">Mobile Number (10 digits) *</span>
-              <input name="phone" type="tel" required placeholder="9876543210" class="${inputCls}"></label>
-            <label class="block"><span class="text-xs font-bold text-gray-700">Email ID *</span>
-              <input name="email" type="email" required placeholder="partner@example.com" class="${inputCls}"></label>
-            <label class="block"><span class="text-xs font-bold text-gray-700">Emergency Contact Number *</span>
-              <input name="emergency_contact" type="tel" required placeholder="Family / alternate 10-digit number" class="${inputCls}"></label>
-            <label class="block sm:col-span-2"><span class="text-xs font-bold text-gray-700">Complete Current Address *</span>
-              <input name="address" required minlength="10" maxlength="300" placeholder="House/Flat No, Street, Locality, City, PIN" class="${inputCls}"></label>
-            <label class="block sm:col-span-2"><span class="text-xs font-bold text-gray-700">Create Dashboard Password (min 8 chars, letters + number) *</span>
-              <div class="relative mt-1">
-                <input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Create a strong password" class="w-full px-3 py-2.5 pr-16 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange">
-                <button type="button" data-act="toggle-pw" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-extrabold text-gray-600 px-2 py-1">Show</button>
-              </div></label>
-          </div>
-        </div>
-
-        <div class="space-y-4">
-          <h3 class="text-xs font-extrabold uppercase tracking-wider text-bhookzy-crimson">2. Identity & Vehicle Verification</h3>
-          <div class="grid sm:grid-cols-2 gap-3.5">
-            <label class="block"><span class="text-xs font-bold text-gray-700">Aadhaar Card Number (12 digits) *</span>
-              <input name="aadhaar_number" required inputmode="numeric" maxlength="14" placeholder="12-digit Aadhaar (stored masked & hashed)" class="${inputCls}"></label>
-            <label class="block"><span class="text-xs font-bold text-gray-700">PAN Card Number *</span>
-              <input name="pan_number" required maxlength="10" placeholder="ABCDE1234F" class="${inputCls} uppercase"></label>
-            <label class="block"><span class="text-xs font-bold text-gray-700">Driving Licence Number *</span>
-              <input name="dl_number" required maxlength="25" placeholder="JH01 20200012345" class="${inputCls} uppercase"></label>
-            <label class="block"><span class="text-xs font-bold text-gray-700">Vehicle Type *</span>
-              <select name="vehicle_type" required class="${inputCls}">
-                <option value="Bike">Motorcycle / Bike</option>
-                <option value="Scooter">Scooter</option>
-                <option value="EV Scooter">EV Scooter</option>
-                <option value="Cycle">Bicycle</option>
-                <option value="Other">Other</option>
-              </select></label>
-            <label class="block sm:col-span-2"><span class="text-xs font-bold text-gray-700">Vehicle Registration Number *</span>
-              <input name="vehicle_number" required maxlength="20" placeholder="JH01 AB 1234" class="${inputCls} uppercase"></label>
-          </div>
-        </div>
-
-        <div class="space-y-4">
-          <h3 class="text-xs font-extrabold uppercase tracking-wider text-bhookzy-crimson">3. Bank Account / UPI Payout Details</h3>
-          <p class="text-[11px] text-gray-500">Provide your UPI ID and/or complete Bank Account details where delivery earnings will be transferred.</p>
-          <div class="grid sm:grid-cols-2 gap-3.5">
-            <label class="block"><span class="text-xs font-bold text-gray-700">UPI ID</span>
-              <input name="upi_id" placeholder="yourname@okaxis / mobile@ybl" class="${inputCls}"></label>
-            <label class="block"><span class="text-xs font-bold text-gray-700">Bank Account Holder Name</span>
-              <input name="bank_account_holder" maxlength="80" placeholder="Account holder name" class="${inputCls}"></label>
-            <label class="block"><span class="text-xs font-bold text-gray-700">Bank Account Number</span>
-              <input name="bank_account_number" inputmode="numeric" maxlength="20" placeholder="Account number" class="${inputCls}"></label>
-            <label class="block"><span class="text-xs font-bold text-gray-700">Bank IFSC Code</span>
-              <input name="bank_ifsc" maxlength="11" placeholder="SBIN0001234" class="${inputCls} uppercase"></label>
-          </div>
-        </div>
-
-        <div class="space-y-4">
-          <h3 class="text-xs font-extrabold uppercase tracking-wider text-bhookzy-crimson">4. Upload KYC Documents (Private & Confidential)</h3>
-          <div class="grid sm:grid-cols-2 gap-3.5">
-            ${fileField('photo', 'Profile Photograph', 'Clear front-facing photo (JPG/PNG/WebP)')}
-            ${fileField('aadhaar', 'Aadhaar Card Image', 'Clear front photo for verification')}
-            ${fileField('pan', 'PAN Card Image', 'Clear PAN card photo')}
-            ${fileField('dl', 'Driving Licence Image', 'Clear valid Driving Licence photo')}
-          </div>
-        </div>
-
-        <div class="rounded-2xl bg-[#FAF8F5] border border-bhookzy-border p-4 space-y-3">
-          <div class="text-xs font-extrabold text-bhookzy-charcoal">Delivery Partner Terms & Conditions (v${esc(prog.policy_version || '1.0')})</div>
-          <div class="max-h-48 overflow-y-auto bg-white rounded-xl border border-bhookzy-border p-3">
-            ${renderTermsHtml(prog.terms_text)}
-          </div>
-          <label class="flex items-start gap-2.5 cursor-pointer">
-            <input name="terms_accepted" type="checkbox" value="true" required class="mt-0.5 w-4 h-4 accent-bhookzy-crimson">
-            <span class="text-xs font-bold text-gray-800 leading-snug">
-              I have read, understood, and accept the Delivery Partner Terms & Conditions (${Number(prog.commission_pct ?? 75)}% share on delivery charges collected, KYC verification, and company policy rights).
-            </span>
-          </label>
-        </div>
-
-        <p id="regError" role="alert" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700"></p>
-        <button id="regSubmitBtn" type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-sm shadow-lg">
-          Submit Registration & KYC Documents →
+      <div class="flex gap-2 bg-white p-1.5 rounded-2xl border border-bhookzy-border max-w-md mx-auto shadow-sm">
+        <button type="button" data-act="auth-mode" data-mode="login" class="flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition ${state.authMode === 'login' ? 'bg-bhookzy-charcoal text-amber-300 shadow' : 'text-gray-600'}">
+          Partner Sign In
         </button>
-      </form>
+        <button type="button" data-act="auth-mode" data-mode="register" class="flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition ${state.authMode === 'register' ? 'bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white shadow' : 'text-gray-600'}">
+          Become a Partner
+        </button>
+      </div>
+
+      ${state.authMode === 'login' ? renderLoginBox() : renderThreeStepRegisterBox()}
     `;
   }
 
-  function renderLoginForm() {
+  function renderLoginBox() {
     return `
-      ${renderGuestNav()}
-      <div class="max-w-md mx-auto bg-white rounded-3xl border border-bhookzy-border p-6 space-y-5 shadow-sm">
+      <div class="max-w-md mx-auto bg-white rounded-3xl border border-bhookzy-border p-6 shadow-sm space-y-4">
         <div>
-          <h2 class="font-display font-extrabold text-xl">Delivery Partner Sign In</h2>
-          <p class="text-xs text-gray-500 mt-0.5">Access your deliveries, 75% delivery fee earnings, wallet, and withdrawals.</p>
+          <h2 class="font-display text-xl font-extrabold text-bhookzy-charcoal">Delivery Partner Login</h2>
+          <p class="text-xs text-gray-500 mt-0.5">Sign in with your registered mobile number or email address.</p>
         </div>
         <form id="partnerLoginForm" data-submit="login" class="space-y-3.5">
-          <label class="block"><span class="text-xs font-bold text-gray-700">Email ID or Mobile Number</span>
-            <input name="identifier" required autocomplete="username" placeholder="Enter registered email or 10-digit phone" class="mt-1 w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange"></label>
-          <label class="block"><span class="text-xs font-bold text-gray-700">Password</span>
-            <div class="relative mt-1">
-              <input name="password" type="password" required autocomplete="current-password" placeholder="Enter your password" class="w-full px-3 py-2.5 pr-16 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange">
-              <button type="button" data-act="toggle-pw" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-extrabold text-gray-600 px-2 py-1">Show</button>
-            </div></label>
+          <div>
+            <label class="block text-xs font-bold text-gray-700 mb-1">Mobile Number or Email *</label>
+            <input name="identifier" type="text" required placeholder="e.g. 9876543210 or rider@email.com" class="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-700 mb-1">Password *</label>
+            <input name="password" type="password" required placeholder="Enter your password" class="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange">
+          </div>
           <p id="loginError" role="alert" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700"></p>
           <button id="loginSubmitBtn" type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-sm shadow-md">
             Sign In to Partner Dashboard →
           </button>
         </form>
-        <div class="text-center text-xs text-gray-500 pt-1">
-          New delivery partner? <button type="button" data-act="guest-tab" data-view="register" class="font-extrabold text-bhookzy-crimson hover:underline">Register here</button>
+      </div>
+    `;
+  }
+
+  function renderFileTile(name, label, requiredTag) {
+    const picked = state.regFiles[name];
+    return `
+      <label class="block rounded-2xl border-2 border-dashed ${picked ? 'border-emerald-400 bg-emerald-50/40' : 'border-bhookzy-border bg-[#FAF8F5]'} p-3 cursor-pointer hover:border-bhookzy-orange transition">
+        <span class="block text-xs font-extrabold text-gray-800">${esc(label)} ${requiredTag ? '<span class="text-rose-600">*</span>' : '<span class="text-gray-400 font-normal">(Optional)</span>'}</span>
+        <span class="block text-[11px] ${picked ? 'text-emerald-700 font-bold' : 'text-gray-500'} mt-0.5 truncate">
+          ${picked ? `✓ Selected: ${esc(picked.name)}` : 'Tap to upload JPG / PNG photo'}
+        </span>
+        <input type="file" name="${name}" accept="image/*" data-file="${name}" class="hidden">
+        <img id="prev_${name}" alt="" class="${picked && picked.previewUrl ? '' : 'hidden '}mt-2 h-20 w-auto rounded-lg border border-bhookzy-border object-cover" ${picked && picked.previewUrl ? `src="${picked.previewUrl}"` : ''}>
+      </label>
+    `;
+  }
+
+  function renderThreeStepRegisterBox() {
+    const d = state.regDraft;
+    const prog = state.program || {};
+    const step = state.regStep || 1;
+    const reqDlRc = isVehicleDlRcRequired();
+    const inp = 'w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-semibold focus:outline-none focus:border-bhookzy-orange';
+
+    return `
+      <form id="partnerRegisterForm" data-submit="register" novalidate class="bg-white rounded-3xl border border-bhookzy-border p-5 sm:p-7 space-y-6 shadow-sm">
+        <div class="border-b border-bhookzy-border pb-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-display text-xl font-extrabold text-bhookzy-charcoal">Become a Delivery Partner</h2>
+              <p class="text-xs text-gray-500 mt-0.5">Simple 3-step registration. Documents stay strictly confidential with Admin.</p>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-extrabold">Step ${step} of 3</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-[11px] font-extrabold">
+            <button type="button" data-act="reg-goto" data-step="1" class="py-2 px-2 rounded-xl border ${step === 1 ? 'bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal' : step > 1 ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-gray-50 text-gray-400 border-gray-200'}">
+              1. Personal Info
+            </button>
+            <button type="button" data-act="reg-goto" data-step="2" class="py-2 px-2 rounded-xl border ${step === 2 ? 'bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal' : step > 2 ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-gray-50 text-gray-400 border-gray-200'}">
+              2. Vehicle Type
+            </button>
+            <button type="button" data-act="reg-goto" data-step="3" class="py-2 px-2 rounded-xl border ${step === 3 ? 'bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal' : 'bg-gray-50 text-gray-400 border-gray-200'}">
+              3. Docs &amp; Bank
+            </button>
+          </div>
+        </div>
+
+        <!-- STEP 1: PERSONAL INFORMATION -->
+        <div class="${step === 1 ? 'space-y-4' : 'hidden'}">
+          <h3 class="text-sm font-extrabold text-bhookzy-charcoal">Step 1: Personal Information</h3>
+          <div class="grid sm:grid-cols-2 gap-3.5">
+            <div><label class="block text-xs font-bold text-gray-700 mb-1">Full Name *</label><input data-draft="full_name" name="full_name" value="${esc(d.full_name)}" placeholder="As on Aadhaar / PAN" class="${inp}"></div>
+            <div><label class="block text-xs font-bold text-gray-700 mb-1">Mobile Number *</label><input data-draft="phone" name="phone" value="${esc(d.phone)}" inputmode="tel" placeholder="10-digit mobile" class="${inp}"></div>
+            <div><label class="block text-xs font-bold text-gray-700 mb-1">Email Address *</label><input data-draft="email" name="email" type="email" value="${esc(d.email)}" placeholder="name@gmail.com" class="${inp}"></div>
+            <div><label class="block text-xs font-bold text-gray-700 mb-1">Create Password *</label><input data-draft="password" name="password" type="password" value="${esc(d.password)}" placeholder="Min 8 chars, include letter + number" class="${inp}"></div>
+            <div><label class="block text-xs font-bold text-gray-700 mb-1">Emergency Contact Number *</label><input data-draft="emergency_contact" name="emergency_contact" value="${esc(d.emergency_contact)}" inputmode="tel" placeholder="Family / backup phone" class="${inp}"></div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="block text-xs font-bold text-gray-700 mb-1">City *</label><input data-draft="city" name="city" value="${esc(d.city)}" placeholder="e.g. Ranchi" class="${inp}"></div>
+              <div><label class="block text-xs font-bold text-gray-700 mb-1">PIN Code *</label><input data-draft="pin_code" name="pin_code" value="${esc(d.pin_code)}" inputmode="numeric" maxlength="6" placeholder="834001" class="${inp}"></div>
+            </div>
+            <div class="sm:col-span-2"><label class="block text-xs font-bold text-gray-700 mb-1">Complete Address *</label><input data-draft="address" name="address" value="${esc(d.address)}" placeholder="House/Flat No, Street, Locality, Landmark" class="${inp}"></div>
+            <div class="sm:col-span-2">${renderFileTile('photo', 'Profile Photograph (Clear selfie / passport photo)', true)}</div>
+          </div>
+          <div class="flex justify-end pt-2">
+            <button type="button" data-act="reg-next" data-next="2" class="px-6 py-3 rounded-2xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-xs sm:text-sm shadow">
+              Continue to Step 2: Vehicle Category →
+            </button>
+          </div>
+        </div>
+
+        <!-- STEP 2: VEHICLE CATEGORY -->
+        <div class="${step === 2 ? 'space-y-4' : 'hidden'}">
+          <h3 class="text-sm font-extrabold text-bhookzy-charcoal">Step 2: Select Your Vehicle Category</h3>
+          <div class="grid sm:grid-cols-3 gap-3">
+            ${[
+              ['bicycle', '🚲 Bicycle', 'No Driving Licence or Vehicle RC required. Aadhaar, PAN & Bank only.'],
+              ['e_vehicle', '⚡ E-Vehicle (EV)', prog.ev_requires_license_rc ? 'Admin policy requires DL & RC for EVs.' : 'Low-speed exempt EVs need NO Licence or RC!'],
+              ['other', '🏍️ Other Vehicles', 'Motorcycle, Scooter, or Car. Requires Vehicle RC & Driving Licence.'],
+            ].map(([cat, title, desc]) => `
+              <button type="button" data-act="pick-veh-cat" data-cat="${cat}" class="text-left p-4 rounded-2xl border-2 transition ${d.vehicle_category === cat ? 'border-bhookzy-orange bg-amber-50/70 shadow-sm' : 'border-bhookzy-border bg-[#FAF8F5] hover:border-gray-400'}">
+                <div class="font-display text-base font-extrabold text-bhookzy-charcoal">${title}</div>
+                <p class="text-[11px] text-gray-600 mt-1.5 leading-relaxed">${desc}</p>
+              </button>
+            `).join('')}
+          </div>
+
+          ${d.vehicle_category === 'other' ? `
+            <div class="p-4 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-2">
+              <label class="block text-xs font-bold text-gray-700">Select Specific Vehicle Type *</label>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                ${['Bike', 'Scooter', 'Car', 'Other'].map((vt) => `
+                  <button type="button" data-act="pick-veh-type" data-type="${vt}" class="py-2 rounded-xl border text-xs font-extrabold ${d.vehicle_type === vt ? 'bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal' : 'bg-white text-gray-700 border-bhookzy-border'}">${vt}</button>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          ${d.vehicle_category === 'e_vehicle' ? `
+            <div class="p-4 rounded-2xl bg-sky-50 border border-sky-200 space-y-2">
+              <label class="flex items-start gap-2.5 cursor-pointer">
+                <input type="checkbox" data-draft-check="vehicle_ev_exempt" ${d.vehicle_ev_exempt ? 'checked' : ''} class="mt-0.5 w-4 h-4 accent-bhookzy-orange">
+                <span class="text-xs text-sky-950 leading-relaxed">
+                  <strong>Legally Exempt E-Vehicle (≤ 25 km/h / ≤ 250W e-bike):</strong>
+                  No Vehicle Registration Number or Driving Licence required${prog.ev_requires_license_rc ? ' (Admin currently overrides to require EV documents)' : ''}. Uncheck if your EV requires RTO registration.
+                </span>
+              </label>
+            </div>
+          ` : ''}
+
+          <div class="flex items-center justify-between pt-2">
+            <button type="button" data-act="reg-goto" data-step="1" class="px-4 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-extrabold text-xs">← Back</button>
+            <button type="button" data-act="reg-next" data-next="3" class="px-6 py-3 rounded-2xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-xs sm:text-sm shadow">
+              Continue to Step 3: Documents &amp; Bank →
+            </button>
+          </div>
+        </div>
+
+        <!-- STEP 3: CONDITIONAL DOCUMENTS + BANK + TERMS -->
+        <div class="${step === 3 ? 'space-y-5' : 'hidden'}">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-extrabold text-bhookzy-charcoal">Step 3: Identity, Conditional Vehicle Docs &amp; Bank Details</h3>
+            <span class="px-2.5 py-1 rounded-full ${reqDlRc ? 'bg-indigo-100 text-indigo-800' : 'bg-emerald-100 text-emerald-800'} text-[11px] font-extrabold">
+              ${reqDlRc ? 'Motorcycle / Registered Vehicle Docs Active' : 'Simplified KYC (No DL / RC Needed)'}
+            </span>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-3.5">
+            <div><label class="block text-xs font-bold text-gray-700 mb-1">Aadhaar Number (12 digits) *</label><input data-draft="aadhaar_number" name="aadhaar_number" value="${esc(d.aadhaar_number)}" inputmode="numeric" maxlength="14" placeholder="1234 5678 9012" class="${inp}"></div>
+            <div><label class="block text-xs font-bold text-gray-700 mb-1">PAN Number *</label><input data-draft="pan_number" name="pan_number" value="${esc(d.pan_number)}" maxlength="10" placeholder="ABCDE1234F" class="${inp} uppercase"></div>
+            ${reqDlRc ? `
+              <div><label class="block text-xs font-bold text-gray-700 mb-1">Vehicle Registration Number *</label><input data-draft="vehicle_number" name="vehicle_number" value="${esc(d.vehicle_number)}" placeholder="e.g. JH01AB1234" class="${inp} uppercase"></div>
+              <div><label class="block text-xs font-bold text-gray-700 mb-1">Driving Licence Number *</label><input data-draft="dl_number" name="dl_number" value="${esc(d.dl_number)}" placeholder="DL Number" class="${inp} uppercase"></div>
+            ` : ''}
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-3">
+            ${renderFileTile('aadhaar', 'Aadhaar Card Photo (Identity Verification)', true)}
+            ${renderFileTile('pan', 'PAN Card Photo', true)}
+            ${reqDlRc ? `
+              ${renderFileTile('dl', 'Driving Licence Front Photo', true)}
+              ${renderFileTile('dl_back', 'Driving Licence Back Photo', false)}
+              <div class="sm:col-span-2">${renderFileTile('rc', 'Vehicle RC Photo (Registration Certificate)', true)}</div>
+            ` : ''}
+          </div>
+
+          <div class="border-t border-bhookzy-border pt-4 space-y-3">
+            <h4 class="text-xs font-extrabold uppercase tracking-wider text-bhookzy-orange">Bank Account Details (Required for ₹${prog.min_withdrawal || 700}+ Payouts)</h4>
+            <div class="grid sm:grid-cols-2 gap-3.5">
+              <div><label class="block text-xs font-bold text-gray-700 mb-1">Account Holder Name *</label><input data-draft="bank_account_holder" name="bank_account_holder" value="${esc(d.bank_account_holder)}" placeholder="Name as per bank passbook" class="${inp}"></div>
+              <div><label class="block text-xs font-bold text-gray-700 mb-1">IFSC Code *</label><input data-draft="bank_ifsc" name="bank_ifsc" value="${esc(d.bank_ifsc)}" maxlength="11" placeholder="e.g. SBIN0001234" class="${inp} uppercase"></div>
+              <div><label class="block text-xs font-bold text-gray-700 mb-1">Bank Account Number *</label><input data-draft="bank_account_number" name="bank_account_number" value="${esc(d.bank_account_number)}" inputmode="numeric" placeholder="9-20 digits" class="${inp}"></div>
+              <div><label class="block text-xs font-bold text-gray-700 mb-1">UPI ID (Optional for instant transfer)</label><input data-draft="upi_id" name="upi_id" value="${esc(d.upi_id)}" placeholder="e.g. mobile@ybl" class="${inp}"></div>
+            </div>
+          </div>
+
+          <div class="border-t border-bhookzy-border pt-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-extrabold uppercase tracking-wider text-bhookzy-charcoal">Delivery Partner – Terms &amp; Conditions</h4>
+              <span class="text-[11px] font-bold text-gray-500">Policy v${esc(prog.policy_version || '1.1')}</span>
+            </div>
+            <div class="max-h-48 overflow-y-auto rounded-2xl bg-[#FAF8F5] border border-bhookzy-border p-3.5 text-xs text-gray-700 whitespace-pre-line leading-relaxed">${esc(prog.terms_text || '')}</div>
+            <label class="flex items-start gap-2.5 cursor-pointer select-none">
+              <input type="checkbox" data-draft-check="terms_accepted" name="terms_accepted" ${d.terms_accepted ? 'checked' : ''} class="mt-0.5 w-4 h-4 accent-bhookzy-orange">
+              <span class="text-xs font-bold text-gray-800">
+                I confirm my documents are genuine and I agree to the <strong class="text-bhookzy-orange">Delivery Partner Terms &amp; Conditions</strong> (${prog.commission_pct || 75}% delivery charge commission, ₹${prog.min_withdrawal || 700} min withdrawal). *
+              </span>
+            </label>
+          </div>
+
+          <p id="regError" role="alert" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700"></p>
+          <div class="flex items-center justify-between gap-3">
+            <button type="button" data-act="reg-goto" data-step="2" class="px-4 py-3 rounded-xl bg-gray-100 text-gray-700 font-extrabold text-xs">← Back</button>
+            <button id="regSubmitBtn" type="submit" class="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white font-extrabold text-sm shadow-lg">
+              Submit Partner Application →
+            </button>
+          </div>
+        </div>
+      </form>
+    `;
+  }
+
+  /* ------------------------- Pre-Approval / Doc Correction View ------------------------- */
+  function renderPreApprovalView() {
+    const p = state.partner;
+    const isCorr = p.status === 'correction_requested';
+    const isRej = p.status === 'rejected' || p.status === 'suspended';
+    const needsDlRc = p.vehicle_category === 'other' || (p.vehicle_category === 'e_vehicle' && !p.vehicle_ev_exempt);
+
+    return `
+      <div class="max-w-2xl mx-auto bg-white rounded-3xl border border-bhookzy-border p-6 sm:p-8 shadow-sm space-y-5">
+        <div class="text-center space-y-2.5">
+          <div class="text-4xl">${isCorr ? '📝' : isRej ? '⚠️' : '⏳'}</div>
+          <span class="inline-block px-3 py-1 rounded-full text-xs font-extrabold ${isCorr ? 'bg-orange-100 text-orange-800' : isRej ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}">
+            ${isCorr ? 'Document Correction Requested' : isRej ? `Application ${p.status.toUpperCase()}` : 'Pending Admin Verification'}
+          </span>
+          <h2 class="font-display text-2xl font-extrabold text-bhookzy-charcoal">Welcome, ${esc(p.full_name)}!</h2>
+          <p class="text-xs text-gray-600 max-w-md mx-auto">
+            Partner ID: <strong>${esc(p.partner_code)}</strong>.
+            ${isCorr ? `Admin note: <strong class="text-orange-700">${esc(p.correction_note || p.rejection_reason)}</strong>`
+              : isRej ? `Reason: <strong class="text-rose-700">${esc(p.rejection_reason || 'Verification declined')}</strong>`
+              : 'Our team is verifying your KYC documents and bank details. Once approved, live order assignments will activate here.'}
+          </p>
+        </div>
+
+        <div class="rounded-2xl bg-[#FAF8F5] border border-bhookzy-border p-4 text-xs grid sm:grid-cols-2 gap-2">
+          <div><span class="text-gray-500">Mobile:</span> <strong>${esc(p.phone)}</strong></div>
+          <div><span class="text-gray-500">Category:</span> <strong>${esc(p.vehicle_category)} (${esc(p.vehicle_type)})</strong></div>
+          <div><span class="text-gray-500">Vehicle No:</span> <strong>${esc(p.vehicle_number || 'Not required')}</strong></div>
+          <div><span class="text-gray-500">Aadhaar:</span> <strong>${esc(p.aadhaar_masked)}</strong></div>
+          <div><span class="text-gray-500">PAN:</span> <strong>${esc(p.pan_number)}</strong></div>
+          <div><span class="text-gray-500">Bank:</span> <strong>${esc(p.bank_account_number || 'Saved')} (${esc(p.bank_ifsc || '-')})</strong></div>
+        </div>
+
+        ${isCorr || p.status === 'pending' ? `
+          <form data-submit="resubmit-docs" class="rounded-2xl border border-bhookzy-border p-4 space-y-3 bg-orange-50/40">
+            <div class="font-extrabold text-xs text-bhookzy-charcoal">${isCorr ? '📤 Re-upload Corrected Documents / Bank Info' : '📤 Need to replace any uploaded photo before review?'}</div>
+            <div class="grid sm:grid-cols-2 gap-2.5 text-xs">
+              ${[['photo', 'Profile Photo'], ['aadhaar', 'Aadhaar Photo'], ['pan', 'PAN Photo'], ...(needsDlRc ? [['dl', 'DL Front'], ['dl_back', 'DL Back'], ['rc', 'Vehicle RC']] : [])].map(([k, lbl]) => `
+                <label class="block p-2.5 rounded-xl bg-white border border-bhookzy-border">
+                  <span class="block font-bold text-gray-700">${esc(lbl)}</span>
+                  <input type="file" name="${k}" accept="image/*" class="mt-1 text-[11px] w-full">
+                </label>
+              `).join('')}
+            </div>
+            <div class="grid sm:grid-cols-3 gap-2 text-xs">
+              <input name="bank_account_holder" placeholder="Bank Holder Name (optional)" class="px-3 py-2 rounded-xl bg-white border border-bhookzy-border font-semibold">
+              <input name="bank_account_number" placeholder="Bank Account No (optional)" class="px-3 py-2 rounded-xl bg-white border border-bhookzy-border font-semibold">
+              <input name="bank_ifsc" placeholder="IFSC Code (optional)" class="px-3 py-2 rounded-xl bg-white border border-bhookzy-border font-semibold uppercase">
+            </div>
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-bhookzy-charcoal text-amber-300 font-extrabold text-xs">Submit Updated Documents for Review →</button>
+          </form>
+        ` : ''}
+
+        <div class="text-center">
+          <button type="button" data-act="refresh" class="px-5 py-2.5 rounded-xl bg-bhookzy-orange text-white text-xs font-extrabold">↻ Check Verification Status</button>
         </div>
       </div>
     `;
   }
 
-  function renderDashboard() {
-    const p = STATE.partner;
-    const d = STATE.dash || { wallet: {}, deliveries: [], withdrawals: [], tickets: [], program: STATE.program || {} };
-    const w = d.wallet || {};
-    const prog = d.program || STATE.program || {};
-    const pct = Number(prog.commission_pct ?? 75);
+  /* ------------------------- Approved Partner Dashboard ------------------------- */
+  function renderDashboardView() {
+    const d = state.dashboard;
+    if (!d) return '<div class="py-12 text-center text-sm font-bold text-gray-500">Loading your partner dashboard…</div>';
+    const p = d.partner;
+    const s = d.stats || {};
+    const prog = d.program || { commission_pct: 75, min_withdrawal: 700 };
+    const avail = d.available_orders || [];
 
-    let alertBanner = '';
-    if (p.status === 'pending') {
-      alertBanner = `<div class="rounded-2xl bg-amber-50 border border-amber-200 p-4 text-xs text-amber-900 font-semibold">⏳ <strong>KYC Verification Pending:</strong> Our admin team is reviewing your documents (Aadhaar, PAN, Driving Licence). Once approved, orders can be assigned to you and withdrawals unlocked.</div>`;
-    } else if (p.status === 'rejected') {
-      alertBanner = `<div class="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-900 font-semibold">✕ <strong>Registration Rejected:</strong> ${esc(p.rejection_reason || 'Please contact support for details.')}</div>`;
-    } else if (p.status === 'suspended') {
-      alertBanner = `<div class="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-900 font-semibold">⚠ <strong>Account Suspended:</strong> ${esc(p.rejection_reason || 'Contact Bhookzy Admin support.')}</div>`;
+    return `
+      <!-- Top Control Strip -->
+      <section class="rounded-3xl bg-gradient-to-r from-bhookzy-charcoal via-[#29170D] to-[#3B1810] text-white p-5 shadow-lg space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-[11px] font-bold text-amber-300 uppercase tracking-wide">${esc(p.partner_code)} · ${esc(p.vehicle_category)} (${esc(p.vehicle_type)})</div>
+            <h2 class="font-display text-xl sm:text-2xl font-extrabold">${esc(p.full_name)}</h2>
+            <p class="text-[11px] text-gray-300">${prog.commission_pct}% of delivery charges · ${p.bank_verified ? 'Bank Verified ✓' : 'Bank Verification Pending'}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="soundStatusBtn" type="button" data-act="enable-sound" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold">🔔 Sound</button>
+            ${typeof Notification !== 'undefined' && state.notifPerm !== 'granted' ? `
+              <button type="button" data-act="enable-notif" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold border border-white/15">
+                📲 Enable Push Alerts
+              </button>
+            ` : ''}
+            <button type="button" data-act="toggle-gps" class="px-3 py-2 rounded-xl text-xs font-extrabold border ${state.gpsWatchId !== null ? 'bg-sky-600 border-sky-400 text-white' : 'bg-white/10 border-white/15 text-gray-200'}">
+              ${state.gpsWatchId !== null ? '📍 GPS Live' : '📍 Start GPS'}
+            </button>
+            <button type="button" data-act="toggle-online" class="px-4 py-2 rounded-xl text-xs font-extrabold shadow ${p.is_online ? 'bg-emerald-500 text-white' : 'bg-white/15 text-gray-200 border border-white/20'}">
+              ${p.is_online ? '🟢 ONLINE — Receiving Orders' : '⚫ OFFLINE — Go Online'}
+            </button>
+          </div>
+        </div>
+        ${avail.length ? `
+          <div class="rounded-2xl bg-amber-400/20 border border-amber-300/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-amber-200">⚡ ${avail.length} New Delivery Request${avail.length > 1 ? 's' : ''} Waiting!</span>
+            <button type="button" data-act="open-first-popup" class="px-3 py-1.5 rounded-xl bg-amber-400 text-bhookzy-charcoal text-xs font-extrabold">View Request Popup →</button>
+          </div>
+        ` : ''}
+      </section>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex gap-1.5 overflow-x-auto pb-1">
+        ${[
+          ['overview', '📊 Overview'],
+          ['orders', `🛵 My Orders${s.active_deliveries ? ` (${s.active_deliveries})` : ''}`],
+          ['earnings', '💰 Earnings & Ledger'],
+          ['wallet', '🏦 Wallet & Withdraw'],
+          ['support', '🎧 Support & Terms'],
+        ].map(([k, lbl]) => `
+          <button type="button" data-act="tab" data-tab="${k}" class="shrink-0 px-4 py-2.5 rounded-2xl text-xs font-extrabold transition ${state.tab === k ? 'bg-bhookzy-charcoal text-amber-300 shadow' : 'bg-white border border-bhookzy-border text-gray-700 hover:border-bhookzy-orange'}">
+            ${lbl}
+          </button>
+        `).join('')}
+      </nav>
+
+      ${state.tab === 'overview' ? renderOverviewTab(d) : ''}
+      ${state.tab === 'orders' ? renderOrdersTab(d) : ''}
+      ${state.tab === 'earnings' ? renderEarningsTab(d) : ''}
+      ${state.tab === 'wallet' ? renderWalletTab(d) : ''}
+      ${state.tab === 'support' ? renderSupportTab(d) : ''}
+    `;
+  }
+
+  function renderOverviewTab(d) {
+    const s = d.stats || {};
+    const avail = (d.available_orders || []).filter((o) => !declinedIds.has(Number(o.id)));
+    const activeOrders = (d.orders || []).filter((o) => !['delivered', 'cancelled'].includes(o.status));
+
+    return `
+      <div class="space-y-5">
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+          <div class="bg-white rounded-2xl border border-bhookzy-border p-3.5"><div class="text-[10px] font-bold text-gray-500 uppercase">Total Earnings</div><div class="text-lg font-extrabold text-bhookzy-charcoal mt-0.5">${inr2(s.total_earnings)}</div></div>
+          <div class="bg-white rounded-2xl border border-bhookzy-border p-3.5"><div class="text-[10px] font-bold text-emerald-700 uppercase">Today's Earnings</div><div class="text-lg font-extrabold text-emerald-700 mt-0.5">${inr2(s.today_earnings)}</div><div class="text-[10px] text-gray-500">${s.today_deliveries || 0} trips today</div></div>
+          <div class="bg-white rounded-2xl border border-bhookzy-border p-3.5"><div class="text-[10px] font-bold text-blue-700 uppercase">Available Wallet</div><div class="text-lg font-extrabold text-blue-700 mt-0.5">${inr2(s.available_balance)}</div></div>
+          <div class="bg-white rounded-2xl border border-bhookzy-border p-3.5"><div class="text-[10px] font-bold text-purple-700 uppercase">Withdrawable</div><div class="text-lg font-extrabold text-purple-700 mt-0.5">${inr2(s.withdrawable_balance)}</div><div class="text-[10px] text-gray-500">Min ₹${s.min_withdrawal || 700}</div></div>
+          <div class="bg-white rounded-2xl border border-bhookzy-border p-3.5"><div class="text-[10px] font-bold text-amber-700 uppercase">Pending Payout</div><div class="text-lg font-extrabold text-amber-600 mt-0.5">${inr2(s.pending_withdrawal)}</div></div>
+          <div class="bg-white rounded-2xl border border-bhookzy-border p-3.5"><div class="text-[10px] font-bold text-emerald-700 uppercase">Completed</div><div class="text-lg font-extrabold text-emerald-700 mt-0.5">${s.completed_deliveries || 0}</div></div>
+          <div class="bg-white rounded-2xl border border-bhookzy-border p-3.5"><div class="text-[10px] font-bold text-rose-700 uppercase">Cancelled</div><div class="text-lg font-extrabold text-rose-600 mt-0.5">${s.cancelled_deliveries || 0}</div></div>
+        </div>
+
+        ${avail.length ? `
+          <div class="bg-white rounded-3xl border-2 border-amber-400 p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-display font-extrabold text-base text-bhookzy-charcoal">⚡ Live New Delivery Requests (${avail.length})</h3>
+              <span class="text-[11px] text-amber-800 font-bold">First online partner to accept gets it!</span>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-3">
+              ${avail.map((o) => `
+                <div class="rounded-2xl bg-[#FAF8F5] border border-bhookzy-border p-4 space-y-2.5 text-xs">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <div class="font-extrabold text-sm text-gray-900">${esc(o.order_code)}</div>
+                      <div class="text-[11px] text-gray-500">From <strong>${esc(o.pickup_name || 'Kitchen')}</strong> · ${o.distance_km != null ? `${o.distance_km} km` : 'Local'}</div>
+                    </div>
+                    <div class="text-right">
+                      <div class="font-extrabold text-emerald-700 text-sm">+${inr2(o.partner_earning)}</div>
+                      <div class="text-[10px] text-gray-500">Fee ${inr2(o.delivery_fee)}</div>
+                    </div>
+                  </div>
+                  <div class="text-[11px] text-gray-700"><strong>Pickup:</strong> ${esc(o.pickup_address || '—')}</div>
+                  <div class="text-[11px] text-gray-700"><strong>Drop:</strong> ${esc(o.customer_name)} — ${esc(o.address_house)}, ${esc(o.address_area)}</div>
+                  <div class="grid grid-cols-2 gap-2 pt-1">
+                    <button type="button" data-act="reject-order" data-id="${o.id}" class="py-2 rounded-xl bg-white border border-rose-200 text-rose-700 font-extrabold">Reject</button>
+                    <button type="button" data-act="accept-order" data-id="${o.id}" class="py-2 rounded-xl bg-emerald-600 text-white font-extrabold shadow">Accept →</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : `
+          <div class="bg-white rounded-2xl border border-bhookzy-border p-5 text-center text-xs text-gray-500">
+            ${d.partner.is_online ? '🟢 You are Online. Keep this tab open — loud notifications + popups appear automatically when a new order arrives.' : '⚫ Switch to <strong>ONLINE</strong> above to receive new delivery requests.'}
+          </div>
+        `}
+
+        ${activeOrders.length ? `
+          <div class="space-y-3">
+            <h3 class="font-display font-extrabold text-base text-bhookzy-charcoal">🚀 Active Deliveries In Progress</h3>
+            ${activeOrders.map(renderOrderCard).join('')}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function renderOrderCard(o) {
+    const stage = o.delivery_stage || 'assigned';
+    const stageSteps = [
+      ['accepted', 'Accepted', o.partner_accepted_at],
+      ['reached_pickup', 'At Pickup', o.partner_reached_pickup_at],
+      ['picked_up', 'Picked Up', o.partner_picked_up_at],
+      ['out_for_delivery', 'On Way', o.out_for_delivery_at],
+      ['delivered', 'Delivered', o.delivered_at],
+    ];
+    const currentIdx = stageSteps.findIndex(([k]) => k === stage);
+    const isFinished = o.status === 'delivered' || o.status === 'cancelled';
+
+    let nextActionHtml = '';
+    if (!isFinished) {
+      if (stage === 'assigned') {
+        nextActionHtml = `
+          <button type="button" data-act="order-stage" data-id="${o.id}" data-stage="accepted" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold">✓ Accept Assignment</button>
+          <button type="button" data-act="reject-order" data-id="${o.id}" class="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-extrabold">Decline</button>
+        `;
+      } else if (stage === 'accepted') {
+        nextActionHtml = `<button type="button" data-act="order-stage" data-id="${o.id}" data-stage="reached_pickup" class="px-4 py-2 rounded-xl bg-amber-500 text-bhookzy-charcoal text-xs font-extrabold shadow">📍 Reached Pickup Location</button>`;
+      } else if (stage === 'reached_pickup') {
+        nextActionHtml = `<button type="button" data-act="order-stage" data-id="${o.id}" data-stage="picked_up" class="px-4 py-2 rounded-xl bg-orange-600 text-white text-xs font-extrabold shadow">📦 Confirm Order Picked Up</button>`;
+      } else if (stage === 'picked_up') {
+        nextActionHtml = `<button type="button" data-act="order-stage" data-id="${o.id}" data-stage="out_for_delivery" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold shadow">🛵 Start Out for Delivery</button>`;
+      } else if (stage === 'out_for_delivery') {
+        nextActionHtml = `<button type="button" data-act="order-stage" data-id="${o.id}" data-stage="delivered" data-cod="${o.payment_method === 'cod' ? '1' : '0'}" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow">✓ Mark Delivered</button>`;
+      }
     }
 
-    const tabs = [
-      ['deliveries', `📦 My Deliveries (${(d.deliveries || []).length})`],
-      ['earnings', '💰 My Earnings'],
-      ['withdrawals', '🏦 Wallet & Withdrawal'],
-      ['support', `🎧 Support (${(d.tickets || []).length})`],
-      ['policies', '📜 Policies & KYC'],
+    const pickupMaps = o.restaurant_maps_url || (o.restaurant_lat && o.restaurant_lng ? `https://maps.google.com/?q=${o.restaurant_lat},${o.restaurant_lng}` : null);
+    const dropMaps = o.customer_lat && o.customer_lng ? `https://maps.google.com/?q=${o.customer_lat},${o.customer_lng}` : null;
+
+    return `
+      <div class="bg-white rounded-3xl border border-bhookzy-border p-4 sm:p-5 space-y-3.5 text-xs shadow-sm">
+        <div class="flex flex-wrap items-start justify-between gap-2 border-b border-bhookzy-border pb-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-display font-extrabold text-base text-bhookzy-charcoal">${esc(o.order_code)}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold ${o.status === 'delivered' ? 'bg-emerald-100 text-emerald-800' : o.status === 'cancelled' ? 'bg-rose-100 text-rose-800' : 'bg-blue-100 text-blue-800'}">
+                ${esc(stage.replace(/_/g, ' ').toUpperCase())}
+              </span>
+            </div>
+            <div class="text-[11px] text-gray-500 mt-0.5">
+              ${esc(o.vendor_type === 'street_food' ? 'Street Food Vendor' : 'Kitchen')}: <strong>${esc(o.restaurant_name || 'Bhookzy')}</strong>
+              ${o.distance_km != null ? ` · 📏 <strong>${o.distance_km} km</strong>` : ''}
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="text-[10px] text-gray-500 font-bold uppercase">Your Share (${o.partner_commission_rate || 75}%)</div>
+            <div class="text-base font-extrabold text-emerald-700">${inr2(o.partner_earning)}</div>
+            <div class="text-[10px] text-gray-500">Fee: ${inr2(o.delivery_fee)}${o.free_delivery_incentive > 0 ? ` + ₹${o.free_delivery_incentive} bonus` : ''}</div>
+          </div>
+        </div>
+
+        ${o.status !== 'cancelled' ? `
+          <div class="grid grid-cols-5 gap-1 text-center text-[10px]">
+            ${stageSteps.map(([k, lbl, at], idx) => {
+              const done = currentIdx >= idx;
+              return `
+                <div class="p-1.5 rounded-xl border ${done ? 'bg-emerald-50 border-emerald-200 text-emerald-900 font-bold' : 'bg-gray-50 border-gray-200 text-gray-400'}">
+                  <div>${done ? '✓' : '○'} ${lbl}</div>
+                  ${at ? `<div class="text-[9px] text-emerald-700 truncate">${fmtDt(at)}</div>` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
+
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-1">
+            <div class="font-extrabold text-gray-800">🏪 Pickup: ${esc(o.restaurant_name || 'Kitchen')}</div>
+            <div class="text-[11px] text-gray-600">${esc(o.restaurant_address || o.restaurant_area || '—')}</div>
+            <div class="flex flex-wrap gap-2 pt-1">
+              ${!isFinished && o.restaurant_phone ? `<a href="tel:${esc(o.restaurant_phone)}" class="px-2.5 py-1 rounded-lg bg-white border border-bhookzy-border font-bold text-gray-800">📞 Call Kitchen</a>` : ''}
+              ${pickupMaps ? `<a href="${esc(pickupMaps)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-white border border-bhookzy-border font-bold text-blue-700">🗺 Map ↗</a>` : ''}
+            </div>
+          </div>
+          <div class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border space-y-1">
+            <div class="font-extrabold text-gray-800">🏠 Customer: ${esc(o.customer_name)}</div>
+            <div class="text-[11px] text-gray-600">${esc(o.address_house)}, ${esc(o.address_area)}${o.address_landmark ? ` (${esc(o.address_landmark)})` : ''}</div>
+            ${o.delivery_instructions ? `<div class="text-[11px] text-amber-800 font-bold">Note: ${esc(o.delivery_instructions)}</div>` : ''}
+            <div class="flex flex-wrap gap-2 pt-1">
+              ${!isFinished && o.customer_phone && !o.customer_phone.startsWith('X')
+                ? `<a href="tel:${esc(o.customer_phone)}" class="px-2.5 py-1 rounded-lg bg-white border border-bhookzy-border font-bold text-emerald-700">📞 Call Customer</a>`
+                : `<span class="text-[11px] text-gray-500">Contact: ${esc(o.customer_phone || 'Protected')}</span>`}
+              ${dropMaps ? `<a href="${esc(dropMaps)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-white border border-bhookzy-border font-bold text-blue-700">🗺 Map ↗</a>` : ''}
+            </div>
+          </div>
+        </div>
+
+        ${(o.items || []).length ? `
+          <div class="rounded-xl bg-gray-50 px-3 py-2 text-[11px] text-gray-700">
+            <strong>Items:</strong> ${(o.items || []).map((i) => `${esc(i.name)}${i.variant ? ` (${esc(i.variant)})` : ''} ×${i.qty}`).join(', ')}
+          </div>
+        ` : ''}
+
+        ${o.payment_method === 'cod' && !isFinished ? `
+          <div class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-extrabold text-amber-900">
+            💵 Collect Cash on Delivery: ${inr2(o.total)} (Order Total)
+          </div>
+        ` : ''}
+
+        ${nextActionHtml ? `<div class="flex flex-wrap gap-2 pt-1">${nextActionHtml}</div>` : ''}
+      </div>
+    `;
+  }
+
+  function renderOrdersTab(d) {
+    const orders = d.orders || [];
+    const avail = (d.available_orders || []).filter((o) => !declinedIds.has(Number(o.id)));
+    const f = state.orderFilter;
+
+    let filtered = orders;
+    if (f === 'incoming') filtered = [];
+    else if (f === 'accepted') filtered = orders.filter((o) => !['delivered', 'cancelled'].includes(o.status) && o.delivery_stage === 'accepted');
+    else if (f === 'pickup_pending') filtered = orders.filter((o) => !['delivered', 'cancelled'].includes(o.status) && ['assigned', 'accepted', 'reached_pickup'].includes(o.delivery_stage));
+    else if (f === 'picked_up') filtered = orders.filter((o) => !['delivered', 'cancelled'].includes(o.status) && o.delivery_stage === 'picked_up');
+    else if (f === 'out_for_delivery') filtered = orders.filter((o) => !['delivered', 'cancelled'].includes(o.status) && o.delivery_stage === 'out_for_delivery');
+    else if (f === 'completed') filtered = orders.filter((o) => o.status === 'delivered');
+    else if (f === 'cancelled') filtered = orders.filter((o) => o.status === 'cancelled');
+
+    const pills = [
+      ['all', `All (${orders.length})`],
+      ['incoming', `Incoming (${avail.length})`],
+      ['pickup_pending', 'Pickup Pending'],
+      ['picked_up', 'Picked Up'],
+      ['out_for_delivery', 'Out for Delivery'],
+      ['completed', 'Completed'],
+      ['cancelled', 'Cancelled'],
     ];
 
-    let tabBody = '';
-    if (STATE.dashTab === 'deliveries') {
-      const list = d.deliveries || [];
-      tabBody = list.length ? `
-        <div class="space-y-3">
-          ${list.map((o) => {
-            const active = !['delivered', 'cancelled'].includes(o.status);
-            const canPickUp = p.status === 'approved' && ['confirmed', 'preparing'].includes(o.status);
-            const canDeliver = p.status === 'approved' && o.status === 'out_for_delivery';
-            const estEarn = Math.round(((o.delivery_fee || 0) * Number(o.commission_rate || pct)) / 100);
-            return `
-              <div class="rounded-2xl border ${active ? 'border-amber-300 bg-amber-50/30' : 'border-bhookzy-border bg-white'} p-4 space-y-2.5">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-display font-extrabold text-sm">${esc(o.order_code)}</span>
-                    ${statusBadge(o.status)}
-                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-gray-100 text-gray-700">${o.payment_method === 'cod' ? 'Cash on Delivery' : 'UPI / Online'}</span>
-                  </div>
-                  <div class="text-xs font-extrabold text-emerald-700">
-                    Your Share: ${rs(o.status === 'delivered' ? o.partner_earning : estEarn)} <span class="text-[10px] text-gray-500 font-semibold">(${Number(o.commission_rate || pct)}% of ₹${o.delivery_fee} fee)</span>
-                  </div>
+    return `
+      <div class="space-y-4">
+        <div class="flex gap-1.5 overflow-x-auto pb-1 text-xs">
+          ${pills.map(([k, lbl]) => `
+            <button type="button" data-act="order-filter" data-f="${k}" class="shrink-0 px-3 py-1.5 rounded-xl font-extrabold ${f === k ? 'bg-bhookzy-orange text-white' : 'bg-white border border-bhookzy-border text-gray-700'}">${lbl}</button>
+          `).join('')}
+        </div>
+
+        ${(f === 'incoming' || (f === 'all' && avail.length)) ? `
+          <div class="space-y-2.5">
+            ${avail.map((o) => `
+              <div class="bg-amber-50/70 rounded-2xl border-2 border-amber-300 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div>
+                  <div class="font-extrabold text-sm">${esc(o.order_code)} · ${esc(o.pickup_name || 'Kitchen')}</div>
+                  <div class="text-gray-600">${esc(o.pickup_address)} → ${esc(o.address_area)} (${o.distance_km != null ? `${o.distance_km} km` : 'Local'})</div>
                 </div>
-                <div class="grid sm:grid-cols-2 gap-2 text-xs text-gray-700">
-                  <div>
-                    <div class="text-[10px] uppercase font-bold text-gray-400">Pickup Kitchen</div>
-                    <div class="font-bold">${esc(o.restaurant_name)}</div>
-                    ${o.restaurant_address ? `<div class="text-[11px] text-gray-500">${esc(o.restaurant_address)}</div>` : ''}
-                    ${active ? `<a href="${esc(o.restaurant_maps_url || (o.restaurant_lat != null && o.restaurant_lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${o.restaurant_lat},${o.restaurant_lng}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((o.restaurant_name || '') + ' ' + (o.restaurant_address || 'Ranchi'))}`))}" target="_blank" rel="noopener" class="inline-block mt-1 text-[11px] font-extrabold text-blue-700 hover:underline">🗺️ Kitchen Map →</a>` : ''}
-                  </div>
-                  <div>
-                    <div class="text-[10px] uppercase font-bold text-gray-400">Deliver To</div>
-                    <div class="font-bold">${esc(o.customer_name)} · ${esc(o.customer_phone)}</div>
-                    <div class="text-[11px] text-gray-500">${esc(o.delivery_address)}</div>
-                    ${o.delivery_instructions ? `<div class="text-[11px] text-amber-700 font-semibold">Note: ${esc(o.delivery_instructions)}</div>` : ''}
-                    ${active ? `<a href="${esc(o.customer_lat != null && o.customer_lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${o.customer_lat},${o.customer_lng}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((o.delivery_address || '') + ' Ranchi')}`)}" target="_blank" rel="noopener" class="inline-block mt-1 text-[11px] font-extrabold text-emerald-700 hover:underline">🗺️ Navigate to Customer →</a>` : ''}
-                  </div>
-                </div>
-                <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-bhookzy-border/70 text-[11px] text-gray-500">
-                  <span>Assigned: ${dt(o.partner_assigned_at || o.created_at)}${o.delivered_at ? ` · Delivered: ${dt(o.delivered_at)}` : ''}</span>
-                  <div class="flex items-center gap-2">
-                    ${canPickUp ? `<button type="button" data-act="order-status" data-id="${o.id}" data-to="out_for_delivery" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-extrabold text-xs">Mark Picked Up / Out for Delivery</button>` : ''}
-                    ${canDeliver ? `<button type="button" data-act="order-status" data-id="${o.id}" data-to="delivered" data-cod="${o.payment_method === 'cod' ? '1' : '0'}" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-extrabold text-xs">Mark Delivered ✓</button>` : ''}
-                  </div>
+                <div class="flex items-center gap-2">
+                  <span class="font-extrabold text-emerald-700 text-sm">${inr2(o.partner_earning)}</span>
+                  <button type="button" data-act="reject-order" data-id="${o.id}" class="px-3 py-2 rounded-xl bg-white border border-rose-200 text-rose-700 font-extrabold">Reject</button>
+                  <button type="button" data-act="accept-order" data-id="${o.id}" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-extrabold">Accept ✓</button>
                 </div>
               </div>
-            `;
-          }).join('')}
-        </div>
-      ` : '<div class="text-center py-10 text-xs text-gray-500">No deliveries assigned yet. Once verified by Admin, orders assigned to you will appear here.</div>';
-    } else if (STATE.dashTab === 'earnings') {
-      const done = (d.deliveries || []).filter((x) => x.status === 'delivered');
-      const daily = w.daily || [];
-      tabBody = `
-        <div class="space-y-4">
-          <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 text-xs text-emerald-900">
-            <strong>Commission Formula:</strong> Partner earns <strong>${pct}%</strong> of eligible delivery charges collected (excluding product food value). Remaining <strong>${100 - pct}%</strong> is retained by the company.
+            `).join('')}
           </div>
-          ${daily.length ? `
-            <div class="rounded-2xl border border-bhookzy-border p-3.5 bg-[#FAF8F5] space-y-2">
-              <h3 class="font-display font-extrabold text-xs uppercase tracking-wider text-gray-600">📅 Daily Deliveries &amp; Settlement Breakdown</h3>
-              <div class="overflow-x-auto"><table class="w-full text-left text-xs">
-                <thead class="border-b border-bhookzy-border text-[11px] text-gray-500 uppercase"><tr><th class="py-1.5 pr-3">Date</th><th class="py-1.5 pr-3">Deliveries</th><th class="py-1.5 pr-3">Delivery Fee</th><th class="py-1.5 pr-3">Company (${100 - pct}%)</th><th class="py-1.5 text-right">Your Share (${pct}%)</th></tr></thead>
-                <tbody class="divide-y divide-bhookzy-border/50">${daily.map((day) => `<tr><td class="py-2 pr-3 font-bold">${esc(day.date)}</td><td class="py-2 pr-3 font-extrabold">${day.deliveries}</td><td class="py-2 pr-3">${rs(day.delivery_fees)}</td><td class="py-2 pr-3 text-gray-500">${rs(day.company_share)}</td><td class="py-2 text-right font-extrabold text-emerald-700">${rs(day.partner_earnings)}</td></tr>`).join('')}</tbody>
-              </table></div>
+        ` : ''}
+
+        ${f !== 'incoming' ? (filtered.length ? `<div class="space-y-3">${filtered.map(renderOrderCard).join('')}</div>` : '<div class="bg-white rounded-2xl border border-bhookzy-border p-8 text-center text-xs text-gray-500">No deliveries found under this filter.</div>') : ''}
+      </div>
+    `;
+  }
+
+  function renderEarningsTab(d) {
+    const prog = d.program || { commission_pct: 75 };
+    const daily = d.daily_earnings || [];
+    const monthly = d.monthly_earnings || [];
+    const ledger = d.ledger || [];
+    const view = state.earningsView;
+
+    return `
+      <div class="space-y-4">
+        <div class="rounded-2xl bg-gradient-to-r from-emerald-900 to-bhookzy-charcoal text-white p-4 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="font-extrabold text-sm text-amber-300">Automatic ${prog.commission_pct}% / ${100 - prog.commission_pct}% Delivery Fee Split</div>
+            <div class="text-gray-200 mt-0.5">Calculated purely on collected delivery charges: ₹30 → ${inr2(30 * prog.commission_pct / 100)} · ₹40 → ${inr2(40 * prog.commission_pct / 100)} · ₹50 → ${inr2(50 * prog.commission_pct / 100)}. Free-delivery ₹0 orders generate ₹0 fee share.</div>
+          </div>
+        </div>
+
+        <div class="flex gap-1.5 text-xs">
+          ${[['ledger', 'Immutable Ledger'], ['daily', 'Daily Reports'], ['monthly', 'Monthly Reports']].map(([k, lbl]) => `
+            <button type="button" data-act="earn-view" data-v="${k}" class="px-3.5 py-2 rounded-xl font-extrabold ${view === k ? 'bg-bhookzy-charcoal text-amber-300' : 'bg-white border border-bhookzy-border text-gray-700'}">${lbl}</button>
+          `).join('')}
+        </div>
+
+        <div class="bg-white rounded-2xl border border-bhookzy-border p-4 overflow-x-auto text-xs">
+          ${view === 'ledger' ? (!ledger.length ? '<div class="py-8 text-center text-gray-500">Completed deliveries will appear in your immutable ledger here.</div>' : `
+            <table class="w-full text-left">
+              <thead class="text-[11px] uppercase text-gray-500 border-b border-bhookzy-border">
+                <tr><th class="py-2 pr-3">Date</th><th class="py-2 pr-3">Order</th><th class="py-2 pr-3">Type</th><th class="py-2 pr-3">Delivery Fee</th><th class="py-2 pr-3">Partner (${prog.commission_pct}%)</th><th class="py-2 pr-3">Company (${100 - prog.commission_pct}%)</th></tr>
+              </thead>
+              <tbody class="divide-y divide-bhookzy-border">
+                ${ledger.map((l) => `
+                  <tr>
+                    <td class="py-2.5 pr-3 text-gray-600">${fmtDt(l.created_at)}</td>
+                    <td class="py-2.5 pr-3 font-extrabold">${esc(l.order_code || '—')}</td>
+                    <td class="py-2.5 pr-3">${esc(l.entry_type.replace(/_/g, ' '))}</td>
+                    <td class="py-2.5 pr-3">${inr2(l.delivery_charge)}</td>
+                    <td class="py-2.5 pr-3 font-extrabold ${l.partner_amount < 0 ? 'text-rose-600' : 'text-emerald-700'}">${l.partner_amount >= 0 ? '+' : ''}${inr2(l.partner_amount)}</td>
+                    <td class="py-2.5 pr-3 text-gray-500">${inr2(l.company_amount)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `) : ''}
+
+          ${view === 'daily' ? (!daily.length ? '<div class="py-8 text-center text-gray-500">No daily reports yet.</div>' : `
+            <table class="w-full text-left">
+              <thead class="text-[11px] uppercase text-gray-500 border-b border-bhookzy-border">
+                <tr><th class="py-2 pr-3">Date</th><th class="py-2 pr-3">Deliveries</th><th class="py-2 pr-3">Delivery Charges</th><th class="py-2 pr-3">Your 75% Share</th><th class="py-2 pr-3">Company 25% Share</th></tr>
+              </thead>
+              <tbody class="divide-y divide-bhookzy-border">
+                ${daily.map((r) => `
+                  <tr>
+                    <td class="py-2.5 pr-3 font-bold">${esc(r.date)}</td>
+                    <td class="py-2.5 pr-3">${r.deliveries}</td>
+                    <td class="py-2.5 pr-3">${inr2(r.delivery_fees)}</td>
+                    <td class="py-2.5 pr-3 font-extrabold text-emerald-700">${inr2(r.partner_earnings)}</td>
+                    <td class="py-2.5 pr-3 text-gray-500">${inr2(r.company_share)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `) : ''}
+
+          ${view === 'monthly' ? (!monthly.length ? '<div class="py-8 text-center text-gray-500">No monthly reports yet.</div>' : `
+            <table class="w-full text-left">
+              <thead class="text-[11px] uppercase text-gray-500 border-b border-bhookzy-border">
+                <tr><th class="py-2 pr-3">Month</th><th class="py-2 pr-3">Deliveries</th><th class="py-2 pr-3">Delivery Charges</th><th class="py-2 pr-3">Your 75% Share</th><th class="py-2 pr-3">Company 25% Share</th></tr>
+              </thead>
+              <tbody class="divide-y divide-bhookzy-border">
+                ${monthly.map((r) => `
+                  <tr>
+                    <td class="py-2.5 pr-3 font-bold">${esc(r.month)}</td>
+                    <td class="py-2.5 pr-3">${r.deliveries}</td>
+                    <td class="py-2.5 pr-3">${inr2(r.delivery_fees)}</td>
+                    <td class="py-2.5 pr-3 font-extrabold text-emerald-700">${inr2(r.partner_earnings)}</td>
+                    <td class="py-2.5 pr-3 text-gray-500">${inr2(r.company_share)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `) : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderWalletTab(d) {
+    const p = d.partner;
+    const s = d.stats || {};
+    const wds = d.withdrawals || [];
+    const minWd = s.min_withdrawal || 700;
+    const pctFill = Math.min(100, Math.round(((s.available_balance || 0) / minWd) * 100));
+
+    return `
+      <div class="grid md:grid-cols-5 gap-4">
+        <div class="md:col-span-2 bg-white rounded-3xl border border-bhookzy-border p-5 space-y-4">
+          <div>
+            <div class="text-[11px] font-bold uppercase text-gray-500">Available Wallet Balance</div>
+            <div class="text-3xl font-black text-bhookzy-charcoal mt-0.5">${inr2(s.available_balance)}</div>
+            <div class="text-[11px] text-gray-500 mt-1">
+              Pending Withdrawal: <strong>${inr2(s.pending_withdrawal)}</strong> · Total Paid: <strong>${inr2(s.paid_out)}</strong>
             </div>
-          ` : ''}
-          ${done.length ? `
-            <div class="overflow-x-auto">
-              <table class="w-full text-left text-xs">
-                <thead class="border-b border-bhookzy-border text-[11px] text-gray-500 uppercase">
-                  <tr><th class="py-2 pr-3">Order</th><th class="py-2 pr-3">Delivered</th><th class="py-2 pr-3">Delivery Fee</th><th class="py-2 pr-3">Partner %</th><th class="py-2 text-right">Your Earning</th></tr>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-[11px] font-bold">
+              <span>Minimum Withdrawal Goal (₹${minWd})</span>
+              <span>${pctFill}%</span>
+            </div>
+            <div class="h-2.5 rounded-full bg-gray-100 overflow-hidden">
+              <div class="h-full ${s.can_withdraw ? 'bg-emerald-500' : 'bg-bhookzy-orange'}" style="width:${pctFill}%"></div>
+            </div>
+            <p class="text-[11px] ${s.can_withdraw ? 'text-emerald-700 font-bold' : 'text-amber-800 font-semibold'}">
+              ${s.can_withdraw
+                ? `✓ Eligible! You can withdraw up to ${inr2(s.withdrawable_balance)}.`
+                : `Earn ${inr2(s.shortfall_to_withdraw)} more to unlock withdrawals (Minimum ₹${minWd}).`}
+            </p>
+          </div>
+
+          <div class="rounded-2xl bg-[#FAF8F5] border border-bhookzy-border p-3 text-[11px] space-y-1">
+            <div class="font-bold text-gray-800">Registered Bank Account ${p.bank_verified ? '<span class="text-emerald-700">(Verified ✓)</span>' : '<span class="text-amber-700">(Pending Admin Check)</span>'}</div>
+            <div class="text-gray-600">${esc(p.bank_account_holder || '-')} · ${esc(p.bank_account_number || '-')} (${esc(p.bank_ifsc || '-')})</div>
+            ${p.upi_id ? `<div class="text-gray-600">UPI: ${esc(p.upi_id)}</div>` : ''}
+          </div>
+
+          <form data-submit="withdraw" class="space-y-3">
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1">Withdrawal Amount (₹${minWd} min)</label>
+              <input name="amount" type="number" step="0.01" min="${minWd}" max="${s.available_balance || minWd}" value="${s.can_withdraw ? s.available_balance : ''}" ${!s.can_withdraw ? 'disabled' : ''} placeholder="Enter amount" class="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-sm font-bold disabled:opacity-50">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-gray-700 mb-1">Payout Method</label>
+              <select name="payout_method" ${!s.can_withdraw ? 'disabled' : ''} class="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-bold disabled:opacity-50">
+                <option value="bank">Bank Account Transfer (${esc(p.bank_account_number || 'Saved')})</option>
+                ${p.upi_id ? `<option value="upi">UPI (${esc(p.upi_id)})</option>` : ''}
+              </select>
+            </div>
+            <button type="submit" ${!s.can_withdraw ? 'disabled' : ''} class="w-full py-3 rounded-xl font-extrabold text-xs ${s.can_withdraw ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow' : 'bg-gray-200 text-gray-500 cursor-not-allowed'}">
+              ${s.can_withdraw ? 'Request Withdrawal →' : `Locked Below ₹${minWd} Minimum`}
+            </button>
+          </form>
+        </div>
+
+        <div class="md:col-span-3 bg-white rounded-3xl border border-bhookzy-border p-5 space-y-3">
+          <h3 class="font-display font-extrabold text-base text-bhookzy-charcoal">Payout History (${wds.length})</h3>
+          ${!wds.length ? '<div class="py-10 text-center text-xs text-gray-500">No withdrawal requests submitted yet.</div>' : `
+            <div class="overflow-x-auto text-xs">
+              <table class="w-full text-left">
+                <thead class="text-[11px] uppercase text-gray-500 border-b border-bhookzy-border">
+                  <tr><th class="py-2 pr-3">Date</th><th class="py-2 pr-3">Amount</th><th class="py-2 pr-3">Method</th><th class="py-2 pr-3">Status</th><th class="py-2">UTR / Note</th></tr>
                 </thead>
-                <tbody class="divide-y divide-bhookzy-border/60">
-                  ${done.map((o) => `
+                <tbody class="divide-y divide-bhookzy-border">
+                  ${wds.map((w) => `
                     <tr>
-                      <td class="py-2.5 pr-3 font-extrabold">${esc(o.order_code)}</td>
-                      <td class="py-2.5 pr-3 text-gray-500">${dt(o.delivered_at || o.created_at)}</td>
-                      <td class="py-2.5 pr-3 font-semibold">${rs(o.delivery_fee)}</td>
-                      <td class="py-2.5 pr-3 font-bold text-indigo-700">${Number(o.commission_rate || pct)}%</td>
-                      <td class="py-2.5 text-right font-extrabold text-emerald-700">${rs(o.partner_earning)}</td>
+                      <td class="py-2.5 pr-3 text-gray-600">${fmtDt(w.created_at)}</td>
+                      <td class="py-2.5 pr-3 font-extrabold">${inr2(w.amount)}</td>
+                      <td class="py-2.5 pr-3 uppercase">${esc(w.payout_method)}</td>
+                      <td class="py-2.5 pr-3">
+                        <span class="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold ${w.status === 'paid' ? 'bg-emerald-100 text-emerald-800' : w.status === 'rejected' ? 'bg-rose-100 text-rose-800' : w.status === 'processing' ? 'bg-violet-100 text-violet-800' : w.status === 'approved' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-900'}">
+                          ${esc(w.status.toUpperCase())}
+                        </span>
+                      </td>
+                      <td class="py-2.5 text-[11px] text-gray-600">${esc(w.transaction_ref || w.admin_note || '—')}</td>
                     </tr>
                   `).join('')}
                 </tbody>
               </table>
             </div>
-          ` : '<div class="text-center py-8 text-xs text-gray-500">Complete your first delivery to view commission earnings here.</div>'}
+          `}
         </div>
-      `;
-    } else if (STATE.dashTab === 'withdrawals') {
-      const minWd = Number(prog.min_withdrawal ?? 100);
-      const canWithdraw = p.status === 'approved' && (w.available_balance || 0) >= minWd;
-      tabBody = `
-        <div class="grid md:grid-cols-12 gap-4">
-          <div class="md:col-span-5 rounded-2xl border border-bhookzy-border p-4 space-y-3 bg-[#FAF8F5]">
-            <h3 class="font-display font-extrabold text-sm">Request Payout Withdrawal</h3>
-            <div class="space-y-1 text-xs">
-              <div class="flex justify-between"><span class="text-gray-500">Total Earned:</span><strong>${rs(w.total_earnings)}</strong></div>
-              <div class="flex justify-between"><span class="text-gray-500">Paid Out:</span><strong>${rs(w.withdrawn_paid)}</strong></div>
-              <div class="flex justify-between"><span class="text-gray-500">Pending Requests:</span><strong>${rs(w.withdrawn_pending)}</strong></div>
-              <div class="flex justify-between border-t border-bhookzy-border pt-1.5 text-sm"><span class="font-bold">Available Wallet:</span><strong class="text-emerald-700">${rs(w.available_balance)}</strong></div>
-            </div>
-            <form data-submit="withdraw" class="space-y-3 pt-1">
-              <label class="block"><span class="text-xs font-bold text-gray-700">Withdrawal Amount (Min ₹${minWd})</span>
-                <input name="amount" type="number" min="${minWd}" max="${Math.max(minWd, w.available_balance || 0)}" value="${Math.min(w.available_balance || minWd, w.available_balance || 0)}" required class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-sm font-bold"></label>
-              <label class="block"><span class="text-xs font-bold text-gray-700">Payout Method</span>
-                <select name="payout_method" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-sm font-semibold">
-                  ${p.upi_id ? `<option value="upi">UPI (${esc(p.upi_id)})</option>` : ''}
-                  ${p.bank_account_number ? `<option value="bank">Bank (${esc(p.bank_ifsc)} · ****${esc(String(p.bank_account_number).slice(-4))})</option>` : ''}
-                </select></label>
-              <button type="submit" ${canWithdraw ? '' : 'disabled'} class="w-full py-2.5 rounded-xl bg-bhookzy-charcoal text-white text-xs font-extrabold disabled:opacity-40">
-                ${p.status !== 'approved' ? 'Account Verification Required' : (w.available_balance < minWd ? `Minimum ₹${minWd} Required` : 'Request Withdrawal →')}
-              </button>
-            </form>
-          </div>
-          <div class="md:col-span-7 space-y-2">
-            <h3 class="font-display font-extrabold text-sm">Payout History</h3>
-            ${(d.withdrawals || []).length ? (d.withdrawals || []).map((wd) => `
-              <div class="rounded-2xl border border-bhookzy-border p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div>
-                  <div class="font-extrabold">${rs(wd.amount)} via ${esc(wd.payout_method.toUpperCase())}</div>
-                  <div class="text-[11px] text-gray-500">${dt(wd.created_at)}${wd.transaction_ref ? ` · Ref: ${esc(wd.transaction_ref)}` : ''}</div>
-                  ${wd.admin_note ? `<div class="text-[11px] text-gray-600 mt-0.5">Note: ${esc(wd.admin_note)}</div>` : ''}
-                </div>
-                ${statusBadge(wd.status)}
-              </div>
-            `).join('') : '<div class="text-xs text-gray-500 py-6">No payout requests yet.</div>'}
-          </div>
-        </div>
-      `;
-    } else if (STATE.dashTab === 'support') {
-      tabBody = `
-        <div class="grid md:grid-cols-12 gap-4">
-          <form data-submit="ticket" class="md:col-span-5 rounded-2xl border border-bhookzy-border p-4 space-y-3 bg-[#FAF8F5]">
-            <h3 class="font-display font-extrabold text-sm">Raise Complaint / Support Ticket</h3>
-            <label class="block"><span class="text-xs font-bold text-gray-700">Subject</span>
-              <input name="subject" required minlength="3" maxlength="120" placeholder="e.g. Payout delay / Order issue / KYC update" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold"></label>
-            <label class="block"><span class="text-xs font-bold text-gray-700">Describe Your Issue</span>
-              <textarea name="message" required minlength="5" maxlength="1000" rows="4" placeholder="Include Order ID or payout details if applicable" class="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-bhookzy-border text-xs font-semibold"></textarea></label>
-            <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold">Submit Ticket →</button>
-          </form>
-          <div class="md:col-span-7 space-y-2.5">
-            <h3 class="font-display font-extrabold text-sm">Your Tickets</h3>
-            ${(d.tickets || []).length ? (d.tickets || []).map((t) => `
-              <div class="rounded-2xl border border-bhookzy-border p-3.5 space-y-1.5 text-xs">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-extrabold">${esc(t.subject)}</span>
-                  ${statusBadge(t.status)}
-                </div>
-                <p class="text-gray-600">${esc(t.message)}</p>
-                ${t.admin_reply ? `<div class="rounded-xl bg-emerald-50 border border-emerald-200 p-2 text-emerald-900"><strong>Admin Reply:</strong> ${esc(t.admin_reply)}</div>` : ''}
-                <div class="text-[10px] text-gray-400">Submitted ${dt(t.created_at)}</div>
-              </div>
-            `).join('') : '<div class="text-xs text-gray-500 py-6">No support tickets yet.</div>'}
-          </div>
-        </div>
-      `;
-    } else {
-      const docLabels = { photo: 'Profile Photo', aadhaar: 'Aadhaar Card', pan: 'PAN Card', dl: 'Driving Licence' };
-      tabBody = `
-        <div class="grid md:grid-cols-12 gap-4">
-          <div class="md:col-span-5 space-y-3">
-            <h3 class="font-display font-extrabold text-sm">Your Verified Profile & Private KYC</h3>
-            <div class="rounded-2xl border border-bhookzy-border p-4 space-y-1.5 text-xs bg-[#FAF8F5]">
-              <div><span class="text-gray-500">Partner Code:</span> <strong>${esc(p.partner_code)}</strong></div>
-              <div><span class="text-gray-500">Phone:</span> <strong>${esc(p.phone)}</strong> · <span class="text-gray-500">Emergency:</span> <strong>${esc(p.emergency_contact)}</strong></div>
-              <div><span class="text-gray-500">Email:</span> <strong>${esc(p.email)}</strong></div>
-              <div><span class="text-gray-500">Vehicle:</span> <strong>${esc(p.vehicle_type)} (${esc(p.vehicle_number)})</strong></div>
-              <div><span class="text-gray-500">Aadhaar (Masked):</span> <strong>${esc(p.aadhaar_masked)}</strong></div>
-              <div><span class="text-gray-500">PAN:</span> <strong>${esc(p.pan_number)}</strong> · <span class="text-gray-500">DL:</span> <strong>${esc(p.dl_number)}</strong></div>
-              <div><span class="text-gray-500">Terms Accepted:</span> <strong>v${esc(p.terms_version)} on ${dt(p.terms_accepted_at)}</strong></div>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              ${(p.documents || []).map((k) => `
-                <a href="/api/partner/documents/${k}" target="_blank" rel="noopener" class="block rounded-xl border border-bhookzy-border p-2 text-center hover:border-bhookzy-orange bg-white">
-                  <img src="/api/partner/documents/${k}" alt="${esc(docLabels[k] || k)}" class="w-full h-20 object-cover rounded-lg mb-1">
-                  <span class="text-[11px] font-bold text-gray-700">${esc(docLabels[k] || k)}</span>
-                </a>
-              `).join('')}
-            </div>
-          </div>
-          <div class="md:col-span-7 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="font-display font-extrabold text-sm">Updated Company Policies & Terms (v${esc(prog.policy_version || '1.0')})</h3>
-              <span class="text-[11px] font-bold text-emerald-700">Share: ${pct}% / ${100 - pct}%</span>
-            </div>
-            <div class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] font-semibold text-amber-900">
-              ${esc(prog.policy_notice || '')}
-            </div>
-            <div class="rounded-2xl border border-bhookzy-border p-4 max-h-[380px] overflow-y-auto bg-white">
-              ${renderTermsHtml(prog.terms_text)}
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    return `
-      <section class="rounded-3xl bg-white border border-bhookzy-border p-5 shadow-sm space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <img src="/api/partner/documents/photo" alt="" class="w-12 h-12 rounded-2xl object-cover border border-bhookzy-border bg-gray-100">
-            <div>
-              <div class="flex items-center gap-2 flex-wrap">
-                <h1 class="font-display font-extrabold text-lg">${esc(p.full_name)}</h1>
-                ${statusBadge(p.status)}
-              </div>
-              <p class="text-xs text-gray-500 font-semibold">${esc(p.partner_code)} · ${esc(p.vehicle_type)} (${esc(p.vehicle_number)})</p>
-            </div>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            ${p.status === 'approved' ? `
-              <button type="button" data-act="toggle-online" class="px-3.5 py-2 rounded-xl text-xs font-extrabold border transition flex items-center gap-1.5 ${
-                p.is_online ? 'bg-emerald-600 text-white border-emerald-700 shadow' : 'bg-white text-gray-700 border-bhookzy-border'
-              }">
-                <span class="w-2 h-2 rounded-full ${p.is_online ? 'bg-lime-300 animate-pulse' : 'bg-gray-400'}"></span>
-                ${p.is_online ? 'Connected / Online' : 'Offline · Go Online'}
-              </button>
-              <button type="button" data-act="share-gps" class="px-3 py-2 rounded-xl text-xs font-extrabold border transition flex items-center gap-1.5 ${
-                STATE.gpsActive ? 'bg-blue-600 text-white border-blue-700' : 'bg-white text-gray-700 border-bhookzy-border'
-              }">📍 ${STATE.gpsActive ? 'Live GPS ON' : 'Share Live GPS'}</button>
-              ${STATE.notifPerm !== 'granted' && STATE.notifPerm !== 'unsupported' ? `<button type="button" data-act="enable-alerts" class="px-3 py-2 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-xs font-extrabold">🔔 Enable Phone Alerts</button>` : ''}
-            ` : ''}
-            <button type="button" data-act="test-sound" class="px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-extrabold hover:bg-gray-100">🔊 Test Sound</button>
-            <button type="button" data-act="refresh" class="px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-extrabold hover:bg-gray-100">↻ Refresh</button>
-          </div>
-        </div>
-
-        ${alertBanner}
-
-        ${p.status === 'approved' ? `
-          <div class="rounded-2xl border ${p.is_online ? 'border-amber-300 bg-gradient-to-r from-amber-50 to-orange-50' : 'border-bhookzy-border bg-[#FAF8F5]'} p-4 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 class="font-display font-extrabold text-sm flex items-center gap-1.5">⚡ Incoming Available Orders ${(d.available_orders || []).length ? `<span class="px-2 py-0.5 rounded-full bg-bhookzy-crimson text-white text-[10px]">${(d.available_orders || []).length} LIVE</span>` : ''}</h2>
-                <p class="text-[11px] text-gray-600">${p.is_online ? 'Connected partners get notified instantly. First partner to tap Accept claims the order — others stop seeing it.' : 'Tap "Offline · Go Online" above to connect and receive live order alerts on your mobile.'}</p>
-              </div>
-            </div>
-            ${(d.available_orders || []).length ? `<div class="grid sm:grid-cols-2 gap-2.5">${(d.available_orders || []).map((ao) => `
-              <div class="rounded-2xl bg-white border border-amber-300 p-3.5 shadow-sm space-y-2">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-display font-extrabold text-sm">${esc(ao.order_code)}</span>
-                  <span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-extrabold">Earn ${rs(ao.estimated_earning)} (${Number(ao.commission_rate)}% fee share)</span>
-                </div>
-                <div class="text-xs text-gray-700 space-y-0.5">
-                  <div><strong>Pickup:</strong> ${esc(ao.restaurant_name)}</div>
-                  <div><strong>Drop Area:</strong> ${esc(ao.address_area || 'Local Area')} · ${ao.payment_method === 'cod' ? 'Cash on Delivery' : 'Paid UPI'}</div>
-                </div>
-                <button type="button" data-act="accept-order" data-id="${ao.id}" class="w-full py-2 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold shadow">⚡ Accept Order Now →</button>
-              </div>
-            `).join('')}</div>` : (p.is_online ? '<div class="text-xs text-gray-500 font-semibold">Listening for new customer orders every 5 seconds…</div>' : '')}
-          </div>
-        ` : ''}
-
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5">
-            <div class="text-[11px] font-bold text-emerald-800">Today's Deliveries (Aaj)</div>
-            <div class="font-display text-2xl font-extrabold text-emerald-900 mt-0.5">${Number(w.today_deliveries || 0)} <span class="text-xs font-bold">· ${rs(w.today_earnings)}</span></div>
-            <div class="text-[10.5px] text-emerald-800 mt-0.5">Co Share: ${rs(w.today_company_share)}</div>
-          </div>
-          <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5">
-            <div class="text-[11px] font-bold text-emerald-800">Wallet Balance Due</div>
-            <div class="font-display text-2xl font-extrabold text-emerald-900 mt-0.5">${rs(w.available_balance)}</div>
-          </div>
-          <div class="rounded-2xl bg-[#FAF8F5] border border-bhookzy-border p-3.5">
-            <div class="text-[11px] font-bold text-gray-500">Lifetime Earned (${Number(w.delivered_count || 0)} rides)</div>
-            <div class="font-display text-2xl font-extrabold mt-0.5">${rs(w.total_earnings)}</div>
-          </div>
-          <div class="rounded-2xl bg-amber-50 border border-amber-200 p-3.5">
-            <div class="text-[11px] font-bold text-amber-800">Commission Share</div>
-            <div class="font-display text-2xl font-extrabold text-amber-900 mt-0.5">${pct}%</div>
-          </div>
-        </div>
-      </section>
-
-      <section class="bg-white rounded-3xl border border-bhookzy-border p-4 sm:p-5 shadow-sm space-y-4">
-        <div class="flex gap-2 overflow-x-auto pb-1">
-          ${tabs.map(([id, label]) => `<button type="button" data-act="dash-tab" data-tab="${id}" class="px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition ${
-            STATE.dashTab === id ? 'bg-bhookzy-charcoal text-white shadow' : 'bg-[#FAF8F5] text-gray-700 border border-bhookzy-border'
-          }">${label}</button>`).join('')}
-        </div>
-        ${tabBody}
-      </section>
+      </div>
     `;
   }
 
-  function render() {
-    const root = $('appRoot');
-    const signOutBtn = $('hdrSignOutBtn');
-    if (STATE.business?.name) $('hdrBrand').textContent = STATE.business.name;
-    if (STATE.branding?.logo_url) $('hdrLogo').src = STATE.branding.logo_url;
+  function renderSupportTab(d) {
+    const tickets = d.tickets || [];
+    const prog = d.program || {};
+    return `
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="bg-white rounded-3xl border border-bhookzy-border p-5 space-y-4">
+          <h3 class="font-display font-extrabold text-base">Raise Complaint / Support Ticket</h3>
+          <form data-submit="ticket" class="space-y-3">
+            <div><label class="block text-xs font-bold text-gray-700 mb-1">Subject *</label><input name="subject" required maxlength="120" placeholder="e.g. Payout query / order adjustment" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold"></div>
+            <div><label class="block text-xs font-bold text-gray-700 mb-1">Message *</label><textarea name="message" rows="3" required maxlength="1500" placeholder="Describe your issue with Order ID if applicable…" class="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold"></textarea></div>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-bhookzy-charcoal text-amber-300 text-xs font-extrabold">Submit Ticket →</button>
+          </form>
+          ${tickets.length ? `
+            <div class="space-y-2 pt-2 border-t border-bhookzy-border">
+              ${tickets.map((t) => `
+                <div class="rounded-xl bg-[#FAF8F5] border border-bhookzy-border p-3 text-xs space-y-1">
+                  <div class="flex justify-between"><strong>${esc(t.subject)}</strong><span class="uppercase font-extrabold text-[10px] text-bhookzy-orange">${esc(t.status)}</span></div>
+                  <p class="text-gray-600">${esc(t.message)}</p>
+                  ${t.admin_reply ? `<p class="text-emerald-800 bg-emerald-50 rounded-lg px-2 py-1 font-semibold">Admin: ${esc(t.admin_reply)}</p>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+        <div class="bg-white rounded-3xl border border-bhookzy-border p-5 space-y-2">
+          <div class="flex justify-between items-center">
+            <h3 class="font-display font-extrabold text-base">Partner Policies &amp; Terms</h3>
+            <span class="text-[11px] font-bold text-gray-500">v${esc(prog.policy_version || '1.1')}</span>
+          </div>
+          <div class="text-xs text-gray-700 whitespace-pre-line leading-relaxed max-h-[380px] overflow-y-auto">${esc(prog.terms_text || '')}</div>
+        </div>
+      </div>
+    `;
+  }
 
-    if (STATE.partner) {
-      signOutBtn.classList.remove('hidden');
-      root.innerHTML = renderDashboard();
-    } else {
-      signOutBtn.classList.add('hidden');
-      if (STATE.guestView === 'register') root.innerHTML = renderRegisterForm();
-      else if (STATE.guestView === 'login') root.innerHTML = renderLoginForm();
-      else root.innerHTML = renderGuestOverview();
+  /* ------------------------- Event Delegation ------------------------- */
+  function validateRegStep(step) {
+    const d = state.regDraft;
+    const f = state.regFiles;
+    if (step === 1) {
+      if (d.full_name.trim().length < 2) return 'Enter your full name.';
+      if (!/^[6-9]\d{9}$/.test(d.phone.replace(/\D/g, '').slice(-10))) return 'Enter a valid 10-digit Indian mobile number.';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) return 'Enter a valid email address.';
+      if (d.password.length < 8) return 'Password must be at least 8 characters long.';
+      if (!/^[6-9]\d{9}$/.test(d.emergency_contact.replace(/\D/g, '').slice(-10))) return 'Enter a valid 10-digit emergency contact number.';
+      if (d.city.trim().length < 2) return 'Enter your city name.';
+      if (!/^\d{6}$/.test(d.pin_code.trim())) return 'Enter a valid 6-digit PIN code.';
+      if (d.address.trim().length < 8) return 'Enter your complete residential address.';
+      if (!f.photo) return 'Please upload your Profile Photograph.';
     }
-  }
-
-  async function loadDashboard() {
-    STATE.dash = await api('/api/partner/dashboard');
-    const av = STATE.dash.available_orders || [];
-    STATE.knownAvailableIds = new Set(av.map((x) => x.id));
-  }
-
-  function stopBroadcastPoll() {
-    if (STATE.pollTimer) { clearInterval(STATE.pollTimer); STATE.pollTimer = null; }
-  }
-
-  function stopGpsWatch() {
-    if (STATE.gpsWatchId != null && navigator.geolocation) {
-      navigator.geolocation.clearWatch(STATE.gpsWatchId);
+    if (step === 3) {
+      if (d.aadhaar_number.replace(/\D/g, '').length !== 12) return 'Enter a valid 12-digit Aadhaar number.';
+      if (!/^[A-Z]{5}\d{4}[A-Z]$/i.test(d.pan_number.trim())) return 'Enter a valid 10-character PAN number (e.g. ABCDE1234F).';
+      if (!f.aadhaar) return 'Please upload your Aadhaar Card photo.';
+      if (!f.pan) return 'Please upload your PAN Card photo.';
+      if (isVehicleDlRcRequired()) {
+        if (!d.vehicle_number.trim() || d.vehicle_number.trim().length < 4) return 'Enter your Vehicle Registration Number.';
+        if (!d.dl_number.trim() || d.dl_number.trim().length < 6) return 'Enter your Driving Licence Number.';
+        if (!f.dl) return 'Please upload your Driving Licence Front photo.';
+        if (!f.rc) return 'Please upload your Vehicle RC photo.';
+      }
+      if (d.bank_account_holder.trim().length < 2) return 'Enter Bank Account Holder Name.';
+      if (!/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(d.bank_ifsc.trim())) return 'Enter a valid 11-character Bank IFSC code.';
+      if (!/^\d{9,20}$/.test(d.bank_account_number.replace(/\s+/g, ''))) return 'Enter a valid 9-20 digit Bank Account Number.';
+      if (!d.terms_accepted) return 'You must accept the Delivery Partner Terms & Conditions.';
     }
-    STATE.gpsWatchId = null;
-    STATE.gpsActive = false;
+    return null;
   }
 
-  function startGpsWatch(userTriggered = false) {
-    if (!navigator.geolocation || !STATE.partner || STATE.partner.status !== 'approved') {
-      if (userTriggered) toast('GPS is not supported on this browser.', true);
-      return;
-    }
-    if (STATE.gpsWatchId != null) return;
-    STATE.gpsActive = true;
-    STATE.gpsWatchId = navigator.geolocation.watchPosition(
-      async (pos) => {
-        const now = Date.now();
-        if (now - STATE.lastGpsSentAt < 9000) return;
-        STATE.lastGpsSentAt = now;
-        try {
-          await api('/api/partner/location', {
-            method: 'POST',
-            body: { lat: pos.coords.latitude, lng: pos.coords.longitude },
-          });
-        } catch (_) { /* ignore transient network error */ }
-      },
-      () => {
-        if (userTriggered) toast('Allow Location permission on your mobile to broadcast live GPS.', true);
-        stopGpsWatch();
-        render();
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
-    );
-  }
-
-  function startBroadcastPoll() {
-    stopBroadcastPoll();
-    if (!STATE.partner || STATE.partner.status !== 'approved' || !STATE.partner.is_online) return;
-    STATE.pollTimer = setInterval(async () => {
-      if (!STATE.partner || STATE.partner.status !== 'approved' || !STATE.partner.is_online) return;
-      try {
-        const res = await api('/api/partner/available');
-        const list = res.available_orders || [];
-        const newOnes = list.filter((x) => !STATE.knownAvailableIds.has(x.id));
-        const prevStr = [...STATE.knownAvailableIds].sort().join(',');
-        const nextStr = list.map((x) => x.id).sort().join(',');
-        STATE.knownAvailableIds = new Set(list.map((x) => x.id));
-        if (!STATE.dash) STATE.dash = {};
-        STATE.dash.available_orders = list;
-        if (prevStr !== nextStr) render();
-        if (newOnes.length) notifyIncomingOrders(newOnes);
-      } catch (_) { /* ignore transient network blips */ }
-    }, 5000);
-  }
-
-  async function boot() {
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/partner/sw.js').then((r) => { STATE.swReg = r; }).catch(() => {});
-    }
-    try {
-      const info = await api('/api/partner/program-info');
-      STATE.program = info.program;
-      STATE.business = info.business;
-      STATE.branding = info.branding;
-    } catch (_) { /* ignore */ }
-
-    const params = new URLSearchParams(location.search);
-    if (params.get('view') === 'register') STATE.guestView = 'register';
-    else if (params.get('view') === 'login') STATE.guestView = 'login';
-
-    try {
-      const me = await api('/api/partner/me');
-      STATE.partner = me.partner;
-      if (me.program) STATE.program = me.program;
-      await loadDashboard();
-    } catch (_) {
-      STATE.partner = null;
-    }
-    render();
-    startBroadcastPoll();
-    if (STATE.partner && STATE.partner.status === 'approved' && STATE.partner.is_online) startGpsWatch(false);
-  }
-
-  document.addEventListener('click', async (e) => {
-    const btn = e.target.closest('[data-act]');
-    if (!btn) return;
-    const act = btn.dataset.act;
-    if (act === 'guest-tab') {
-      STATE.guestView = btn.dataset.view || 'overview';
-      render();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else if (act === 'dash-tab') {
-      STATE.dashTab = btn.dataset.tab || 'deliveries';
-      render();
-    } else if (act === 'test-sound') {
-      playAlertRing();
-      toast('🔔 Order alert bell tested!');
-    } else if (act === 'refresh') {
-      await loadDashboard();
-      render();
-      startBroadcastPoll();
-      toast('Dashboard refreshed');
-    } else if (act === 'toggle-online') {
-      try {
-        btn.disabled = true;
-        const next = !STATE.partner.is_online;
-        const r = await api('/api/partner/online', { method: 'POST', body: { is_online: next } });
-        STATE.partner.is_online = !!r.is_online;
-        if (STATE.partner.is_online && typeof Notification !== 'undefined' && Notification.permission === 'default') {
-          try { STATE.notifPerm = await Notification.requestPermission(); } catch (_) { /* ignore */ }
-        }
-        await loadDashboard();
-        render();
-        startBroadcastPoll();
-        if (STATE.partner.is_online) startGpsWatch(true); else stopGpsWatch();
-        toast(STATE.partner.is_online ? '🟢 You are Online! You will receive incoming order alerts.' : '⚪ You are now Offline.');
-      } catch (err) {
-        btn.disabled = false;
-        toast(err.message, true);
-      }
-    } else if (act === 'share-gps') {
-      if (STATE.gpsActive) {
-        stopGpsWatch();
-        render();
-        toast('Live GPS sharing paused');
-      } else {
-        startGpsWatch(true);
-        render();
-        toast('📍 Live GPS sharing enabled for customer tracking!');
-      }
-    } else if (act === 'enable-alerts') {
-      if (typeof Notification !== 'undefined') {
-        try {
-          STATE.notifPerm = await Notification.requestPermission();
-          playAlertRing();
-          render();
-          toast(STATE.notifPerm === 'granted' ? '🔔 Mobile & Browser order alerts enabled!' : 'Notifications blocked in browser settings.');
-        } catch (_) { /* ignore */ }
-      }
-    } else if (act === 'accept-order') {
-      try {
-        btn.disabled = true;
-        btn.textContent = 'Claiming order…';
-        const r = await api(`/api/partner/orders/${btn.dataset.id}/accept`, { method: 'POST', body: {} });
-        await loadDashboard();
-        STATE.dashTab = 'deliveries';
-        render();
-        toast(`✅ Order ${r.order?.order_code || ''} accepted! Pickup & customer details unlocked in My Deliveries.`);
-      } catch (err) {
-        await loadDashboard();
-        render();
-        toast(err.message, true);
-      }
-    } else if (act === 'toggle-pw') {
-      const inp = btn.parentElement.querySelector('input');
-      if (inp) {
-        const show = inp.type === 'password';
-        inp.type = show ? 'text' : 'password';
-        btn.textContent = show ? 'Hide' : 'Show';
-      }
-    } else if (act === 'order-status') {
-      try {
-        btn.disabled = true;
-        await api(`/api/partner/deliveries/${btn.dataset.id}/status`, {
-          method: 'POST',
-          body: { to: btn.dataset.to, collect_cod: btn.dataset.cod === '1' && btn.dataset.to === 'delivered' },
-        });
-        await loadDashboard();
-        render();
-        toast(btn.dataset.to === 'delivered' ? 'Order marked delivered & commission credited!' : 'Order marked Out for Delivery!');
-      } catch (err) {
-        btn.disabled = false;
-        toast(err.message, true);
-      }
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (el.dataset && el.dataset.draft) {
+      state.regDraft[el.dataset.draft] = el.value;
     }
   });
 
   document.addEventListener('change', (e) => {
-    const inp = e.target;
-    if (inp.type === 'file' && inp.dataset.preview) {
-      const img = $(inp.dataset.preview);
-      const file = inp.files && inp.files[0];
-      if (img && file) {
-        const url = URL.createObjectURL(file);
-        img.src = url;
-        img.classList.remove('hidden');
+    const el = e.target;
+    if (el.dataset && el.dataset.draftCheck) {
+      state.regDraft[el.dataset.draftCheck] = !!el.checked;
+      if (el.dataset.draftCheck === 'vehicle_ev_exempt') render();
+    }
+    if (el.dataset && el.dataset.file && el.files && el.files[0]) {
+      const file = el.files[0];
+      const url = URL.createObjectURL(file);
+      state.regFiles[el.dataset.file] = { file, name: file.name, previewUrl: url };
+      render();
+    }
+  });
+
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-act], #hdrSignOutBtn');
+    if (!btn) return;
+    if (btn.id === 'hdrSignOutBtn') {
+      await api('/logout', { method: 'POST' }).catch(() => {});
+      stopRingingPopup();
+      stopLivePolling();
+      toggleGpsTracking(false);
+      state.partner = null;
+      state.dashboard = null;
+      render();
+      return;
+    }
+
+    const act = btn.dataset.act;
+    if (act === 'auth-mode') {
+      state.authMode = btn.dataset.mode;
+      render();
+    } else if (act === 'reg-goto') {
+      const target = Number(btn.dataset.step || 1);
+      if (target > state.regStep && state.regStep === 1) {
+        const err = validateRegStep(1);
+        if (err) { toast(err, true); return; }
       }
+      state.regStep = target;
+      render();
+    } else if (act === 'reg-next') {
+      const err = validateRegStep(state.regStep);
+      if (err) { toast(err, true); return; }
+      state.regStep = Number(btn.dataset.next || 2);
+      render();
+    } else if (act === 'pick-veh-cat') {
+      state.regDraft.vehicle_category = btn.dataset.cat;
+      if (btn.dataset.cat === 'bicycle') state.regDraft.vehicle_type = 'Bicycle';
+      else if (btn.dataset.cat === 'e_vehicle') state.regDraft.vehicle_type = 'EV Scooter';
+      else state.regDraft.vehicle_type = 'Bike';
+      render();
+    } else if (act === 'pick-veh-type') {
+      state.regDraft.vehicle_type = btn.dataset.type;
+      render();
+    } else if (act === 'enable-sound') {
+      const ctx = ensureAudioCtx();
+      if (ctx) {
+        await ctx.resume().catch(() => {});
+        playLoudChime();
+        state.audioState = ctx.state;
+        updateSoundBadge();
+        if (activePopupOrder) renderNewOrderPopup(activePopupOrder);
+        toast('Sound alerts activated!');
+      }
+    } else if (act === 'enable-notif') {
+      if (typeof Notification !== 'undefined') {
+        const perm = await Notification.requestPermission().catch(() => 'denied');
+        state.notifPerm = perm;
+        toast(perm === 'granted' ? 'Push notifications enabled!' : 'Browser notification permission denied.', perm !== 'granted');
+        render();
+      }
+    } else if (act === 'open-first-popup') {
+      const avail = (state.dashboard?.available_orders || []).filter((o) => !declinedIds.has(Number(o.id)));
+      if (avail.length) startRingingPopup(avail[0]);
+    } else if (act === 'refresh') {
+      await boot();
+    } else if (act === 'tab') {
+      state.tab = btn.dataset.tab;
+      render();
+    } else if (act === 'order-filter') {
+      state.orderFilter = btn.dataset.f;
+      render();
+    } else if (act === 'earn-view') {
+      state.earningsView = btn.dataset.v;
+      render();
+    } else if (act === 'toggle-gps') {
+      toggleGpsTracking(state.gpsWatchId === null);
+    } else if (act === 'toggle-online') {
+      try {
+        unlockAudioOnGesture();
+        const nextOnline = !state.partner.is_online;
+        const r = await api('/online', { method: 'POST', body: { is_online: nextOnline } });
+        state.partner.is_online = r.is_online;
+        if (!r.is_online) stopRingingPopup();
+        state.dashboard = await api('/dashboard');
+        processIncomingOrders(state.dashboard.available_orders || []);
+        toast(r.is_online ? 'You are now ONLINE and ready for deliveries!' : 'You are now OFFLINE.');
+        render();
+      } catch (err) { toast(err.message, true); }
+    } else if (act === 'accept-order') {
+      try {
+        stopRingingPopup();
+        const res = await api(`/orders/${btn.dataset.id}/accept`, { method: 'POST' });
+        toast(`Order ${res.order_code} accepted! Earning ${inr2(res.partner_earning)}`);
+        state.dashboard = await api('/dashboard');
+        state.tab = 'orders';
+        state.orderFilter = 'all';
+        render();
+      } catch (err) {
+        toast(err.message, true);
+        state.dashboard = await api('/dashboard').catch(() => state.dashboard);
+        processIncomingOrders(state.dashboard?.available_orders || []);
+        render();
+      }
+    } else if (act === 'reject-order') {
+      const orderId = Number(btn.dataset.id);
+      stopRingingPopup();
+      declinedIds.add(orderId);
+      writeIdSet(DECLINED_KEY, declinedIds);
+      try {
+        await api(`/orders/${orderId}/reject`, { method: 'POST', body: { reason: 'Declined by delivery partner' } });
+        state.dashboard = await api('/dashboard');
+        processIncomingOrders(state.dashboard?.available_orders || []);
+        toast('Order declined');
+        render();
+      } catch (err) { toast(err.message, true); }
+    } else if (act === 'order-stage') {
+      try {
+        const stage = btn.dataset.stage;
+        const isCod = btn.dataset.cod === '1';
+        await api(`/deliveries/${btn.dataset.id}/stage`, { method: 'POST', body: { stage, collect_cod: isCod } });
+        toast(`Updated status to ${stage.replace(/_/g, ' ').toUpperCase()} ✓`);
+        state.dashboard = await api('/dashboard');
+        render();
+      } catch (err) { toast(err.message, true); }
     }
   });
 
   document.addEventListener('submit', async (e) => {
-    const form = e.target.closest('form[data-submit]');
+    const form = e.target.closest('[data-submit]');
     if (!form) return;
     e.preventDefault();
     const kind = form.dataset.submit;
 
-    if (kind === 'register') {
-      const errEl = $('regError');
-      const btn = $('regSubmitBtn');
-      errEl.classList.add('hidden');
-      btn.disabled = true;
-      btn.textContent = 'Uploading KYC & Creating Partner Account…';
+    if (kind === 'login') {
+      const errBox = $('loginError');
+      if (errBox) errBox.classList.add('hidden');
+      const fd = new FormData(form);
       try {
-        const fd = new FormData(form);
-        const res = await api('/api/partner/register', { method: 'POST', body: fd });
-        STATE.partner = res.partner;
-        await loadDashboard();
+        unlockAudioOnGesture();
+        const r = await api('/login', { method: 'POST', body: { identifier: fd.get('identifier'), password: fd.get('password') } });
+        state.partner = r.partner;
+        if (state.partner.status === 'approved') {
+          state.dashboard = await api('/dashboard');
+          processIncomingOrders(state.dashboard.available_orders || []);
+          startLivePolling();
+        }
+        toast('Signed in!');
         render();
-        toast('Registration submitted! Your KYC verification is pending admin approval.');
       } catch (err) {
-        errEl.textContent = err.message;
-        errEl.classList.remove('hidden');
-        btn.disabled = false;
-        btn.textContent = 'Submit Registration & KYC Documents →';
+        if (errBox) { errBox.textContent = err.message; errBox.classList.remove('hidden'); }
       }
-    } else if (kind === 'login') {
-      const errEl = $('loginError');
-      const btn = $('loginSubmitBtn');
-      errEl.classList.add('hidden');
-      btn.disabled = true;
-      try {
-        const fd = new FormData(form);
-        const res = await api('/api/partner/login', {
-          method: 'POST',
-          body: { identifier: fd.get('identifier'), password: fd.get('password') },
-        });
-        STATE.partner = res.partner;
-        await loadDashboard();
-        render();
-        startBroadcastPoll();
-        toast(`Welcome back, ${res.partner.full_name}!`);
-      } catch (err) {
-        errEl.textContent = err.message;
-        errEl.classList.remove('hidden');
-        btn.disabled = false;
+    } else if (kind === 'register') {
+      const errBox = $('regError');
+      if (errBox) errBox.classList.add('hidden');
+      const errMsg = validateRegStep(3) || validateRegStep(1);
+      if (errMsg) {
+        if (errBox) { errBox.textContent = errMsg; errBox.classList.remove('hidden'); }
+        toast(errMsg, true);
+        return;
       }
-    } else if (kind === 'withdraw') {
-      try {
-        const fd = new FormData(form);
-        await api('/api/partner/withdrawals', {
-          method: 'POST',
-          body: { amount: Number(fd.get('amount')), payout_method: fd.get('payout_method') },
-        });
-        await loadDashboard();
-        render();
-        toast('Withdrawal request submitted!');
-      } catch (err) {
-        toast(err.message, true);
-      }
-    } else if (kind === 'ticket') {
-      try {
-        const fd = new FormData(form);
-        await api('/api/partner/tickets', {
-          method: 'POST',
-          body: { subject: fd.get('subject'), message: fd.get('message') },
-        });
-        await loadDashboard();
-        render();
-        toast('Support ticket submitted');
-      } catch (err) {
-        toast(err.message, true);
-      }
-    }
-  });
 
-  $('hdrSignOutBtn').addEventListener('click', async () => {
-    stopBroadcastPoll();
-    stopGpsWatch();
-    await api('/api/partner/logout', { method: 'POST' }).catch(() => {});
-    STATE.partner = null;
-    STATE.dash = null;
-    STATE.guestView = 'overview';
-    render();
-    toast('Signed out');
+      const d = state.regDraft;
+      const fd = new FormData();
+      Object.entries(d).forEach(([k, v]) => {
+        if (k === 'vehicle_number' || k === 'dl_number') {
+          if (isVehicleDlRcRequired() && v) fd.append(k, String(v).trim());
+        } else if (v !== null && v !== undefined && v !== '') {
+          fd.append(k, String(v));
+        }
+      });
+      if (!d.terms_accepted) fd.set('terms_accepted', 'false');
+      Object.entries(state.regFiles).forEach(([k, obj]) => {
+        if (obj && obj.file) fd.append(k, obj.file);
+      });
+
+      const subBtn = $('regSubmitBtn');
+      if (subBtn) { subBtn.disabled = true; subBtn.textContent = 'Uploading Documents & Creating Account…'; }
+      try {
+        const res = await api('/register', { method: 'POST', body: fd });
+        state.partner = res.partner;
+        toast(res.message || 'Application submitted!');
+        render();
+      } catch (err) {
+        if (errBox) { errBox.textContent = err.message; errBox.classList.remove('hidden'); }
+        toast(err.message, true);
+      } finally {
+        if (subBtn) { subBtn.disabled = false; subBtn.textContent = 'Submit Partner Application →'; }
+      }
+    } else if (kind === 'resubmit-docs') {
+      try {
+        const fd = new FormData(form);
+        const res = await api('/resubmit-docs', { method: 'POST', body: fd });
+        state.partner = res.partner;
+        toast(res.message || 'Documents updated!');
+        render();
+      } catch (err) { toast(err.message, true); }
+    } else if (kind === 'withdraw') {
+      const fd = new FormData(form);
+      try {
+        await api('/withdrawals', { method: 'POST', body: { amount: Number(fd.get('amount')), payout_method: fd.get('payout_method') } });
+        toast('Withdrawal request submitted! Admin will review & pay soon.');
+        state.dashboard = await api('/dashboard');
+        render();
+      } catch (err) { toast(err.message, true); }
+    } else if (kind === 'ticket') {
+      const fd = new FormData(form);
+      try {
+        await api('/tickets', { method: 'POST', body: { subject: fd.get('subject'), message: fd.get('message') } });
+        toast('Support ticket submitted!');
+        state.dashboard = await api('/dashboard');
+        render();
+      } catch (err) { toast(err.message, true); }
+    }
   });
 
   boot();

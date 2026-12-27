@@ -210,6 +210,7 @@ function customerView(order, items, history, whatsappUrl) {
     restaurant: order.restaurant_name,
     zone_id: order.zone_id,
     status: order.status,
+    delivery_stage: order.delivery_stage || order.status,
     status_label: CUSTOMER_LABEL[order.status],
     awaiting_confirmation: awaiting,
     is_active: !['delivered', 'cancelled'].includes(order.status),
@@ -254,6 +255,11 @@ function customerView(order, items, history, whatsappUrl) {
       rider: order.delivery_partner_id ? {
         first_name: String(order.partner_name || 'Delivery Partner').trim().split(/\s+/)[0],
         vehicle_type: order.partner_vehicle_type || null,
+        stage: order.delivery_stage || order.status,
+        accepted_at: order.partner_accepted_at || null,
+        reached_pickup_at: order.partner_reached_pickup_at || null,
+        picked_up_at: order.partner_picked_up_at || null,
+        out_for_delivery_at: order.out_for_delivery_at || null,
         lat: order.rider_lat ?? order.partner_current_lat ?? null,
         lng: order.rider_lng ?? order.partner_current_lng ?? null,
         updated_at: order.rider_location_at ?? order.partner_location_at ?? null,
@@ -459,14 +465,20 @@ async function changeStatus(id, { to, note, cancel_reason, collect_cod }, user, 
     const sets = ['status = $2'];
     const params = [id, to];
     if (to === 'confirmed') sets.push('confirmed_at = COALESCE(confirmed_at, now())');
+    if (to === 'out_for_delivery') {
+      sets.push("delivery_stage = 'out_for_delivery'", 'out_for_delivery_at = COALESCE(out_for_delivery_at, now())');
+    }
     if (to === 'delivered') {
-      sets.push('delivered_at = now()');
+      sets.push('delivered_at = now()', "delivery_stage = 'delivered'");
       const st = await getSettings();
+      const { calculateDeliverySplit, creditOrderDelivery } = require('./partnerLedger');
       if (cur.delivery_partner_id) {
         const rate = cur.partner_commission_rate != null ? Number(cur.partner_commission_rate) : Number(st.partner_program?.commission_pct ?? 75);
-        const earning = Math.round(((cur.delivery_fee || 0) * rate) / 100);
-        params.push(rate, earning);
+        const incentive = Number(st.partner_program?.free_delivery_incentive ?? 0);
+        const split = calculateDeliverySplit(cur.delivery_fee || 0, rate, incentive);
+        params.push(split.partner_share_pct, split.partner_earning);
         sets.push(`partner_commission_rate = $${params.length - 1}`, `partner_earning = $${params.length}`);
+        await creditOrderDelivery(client, { ...cur, partner_commission_rate: split.partner_share_pct }, st, user && user.id ? user.id : null);
       }
       const restSharePct = cur.restaurant_commission_rate != null ? Number(cur.restaurant_commission_rate) : Number(st.restaurant_program?.partner_share_pct ?? 85);
       const netFood = Math.max(0, (cur.subtotal || 0) - (cur.coupon_discount || 0));
@@ -476,7 +488,9 @@ async function changeStatus(id, { to, note, cancel_reason, collect_cod }, user, 
     }
     if (to === 'cancelled') {
       params.push(cancel_reason.trim());
-      sets.push('cancelled_at = now()', `cancel_reason = $${params.length}`, 'partner_earning = 0', 'restaurant_net_earning = 0');
+      sets.push('cancelled_at = now()', `cancel_reason = $${params.length}`, "delivery_stage = 'cancelled'", 'partner_earning = 0', 'restaurant_net_earning = 0');
+      const { reverseOrderDelivery } = require('./partnerLedger');
+      await reverseOrderDelivery(client, cur.id, `Cancelled: ${cancel_reason.trim()}`, user && user.id ? user.id : null);
     }
     if (cur.status === 'cancelled') sets.push('cancelled_at = NULL', 'cancel_reason = NULL');
     await client.query(`UPDATE orders SET ${sets.join(', ')} WHERE id = $1`, params);
@@ -550,7 +564,7 @@ async function cancelByCustomer({ orderCode, userId = null, phone = null, tracki
     await client.query(
       `UPDATE orders
           SET status = 'cancelled', cancelled_at = now(), cancel_reason = $2,
-              partner_earning = 0, restaurant_net_earning = 0
+              delivery_stage = 'cancelled', partner_earning = 0, restaurant_net_earning = 0
         WHERE id = $1`,
       [cur.id, cleanReason.slice(0, 300)],
     );
