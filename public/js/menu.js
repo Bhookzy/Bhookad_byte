@@ -71,8 +71,8 @@ function applyWorldTheme() {
     nvBtn.setAttribute('aria-selected', String(isNV));
     vBtn.textContent = isNV ? 'Veg' : '🌿 Veg';
     nvBtn.textContent = '🍗 Non-Veg';
-    vBtn.className = `flex items-center justify-center gap-1 px-2.5 sm:px-3.5 py-1 rounded-full text-[11px] sm:text-xs font-extrabold transition ${!isNV ? 'bg-[#086B3A] text-white shadow-2xs' : 'text-gray-700 hover:bg-gray-100'}`;
-    nvBtn.className = `flex items-center justify-center gap-1 px-2.5 sm:px-3.5 py-1 rounded-full text-[11px] sm:text-xs font-extrabold transition ${isNV ? 'bg-[#B91C22] text-white shadow-2xs' : 'text-gray-700 hover:bg-gray-100'}`;
+    vBtn.className = `flex items-center justify-center gap-1 px-2 sm:px-3 py-1 rounded-full text-[10.5px] sm:text-xs font-extrabold transition ${!isNV ? 'bg-[#086B3A] text-white shadow-2xs' : 'text-gray-700 hover:bg-gray-100'}`;
+    nvBtn.className = `flex items-center justify-center gap-1 px-2 sm:px-3 py-1 rounded-full text-[10.5px] sm:text-xs font-extrabold transition ${isNV ? 'bg-[#B91C22] text-white shadow-2xs' : 'text-gray-700 hover:bg-gray-100'}`;
   }
   const badge = $('worldHeaderBadge');
   if (badge) badge.textContent = isNV ? '🍗 NON-VEG' : '🌿 VEG WORLD';
@@ -382,7 +382,8 @@ function renderBrand() {
   if (worldBadge) worldBadge.textContent = isNV ? (br.nonveg_world_badge || '🍗 NON-VEG') : (br.veg_world_badge || '🌿 VEG WORLD');
 
   const nvEnabled = sc.enable_nonveg_world !== false;
-  if ($('foodWorldBar')) $('foodWorldBar').classList.toggle('hidden', !nvEnabled);
+  if ($('foodWorldTabs')) $('foodWorldTabs').classList.toggle('hidden', !nvEnabled);
+  if ($('worldBtnLocalFood')) $('worldBtnLocalFood').classList.toggle('hidden', sc.show_local_food_section === false);
   if ($('dirWorldRow')) $('dirWorldRow').classList.toggle('hidden', !nvEnabled);
   if ($('headerLocationWrap')) $('headerLocationWrap').classList.toggle('hidden', sc.show_location_selector === false);
   if ($('detectLocationBtn')) $('detectLocationBtn').classList.toggle('hidden', sc.show_detect_location === false);
@@ -922,6 +923,19 @@ BK.setLocalBudget = (val, fromInput) => {
   const inp = $('localCustomBudgetInput');
   if (inp && !fromInput) inp.value = S.localBudget ? String(S.localBudget) : '';
   renderLocalFoodSection();
+};
+BK.openLocalFoodStore = () => {
+  if (S.restaurantId) selectRestaurant(null, { scroll: false });
+  if (S.view !== 'home') BK.navigate('home', { scroll: false });
+  requestAnimationFrame(() => {
+    const sec = $('localFoodSection');
+    if (!sec) return;
+    sec.classList.remove('hidden');
+    sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    sec.classList.add('ring-2', 'ring-[#FFD84D]', 'rounded-3xl');
+    clearTimeout(BK._lfPulseT);
+    BK._lfPulseT = setTimeout(() => sec.classList.remove('ring-2', 'ring-[#FFD84D]', 'rounded-3xl'), 1800);
+  });
 };
 BK.openLocalExplore = () => {
   const b = Number(S.localBudget);

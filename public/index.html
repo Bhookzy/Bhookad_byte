@@ -244,12 +244,16 @@
                     </div>
                 </div>
 
-                <!-- Veg / Non-Veg Food World Switcher -->
-                <div id="foodWorldBar" class="shrink-0">
-                    <div class="inline-grid grid-cols-2 p-0.5 rounded-full bg-white shadow-2xs" role="tablist" aria-label="Switch Veg or Non-Veg">
-                        <button type="button" id="worldBtnVeg" role="tab" aria-selected="true" onclick="BK.setFoodWorld('veg')" class="flex items-center justify-center gap-1 px-2.5 sm:px-3.5 py-1 rounded-full text-[11px] sm:text-xs font-extrabold transition bg-[#086B3A] text-white">🌿 Veg</button>
-                        <button type="button" id="worldBtnNonVeg" role="tab" aria-selected="false" onclick="BK.setFoodWorld('nonveg')" class="flex items-center justify-center gap-1 px-2.5 sm:px-3.5 py-1 rounded-full text-[11px] sm:text-xs font-extrabold transition text-gray-700 hover:bg-gray-100">🍗 Non-Veg</button>
+                <!-- Veg / Non-Veg + Local Food Store Switcher -->
+                <div id="foodWorldBar" class="shrink-0 flex items-center gap-1 sm:gap-1.5">
+                    <div id="foodWorldTabs" class="inline-grid grid-cols-2 p-0.5 rounded-full bg-white shadow-2xs" role="tablist" aria-label="Switch Veg or Non-Veg">
+                        <button type="button" id="worldBtnVeg" role="tab" aria-selected="true" onclick="BK.setFoodWorld('veg')" class="flex items-center justify-center gap-1 px-2 sm:px-3 py-1 rounded-full text-[10.5px] sm:text-xs font-extrabold transition bg-[#086B3A] text-white">🌿 Veg</button>
+                        <button type="button" id="worldBtnNonVeg" role="tab" aria-selected="false" onclick="BK.setFoodWorld('nonveg')" class="flex items-center justify-center gap-1 px-2 sm:px-3 py-1 rounded-full text-[10.5px] sm:text-xs font-extrabold transition text-gray-700 hover:bg-gray-100">🍗 Non-Veg</button>
                     </div>
+                    <button type="button" id="worldBtnLocalFood" onclick="BK.openLocalFoodStore()" title="Browse Local Food Store (Street Stalls, Food Carts &amp; Local Outlets)" class="inline-flex items-center justify-center gap-1 px-2 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-[#FFD84D] hover:bg-amber-300 text-[#171A1C] text-[10.5px] sm:text-xs font-extrabold shadow-2xs transition active:scale-95 whitespace-nowrap">
+                        <span class="sm:hidden">🛒 Local Food</span>
+                        <span class="hidden sm:inline" data-i18n="local_food_btn">🛒 Local Food Store</span>
+                    </button>
                 </div>
             </div>
 
