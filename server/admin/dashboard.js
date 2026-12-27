@@ -3,6 +3,7 @@ const express = require('express');
 const { asyncH } = require('../lib/util');
 const A = require('../lib/analytics');
 const { assertRestaurantAccess } = require('../middleware/auth');
+const { computeSegmentComparison } = require('./segments');
 
 const router = express.Router();
 
@@ -14,12 +15,13 @@ router.get('/', asyncH(async (req, res) => {
   const gran = ['day', 'week', 'month'].includes(q.granularity) ? q.granularity : 'day';
   const opts = { restaurantId, from: range.from, to: range.to };
 
-  const [summary, overview, customers, live, fixed, sales, mix, top, perRestaurant] = await Promise.all([
+  const [summary, overview, customers, live, fixed, sales, mix, top, perRestaurant, segmentComparison] = await Promise.all([
     A.summary(req.scope, opts), A.overviewStats(req.scope, restaurantId), A.customerStats(req.scope, restaurantId), A.statusSnapshot(req.scope, restaurantId),
     A.fixedTotals(req.scope, restaurantId), A.series(req.scope, { ...opts, granularity: gran }),
     A.paymentMix(req.scope, opts), A.topProducts(req.scope, opts), A.byRestaurant(req.scope, opts),
+    req.scope.all ? computeSegmentComparison({ from: range.from, to: range.to }) : Promise.resolve(null),
   ]);
-  res.json({ range, granularity: gran, summary, overview, customers, live, fixed, series: sales, payment_mix: mix, top_products: top, by_restaurant: perRestaurant });
+  res.json({ range, granularity: gran, summary, overview, customers, live, fixed, series: sales, payment_mix: mix, top_products: top, by_restaurant: perRestaurant, segment_comparison: segmentComparison });
 }));
 
 module.exports = router;

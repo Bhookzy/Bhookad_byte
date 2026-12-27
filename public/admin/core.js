@@ -191,7 +191,8 @@ A.actions['change-password'] = () => {
 
 /* ---------------- navigation / router ---------------- */
 A.NAV = [
-  ['dashboard', 'Dashboard', '📊'], ['orders', 'Orders', '🧾'], ['flashFeast', 'Flash Feast', '🔥'], ['payments', 'Payments', '💳'], ['reports', 'Sales & Reports', '💹'], ['menu', 'Menu & Dishes', '🍽️'],
+  ['dashboard', 'Dashboard', '📊'], ['vegWorld', 'Veg Control & Profit', '🌿', true], ['nonvegWorld', 'Non-Veg Control & Profit', '🍗', true], ['localWorld', 'Local / Street Food', '🛒', true],
+  ['orders', 'Orders', '🧾'], ['flashFeast', 'Flash Feast', '🔥'], ['payments', 'Payments', '💳'], ['reports', 'Sales & Reports', '💹'], ['menu', 'Menu & Dishes', '🍽️'],
   ['restaurants', 'Restaurants & Vendors', '🏪', true], ['coupons', 'Coupons', '🎟️', true], ['customers', 'Customers', '👥', true], ['partners', 'Delivery Partners', '🛵', true], ['restaurantPartners', 'Vendors & Kitchen KYC', '🏬', true], ['settlements', 'Partner Settlements', '💼', true], ['reviews', 'Reviews', '⭐', true], ['support', 'Support Desk', '🎧', true],
   ['settings', 'Settings & Control', '⚙️', true], ['team', 'Team', '🔐', true], ['activity', 'Activity Log', '📜', true],
 ];
