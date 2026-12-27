@@ -51,10 +51,76 @@
   const declinedIds = readIdSet(DECLINED_KEY);
   const browserNotifiedIds = readIdSet(NOTIFIED_KEY);
 
-  /* ------------------------- Web Audio Looping Alert Controller ------------------------- */
+  /* ------------------------- Mobile Phone-Call Continuous Ring Engine ------------------------- */
   let audioCtx = null;
   let ringLoopTimer = null;
+  let ringAudioEl = null;
+  let ringAudioUrl = null;
+  let ringAudioBlocked = false;
+  let wakeLock = null;
   let activePopupOrder = null;
+
+  function buildPhoneRingWavUrl() {
+    if (ringAudioUrl) return ringAudioUrl;
+    try {
+      const sampleRate = 16000;
+      const durationSec = 2.2;
+      const numSamples = Math.floor(sampleRate * durationSec);
+      const buffer = new ArrayBuffer(44 + numSamples * 2);
+      const view = new DataView(buffer);
+      const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + numSamples * 2, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, numSamples * 2, true);
+
+      // Authentic urgent double-burst mobile telephone ringtone: 0.00-0.42s & 0.60-1.05s per 2.2s cycle
+      for (let i = 0; i < numSamples; i++) {
+        const t = i / sampleRate;
+        const inBurst1 = t >= 0.0 && t <= 0.42;
+        const inBurst2 = t >= 0.60 && t <= 1.05;
+        let sample = 0;
+        if (inBurst1 || inBurst2) {
+          const localT = inBurst1 ? t : (t - 0.60);
+          const burstLen = inBurst1 ? 0.42 : 0.45;
+          const env = Math.min(1, localT / 0.015) * Math.min(1, (burstLen - localT) / 0.025);
+          const trill = 0.68 + 0.32 * Math.sin(2 * Math.PI * 22 * localT);
+          const tone =
+            0.48 * Math.sin(2 * Math.PI * 880 * t) +
+            0.34 * Math.sin(2 * Math.PI * 1174.66 * t) +
+            0.22 * Math.sin(2 * Math.PI * 1567.98 * t);
+          sample = Math.max(-1, Math.min(1, tone * env * trill * 0.92));
+        }
+        view.setInt16(44 + i * 2, Math.round(sample * 32767), true);
+      }
+      const blob = new Blob([buffer], { type: 'audio/wav' });
+      ringAudioUrl = URL.createObjectURL(blob);
+      return ringAudioUrl;
+    } catch {
+      return null;
+    }
+  }
+
+  function ensureRingAudio() {
+    if (ringAudioEl) return ringAudioEl;
+    const url = buildPhoneRingWavUrl();
+    if (!url) return null;
+    ringAudioEl = new Audio(url);
+    ringAudioEl.loop = true;
+    ringAudioEl.preload = 'auto';
+    ringAudioEl.volume = 1.0;
+    return ringAudioEl;
+  }
 
   function ensureAudioCtx() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -75,46 +141,103 @@
     const ctx = ensureAudioCtx();
     if (ctx && ctx.state === 'running') {
       state.audioState = 'running';
-      updateSoundBadge();
     }
+    const el = ensureRingAudio();
+    if (el && !activePopupOrder && el.paused && !el.dataset.primed) {
+      el.dataset.primed = '1';
+      el.muted = true;
+      el.play().then(() => {
+        if (!activePopupOrder) {
+          el.pause();
+          el.currentTime = 0;
+        }
+        el.muted = false;
+        ringAudioBlocked = false;
+        updateSoundBadge();
+      }).catch(() => {
+        el.muted = false;
+      });
+    } else if (el && activePopupOrder && el.paused) {
+      el.muted = false;
+      el.volume = 1.0;
+      el.play().then(() => {
+        ringAudioBlocked = false;
+        updateSoundBadge();
+        renderNewOrderPopup(activePopupOrder);
+      }).catch(() => {});
+    }
+    updateSoundBadge();
   }
   ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => {
     document.addEventListener(ev, unlockAudioOnGesture, { passive: true });
   });
 
-  function playLoudChime() {
+  function playWebAudioFallbackBurst() {
     try {
       const ctx = ensureAudioCtx();
       if (!ctx || ctx.state !== 'running') return false;
       const now = ctx.currentTime;
-      const playNote = (freq, startOffset, dur, gainPeak = 0.24) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, now + startOffset);
-        gain.gain.setValueAtTime(0.001, now + startOffset);
-        gain.gain.exponentialRampToValueAtTime(gainPeak, now + startOffset + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + dur);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + startOffset);
-        osc.stop(now + startOffset + dur + 0.02);
+      const playBurst = (offset) => {
+        [880, 1174.66, 1567.98].forEach((freq) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + offset);
+          gain.gain.setValueAtTime(0.001, now + offset);
+          gain.gain.exponentialRampToValueAtTime(0.18, now + offset + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.38);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.4);
+        });
       };
-      // Triple-note urgent ringtone pattern
-      playNote(880, 0, 0.22);
-      playNote(1174.66, 0.22, 0.22);
-      playNote(1567.98, 0.44, 0.38, 0.28);
-      if (navigator.vibrate) navigator.vibrate([220, 100, 220]);
+      playBurst(0);
+      playBurst(0.55);
       return true;
     } catch {
       return false;
     }
   }
 
+  function startAudioRingNow() {
+    const el = ensureRingAudio();
+    if (el) {
+      el.loop = true;
+      el.muted = false;
+      el.volume = 1.0;
+      if (el.paused) {
+        el.play().then(() => {
+          ringAudioBlocked = false;
+          updateSoundBadge();
+        }).catch(() => {
+          ringAudioBlocked = true;
+          playWebAudioFallbackBurst();
+          if (activePopupOrder) renderNewOrderPopup(activePopupOrder);
+        });
+      }
+    } else {
+      playWebAudioFallbackBurst();
+    }
+    if (navigator.vibrate) navigator.vibrate([480, 180, 480]);
+  }
+
   function stopRingingPopup() {
     if (ringLoopTimer) {
       clearInterval(ringLoopTimer);
       ringLoopTimer = null;
+    }
+    if (ringAudioEl) {
+      try {
+        ringAudioEl.pause();
+        ringAudioEl.currentTime = 0;
+      } catch { /* ignore */ }
+    }
+    if (navigator.vibrate) {
+      try { navigator.vibrate(0); } catch { /* ignore */ }
+    }
+    if ('mediaSession' in navigator) {
+      try { navigator.mediaSession.playbackState = 'none'; } catch { /* ignore */ }
     }
     activePopupOrder = null;
     const host = $('partnerPopupHost');
@@ -126,27 +249,66 @@
     const alreadySame = activePopupOrder && Number(activePopupOrder.id) === Number(order.id);
     activePopupOrder = order;
     renderNewOrderPopup(order);
-    if (!alreadySame) {
-      playLoudChime();
-      if (ringLoopTimer) clearInterval(ringLoopTimer);
+
+    if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: `🔔 New Order ${order.order_code} (${inr2(order.partner_earning)})`,
+          artist: `Pickup: ${order.pickup_name || 'Kitchen'}`,
+          album: 'Bhookzy Delivery Ringing',
+        });
+        navigator.mediaSession.playbackState = 'playing';
+      } catch { /* ignore */ }
+    }
+
+    if (!alreadySame || (ringAudioEl && ringAudioEl.paused && !ringAudioBlocked)) {
+      startAudioRingNow();
+    }
+    if (!ringLoopTimer) {
       ringLoopTimer = setInterval(() => {
         if (!activePopupOrder || !state.partner || !state.partner.is_online) {
           stopRingingPopup();
           return;
         }
-        playLoudChime();
+        if (navigator.vibrate) navigator.vibrate([480, 180, 480]);
+        if (ringAudioEl && ringAudioEl.paused) {
+          startAudioRingNow();
+        }
       }, 2200);
     }
   }
 
+  async function syncWakeLock(shouldKeepAwake) {
+    if (!('wakeLock' in navigator)) return;
+    try {
+      if (shouldKeepAwake && !document.hidden) {
+        if (!wakeLock) {
+          wakeLock = await navigator.wakeLock.request('screen');
+          wakeLock.addEventListener('release', () => { wakeLock = null; });
+        }
+      } else if (wakeLock) {
+        await wakeLock.release().catch(() => {});
+        wakeLock = null;
+      }
+    } catch { /* unsupported or low battery */ }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && state.partner && state.partner.status === 'approved') {
+      syncWakeLock(!!state.partner.is_online);
+      pollFastAvailable();
+    }
+  });
+
   function updateSoundBadge() {
     const btn = $('soundStatusBtn');
     if (!btn) return;
-    if (audioCtx && audioCtx.state === 'running') {
-      btn.textContent = '🔔 Sound Active';
+    const ready = (ringAudioEl && ringAudioEl.dataset.primed === '1' && !ringAudioBlocked) || (audioCtx && audioCtx.state === 'running');
+    if (ready) {
+      btn.textContent = '🔊 Ring Ready';
       btn.className = 'px-2.5 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-300 border border-emerald-400/30 text-[11px] font-bold';
     } else {
-      btn.textContent = '🔇 Tap to Enable Sound';
+      btn.textContent = '🔔 Tap to Test Ring';
       btn.className = 'px-2.5 py-1.5 rounded-xl bg-amber-500 text-bhookzy-charcoal text-[11px] font-extrabold animate-pulse';
     }
   }
@@ -163,26 +325,31 @@
 
   function renderNewOrderPopup(o) {
     const host = ensurePopupHost();
-    const soundBlocked = !audioCtx || audioCtx.state !== 'running';
+    const soundBlocked = ringAudioBlocked && (!audioCtx || audioCtx.state !== 'running');
     host.innerHTML = `
-      <div class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="New Delivery Request">
+      <div class="fixed inset-0 z-50 bg-bhookzy-charcoal/95 sm:bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Incoming Delivery Call">
         <div class="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden border-2 border-amber-400">
-          <div class="bg-gradient-to-r from-bhookzy-charcoal via-[#29170D] to-bhookzy-crimson text-white px-5 py-4 flex items-center justify-between gap-2">
-            <div>
-              <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300 animate-pulse">🔔 New Delivery Assignment</div>
-              <div class="font-display text-xl font-extrabold mt-0.5">${esc(o.order_code)}</div>
+          <div class="bg-gradient-to-br from-emerald-900 via-[#15281C] to-bhookzy-charcoal text-white px-5 py-5 text-center space-y-2 relative">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-600 text-white text-[10.5px] font-extrabold uppercase tracking-wider animate-pulse shadow">
+              📞 Incoming Delivery Ringing
             </div>
-            <div class="text-right">
-              <div class="text-[10px] text-amber-200 uppercase font-bold">Your Earning (${esc(o.partner_commission_rate || 75)}%)</div>
-              <div class="text-2xl font-black text-emerald-400">${inr2(o.partner_earning)}</div>
+            <div class="flex items-center justify-center gap-3 pt-1">
+              <div class="w-12 h-12 rounded-full bg-emerald-500/25 border-2 border-emerald-400 flex items-center justify-center text-2xl animate-bounce">🛵</div>
+              <div class="text-left">
+                <div class="font-display text-2xl font-black tracking-tight">${esc(o.order_code)}</div>
+                <div class="text-xs text-emerald-300 font-extrabold">Earn ${inr2(o.partner_earning)} (${esc(o.partner_commission_rate || 75)}% share)</div>
+              </div>
             </div>
           </div>
+
           <div class="p-5 space-y-3 text-xs">
             ${soundBlocked ? `
-              <button type="button" data-act="enable-sound" class="w-full py-2 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 font-extrabold text-[11px]">
-                🔊 Tap here once to enable loud ringing sound alerts
+              <button type="button" data-act="enable-sound" class="w-full py-3 rounded-2xl bg-rose-600 text-white font-extrabold text-xs animate-pulse shadow">
+                🔇 TAP HERE TO UNMUTE LOUD RING SOUND
               </button>
-            ` : ''}
+            ` : `
+              <div class="text-center text-[11px] font-extrabold text-emerald-700">🔊 Ringing continuously until you Accept or Decline…</div>
+            `}
             <div class="grid grid-cols-2 gap-2.5">
               <div class="p-3 rounded-2xl bg-[#FAF8F5] border border-bhookzy-border">
                 <div class="text-[10px] font-bold text-gray-500 uppercase">Pickup From</div>
@@ -197,15 +364,15 @@
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 font-bold">
               <span>📏 Distance: <strong>${o.distance_km != null ? `${o.distance_km} km` : 'GPS ready'}</strong></span>
-              <span>🛵 Delivery Charge: <strong>${inr2(o.delivery_fee)}</strong></span>
+              <span>🛵 Fee: <strong>${inr2(o.delivery_fee)}</strong></span>
               <span>📦 Items: <strong>${o.item_count || (o.items ? o.items.length : 1)}</strong></span>
             </div>
-            ${o.items_summary ? `<div class="text-[11px] text-gray-600 bg-gray-50 rounded-xl px-3 py-2"><strong>Order Items:</strong> ${esc(o.items_summary)}</div>` : ''}
+            ${o.items_summary ? `<div class="text-[11px] text-gray-600 bg-gray-50 rounded-xl px-3 py-2"><strong>Items:</strong> ${esc(o.items_summary)}</div>` : ''}
             <div class="grid grid-cols-2 gap-3 pt-1">
-              <button type="button" data-act="reject-order" data-id="${o.id}" class="py-3.5 rounded-2xl bg-rose-50 border-2 border-rose-200 text-rose-700 font-extrabold text-sm hover:bg-rose-100">
-                ✖ REJECT
+              <button type="button" data-act="reject-order" data-id="${o.id}" class="py-4 rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-700 font-extrabold text-sm hover:bg-rose-100">
+                ✖ DECLINE
               </button>
-              <button type="button" data-act="accept-order" data-id="${o.id}" class="py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-extrabold text-sm shadow-lg hover:brightness-105">
+              <button type="button" data-act="accept-order" data-id="${o.id}" class="py-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-extrabold text-sm shadow-xl hover:brightness-105 animate-pulse">
                 ✓ ACCEPT ORDER
               </button>
             </div>
@@ -219,12 +386,15 @@
     if (!o || browserNotifiedIds.has(o.id)) return;
     browserNotifiedIds.add(o.id);
     writeIdSet(NOTIFIED_KEY, browserNotifiedIds);
-    const title = `🔔 New Delivery: ${o.order_code} (${inr2(o.partner_earning)})`;
+    const title = `📞 Incoming Delivery: ${o.order_code} (${inr2(o.partner_earning)})`;
     const body = `Pickup: ${o.pickup_name || 'Kitchen'} → Drop: ${o.address_area || 'Customer'}${o.distance_km ? ` (${o.distance_km} km)` : ''}`;
     if (navigator.serviceWorker && navigator.serviceWorker.controller && state.notifPerm === 'granted') {
       navigator.serviceWorker.ready.then((reg) => {
         if (reg && reg.showNotification) {
-          reg.showNotification(title, { body, icon: '/logo.jpg', badge: '/logo.jpg', tag: `order-${o.id}`, requireInteraction: true });
+          reg.showNotification(title, {
+            body, icon: '/logo.jpg', badge: '/logo.jpg', tag: `order-${o.id}`,
+            vibrate: [500, 200, 500, 200, 500], renotify: true, requireInteraction: true,
+          });
         }
       }).catch(() => {});
     } else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
@@ -317,26 +487,47 @@
     render();
   }
 
+  let pollCycleCount = 0;
+
+  async function pollFastAvailable() {
+    if (!state.partner || state.partner.status !== 'approved') return;
+    try {
+      pollCycleCount++;
+      const prevSig = (state.dashboard?.available_orders || []).map((o) => o.id).join(',');
+      if (state.partner.is_online && pollCycleCount % 5 !== 0) {
+        const res = await api('/available');
+        const nextAvail = res.available_orders || [];
+        if (state.dashboard) state.dashboard.available_orders = nextAvail;
+        processIncomingOrders(nextAvail);
+        const nextSig = nextAvail.map((o) => o.id).join(',');
+        if (prevSig !== nextSig) {
+          const ae = document.activeElement;
+          const isTyping = ae && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName);
+          if (!isTyping) render();
+        }
+        return;
+      }
+      const dash = await api('/dashboard');
+      state.partner = dash.partner;
+      state.program = dash.program;
+      state.dashboard = dash;
+      processIncomingOrders(dash.available_orders || []);
+      const ae = document.activeElement;
+      const isTyping = ae && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName);
+      if (!isTyping) render();
+    } catch { /* silent background retry */ }
+  }
+
   function startLivePolling() {
     stopLivePolling();
-    state.pollTimer = setInterval(async () => {
-      if (!state.partner || state.partner.status !== 'approved') return;
-      try {
-        const dash = await api('/dashboard');
-        state.partner = dash.partner;
-        state.program = dash.program;
-        state.dashboard = dash;
-        processIncomingOrders(dash.available_orders || []);
-        // Re-render only when user isn't typing inside an input/textarea
-        const ae = document.activeElement;
-        const isTyping = ae && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName);
-        if (!isTyping) render();
-      } catch { /* silent background retry */ }
-    }, 6000);
+    pollCycleCount = 0;
+    syncWakeLock(!!(state.partner && state.partner.is_online));
+    state.pollTimer = setInterval(pollFastAvailable, 3500);
   }
 
   function stopLivePolling() {
     if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+    syncWakeLock(false);
   }
 
   /* ------------------------- Boot ------------------------- */
@@ -1304,15 +1495,32 @@
       state.regDraft.vehicle_type = btn.dataset.type;
       render();
     } else if (act === 'enable-sound') {
+      unlockAudioOnGesture();
       const ctx = ensureAudioCtx();
-      if (ctx) {
-        await ctx.resume().catch(() => {});
-        playLoudChime();
-        state.audioState = ctx.state;
-        updateSoundBadge();
-        if (activePopupOrder) renderNewOrderPopup(activePopupOrder);
-        toast('Sound alerts activated!');
+      if (ctx && ctx.state === 'suspended') await ctx.resume().catch(() => {});
+      const el = ensureRingAudio();
+      if (el) {
+        el.dataset.primed = '1';
+        el.muted = false;
+        el.volume = 1.0;
+        if (!activePopupOrder) {
+          el.currentTime = 0;
+          el.play().then(() => {
+            ringAudioBlocked = false;
+            updateSoundBadge();
+            setTimeout(() => { if (!activePopupOrder && el && !el.paused) { el.pause(); el.currentTime = 0; } }, 1100);
+          }).catch(() => { playWebAudioFallbackBurst(); });
+        } else {
+          startAudioRingNow();
+        }
+      } else {
+        playWebAudioFallbackBurst();
       }
+      if (navigator.vibrate) navigator.vibrate([250, 100, 250]);
+      ringAudioBlocked = false;
+      updateSoundBadge();
+      if (activePopupOrder) renderNewOrderPopup(activePopupOrder);
+      toast('Phone ring alert active & tested!');
     } else if (act === 'enable-notif') {
       if (typeof Notification !== 'undefined') {
         const perm = await Notification.requestPermission().catch(() => 'denied');
@@ -1340,12 +1548,16 @@
       try {
         unlockAudioOnGesture();
         const nextOnline = !state.partner.is_online;
+        if (nextOnline && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+          Notification.requestPermission().then((p) => { state.notifPerm = p; }).catch(() => {});
+        }
         const r = await api('/online', { method: 'POST', body: { is_online: nextOnline } });
         state.partner.is_online = r.is_online;
+        syncWakeLock(!!r.is_online);
         if (!r.is_online) stopRingingPopup();
         state.dashboard = await api('/dashboard');
         processIncomingOrders(state.dashboard.available_orders || []);
-        toast(r.is_online ? 'You are now ONLINE and ready for deliveries!' : 'You are now OFFLINE.');
+        toast(r.is_online ? 'You are now ONLINE — mobile ring alerts armed!' : 'You are now OFFLINE.');
         render();
       } catch (err) { toast(err.message, true); }
     } else if (act === 'accept-order') {

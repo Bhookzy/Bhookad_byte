@@ -1,4 +1,4 @@
-/* Service worker for Bhookzy Delivery Partner background alerts. */
+/* Service worker for Bhookzy Delivery Partner continuous call-style alerts. */
 'use strict';
 
 self.addEventListener('install', () => { self.skipWaiting(); });
