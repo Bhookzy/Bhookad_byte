@@ -244,15 +244,15 @@
                     </div>
                 </div>
 
-                <!-- Veg / Non-Veg + Local Food Store Switcher -->
+                <!-- Veg / Non-Veg + Street Food Store Switcher -->
                 <div id="foodWorldBar" class="shrink-0 flex items-center gap-1 sm:gap-1.5">
                     <div id="foodWorldTabs" class="inline-grid grid-cols-2 p-0.5 rounded-full bg-white shadow-2xs" role="tablist" aria-label="Switch Veg or Non-Veg">
                         <button type="button" id="worldBtnVeg" role="tab" aria-selected="true" onclick="BK.setFoodWorld('veg')" class="flex items-center justify-center gap-1 px-2 sm:px-3 py-1 rounded-full text-[10.5px] sm:text-xs font-extrabold transition bg-[#086B3A] text-white">🌿 Veg</button>
                         <button type="button" id="worldBtnNonVeg" role="tab" aria-selected="false" onclick="BK.setFoodWorld('nonveg')" class="flex items-center justify-center gap-1 px-2 sm:px-3 py-1 rounded-full text-[10.5px] sm:text-xs font-extrabold transition text-gray-700 hover:bg-gray-100">🍗 Non-Veg</button>
                     </div>
-                    <button type="button" id="worldBtnLocalFood" onclick="BK.openLocalFoodStore()" title="Browse Local Food Store (Street Stalls, Food Carts &amp; Local Outlets)" class="inline-flex items-center justify-center gap-1 px-2 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-[#FFD84D] hover:bg-amber-300 text-[#171A1C] text-[10.5px] sm:text-xs font-extrabold shadow-2xs transition active:scale-95 whitespace-nowrap">
-                        <span class="sm:hidden">🛒 Local Food</span>
-                        <span class="hidden sm:inline" data-i18n="local_food_btn">🛒 Local Food Store</span>
+                    <button type="button" id="worldBtnLocalFood" onclick="BK.openLocalFoodStore()" title="Browse Street Food Store (Street Stalls, Food Carts &amp; Street Outlets)" class="inline-flex items-center justify-center gap-1 px-2 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-[#FFD84D] hover:bg-amber-300 text-[#171A1C] text-[10.5px] sm:text-xs font-extrabold shadow-2xs transition active:scale-95 whitespace-nowrap">
+                        <span class="sm:hidden">🛒 Street Food</span>
+                        <span class="hidden sm:inline" data-i18n="local_food_btn">🛒 Street Food Store</span>
                     </button>
                 </div>
             </div>
@@ -374,17 +374,17 @@
                     </div>
                 </section>
 
-                <!-- SECTION 7B: Local Food & Street Stalls Discovery -->
+                <!-- SECTION 7B: Street Food & Stalls Discovery -->
                 <section id="localFoodSection" aria-labelledby="localFoodHeading" class="space-y-3 scroll-mt-28">
                     <div class="flex flex-wrap items-end justify-between gap-2">
                         <div>
                             <div class="flex items-center gap-2">
-                                <span class="px-2 py-0.5 rounded-full bg-[#FFD84D] text-[#171A1C] text-[9.5px] font-extrabold shrink-0">STREET &amp; LOCAL</span>
-                                <h2 id="localFoodHeading" class="font-display text-base sm:text-lg font-extrabold text-[#171A1C]">Local Food &amp; Street Stalls</h2>
+                                <span class="px-2 py-0.5 rounded-full bg-[#FFD84D] text-[#171A1C] text-[9.5px] font-extrabold shrink-0">STREET FOOD</span>
+                                <h2 id="localFoodHeading" class="font-display text-base sm:text-lg font-extrabold text-[#171A1C]">Street Food &amp; Stalls</h2>
                             </div>
-                            <p class="text-xs text-[#6B7280]">Choose Veg/Non-Veg → Ranchi Area → Budget to discover street stalls, food carts &amp; local eateries</p>
+                            <p class="text-xs text-[#6B7280]">Choose Veg/Non-Veg → Ranchi Area → Budget to discover street stalls, food carts &amp; street eateries</p>
                         </div>
-                        <a href="/restaurant-partner?view=register&amp;vendor_type=street_stall" class="text-xs font-extrabold text-[#086B3A] hover:underline shrink-0">+ List Local Stall ➔</a>
+                        <a href="/restaurant-partner?view=register&amp;vendor_type=street_stall" class="text-xs font-extrabold text-[#086B3A] hover:underline shrink-0">+ List Street Stall ➔</a>
                     </div>
 
                     <div class="bg-white rounded-3xl border border-bhookzy-border p-3.5 sm:p-4 shadow-lux-card space-y-3">
@@ -392,7 +392,7 @@
                             <!-- Step 1: Veg / Non-Veg -->
                             <div class="md:col-span-4 space-y-1">
                                 <span class="block text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280]">1. Food Choice</span>
-                                <div class="inline-grid grid-cols-3 w-full rounded-xl bg-[#F7FAF7] border border-bhookzy-border p-0.5" role="group" aria-label="Local food Veg or Non-Veg">
+                                <div class="inline-grid grid-cols-3 w-full rounded-xl bg-[#F7FAF7] border border-bhookzy-border p-0.5" role="group" aria-label="Street food Veg or Non-Veg">
                                     <button type="button" data-lfood="all" onclick="BK.setLocalFoodType('all')" class="py-1.5 rounded-lg text-[11px] font-extrabold bg-[#086B3A] text-white">All</button>
                                     <button type="button" data-lfood="veg" onclick="BK.setLocalFoodType('veg')" class="py-1.5 rounded-lg text-[11px] font-bold text-[#171A1C]">🌿 Veg</button>
                                     <button type="button" data-lfood="nonveg" onclick="BK.setLocalFoodType('nonveg')" class="py-1.5 rounded-lg text-[11px] font-bold text-[#171A1C]">🍗 Non-Veg</button>
@@ -431,8 +431,8 @@
                     <div id="localFoodVendorCards" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
                     <div id="localFoodDishPreview" class="hidden space-y-2.5">
                         <div class="flex items-center justify-between">
-                            <h3 class="font-display text-sm font-extrabold text-[#171A1C]">Budget Picks From Local Vendors</h3>
-                            <button type="button" onclick="BK.openLocalExplore()" class="text-xs font-extrabold text-[#086B3A] hover:underline">View all local dishes ➔</button>
+                            <h3 class="font-display text-sm font-extrabold text-[#171A1C]">Budget Picks From Street Vendors</h3>
+                            <button type="button" onclick="BK.openLocalExplore()" class="text-xs font-extrabold text-[#086B3A] hover:underline">View all street dishes ➔</button>
                         </div>
                         <div id="localFoodDishGrid" class="flex overflow-x-auto no-scrollbar gap-3 pb-1 snap-x sm:grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"></div>
                     </div>
@@ -541,7 +541,7 @@
                             <select id="exploreSourceSelect" onchange="BK.setExploreSource(this.value)" aria-label="Filter by outlet type" class="px-2.5 py-1.5 rounded-xl bg-[#F7FAF7] border border-bhookzy-border text-[11px] font-extrabold text-[#171A1C] focus:outline-none">
                                 <option value="all">All Outlets</option>
                                 <option value="restaurant">🏪 Restaurants Only</option>
-                                <option value="local">🛒 Local Food &amp; Stalls</option>
+                                <option value="local">🛒 Street Food &amp; Stalls</option>
                             </select>
                             <select id="exploreAreaSelect" onchange="BK.setExploreArea(this.value)" aria-label="Filter by Ranchi area" class="px-2.5 py-1.5 rounded-xl bg-[#F7FAF7] border border-bhookzy-border text-[11px] font-extrabold text-[#171A1C] focus:outline-none">
                                 <option value="">📍 All Ranchi Areas</option>

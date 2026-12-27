@@ -160,7 +160,7 @@ function panel(t) {
           ${A.check("Show Today's Best Deals Combo Section", 'show_deals_section', !!sc.show_deals_section)}
           ${A.check('Show Star Ratings Upfront on Cards (keep OFF for click-only reviews)', 'show_upfront_ratings', !!sc.show_upfront_ratings)}
           ${A.check('Show Auto-Sliding Bestseller Carousel in Restaurants', 'show_bestseller_carousel', sc.show_bestseller_carousel !== false)}
-          ${A.check('Show Local Food & Street Stalls Section (Area + Budget)', 'show_local_food_section', sc.show_local_food_section !== false)}
+          ${A.check('Show Street Food & Stalls Section (Area + Budget)', 'show_local_food_section', sc.show_local_food_section !== false)}
           ${A.check('Show Trust Badges, How It Works & Why Choose Section', 'show_trust_section', sc.show_trust_section !== false)}
           ${A.check('Show "Use Bhookzy Like an App" Install Card', 'show_app_install_card', sc.show_app_install_card !== false)}
         </div>

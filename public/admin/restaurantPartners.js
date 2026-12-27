@@ -4,10 +4,10 @@
   const ST = { tab: 'partners', filterStatus: '', filterType: '', q: '', data: null, withdrawals: null, tickets: null, program: null };
   const VT_LABELS = {
     restaurant: '🏪 Restaurant',
-    local_restaurant: '🍛 Local Restaurant',
+    local_restaurant: '🍛 Street Eatery',
     street_stall: '🛒 Street Stall',
     food_cart: '🚐 Food Cart',
-    food_outlet: '🥘 Food Outlet',
+    food_outlet: '🥘 Street Outlet',
   };
 
   const statusPill = (s) => {
@@ -76,7 +76,7 @@
       <button type="button" data-act="rp-filter" data-st="${st}" class="px-3 py-1.5 rounded-xl text-xs font-bold ${
         ST.filterStatus === st ? 'bg-bhookzy-orange text-white' : 'bg-[#FAF8F5] border border-bhookzy-border text-gray-700'
       }">${st ? st[0].toUpperCase() + st.slice(1) : 'All Status'}</button>`).join('');
-    const typeFilters = [['', 'All Types'], ['restaurant', '🏪 Restaurants'], ['local', '🛒 Local Stalls & Carts']].map(([vt, lbl]) => `
+    const typeFilters = [['', 'All Types'], ['restaurant', '🏪 Restaurants'], ['local', '🛒 Street Stalls & Carts']].map(([vt, lbl]) => `
       <button type="button" data-act="rp-type" data-vt="${vt}" class="px-2.5 py-1 rounded-xl text-[11px] font-bold ${
         ST.filterType === vt ? 'bg-bhookzy-charcoal text-amber-300' : 'bg-[#FAF8F5] border border-bhookzy-border text-gray-700'
       }">${lbl}</button>`).join('');
@@ -88,7 +88,7 @@
       <tbody class="divide-y divide-bhookzy-border/60">${rows.map((r) => `
         <tr>
           <td class="py-2.5 pr-3"><div class="font-extrabold">${esc(r.restaurant_name)} <span class="text-[11px] text-gray-400">${esc(r.partner_code)}</span></div><div class="text-[11px] text-gray-500">${esc(r.owner_name)} · ${esc(r.phone)} · 📍 ${esc(r.city_area)}</div></td>
-          <td class="py-2.5 pr-3"><div class="font-bold">${esc(VT_LABELS[r.vendor_type || 'restaurant'] || r.vendor_type)} · ${r.food_scope === 'non_veg' ? '🍗 Non-Veg' : r.food_scope === 'both' ? '🌿🍗 Both' : '🌿 Veg'}</div><div class="text-[11px] text-gray-500">${r.fssai_number ? `FSSAI: ${esc(r.fssai_number)}` : 'Street/Local Onboarding (No FSSAI)'}</div></td>
+          <td class="py-2.5 pr-3"><div class="font-bold">${esc(VT_LABELS[r.vendor_type || 'restaurant'] || r.vendor_type)} · ${r.food_scope === 'non_veg' ? '🍗 Non-Veg' : r.food_scope === 'both' ? '🌿🍗 Both' : '🌿 Veg'}</div><div class="text-[11px] text-gray-500">${r.fssai_number ? `FSSAI: ${esc(r.fssai_number)}` : 'Street Onboarding (No FSSAI)'}</div></td>
           <td class="py-2.5 pr-3 font-bold">${r.delivered_count} delivered</td>
           <td class="py-2.5 pr-3 font-extrabold text-emerald-700">${inr(r.total_earnings)}</td>
           <td class="py-2.5 pr-3">${statusPill(r.status)}${r.is_online ? ' <span class="text-[10px] font-bold text-emerald-700">● Online</span>' : ''}</td>
@@ -99,7 +99,7 @@
     view.innerHTML = `<div class="space-y-4">
       ${tabBar()}
       ${kpis}
-      ${A.card('Registered Restaurants & Local Vendors', `<div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      ${A.card('Registered Restaurants & Street Vendors', `<div class="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div class="flex flex-wrap gap-1.5 items-center">${filters}<span class="text-gray-300 px-1">|</span>${typeFilters}</div>
         <form data-submit="rp-search" class="flex gap-1.5">
           <input name="q" value="${esc(ST.q)}" placeholder="Search outlet, area, owner, phone…" class="px-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-bhookzy-border text-xs font-semibold">
@@ -194,7 +194,7 @@
           <div><strong>Owner:</strong> ${esc(p.owner_name)} · <strong>Phone:</strong> ${esc(p.phone)} · <strong>Email:</strong> ${esc(p.email)}</div>
           <div><strong>Address:</strong> ${esc(p.address)} (Primary Area: ${esc(p.city_area)})</div>
           <div><strong>Cuisine:</strong> ${esc(p.cuisine_text || '—')} ${p.maps_url ? `· <a href="${esc(p.maps_url)}" target="_blank" rel="noopener" class="text-bhookzy-crimson underline">Maps</a>` : ''}</div>
-          <div><strong>FSSAI:</strong> ${esc(p.fssai_number || 'Not provided (Local Stall/Outlet)')}${p.gst_number ? ` · <strong>GST:</strong> ${esc(p.gst_number)}` : ''}</div>
+          <div><strong>FSSAI:</strong> ${esc(p.fssai_number || 'Not provided (Street Stall/Outlet)')}${p.gst_number ? ` · <strong>GST:</strong> ${esc(p.gst_number)}` : ''}</div>
           ${(p.pan_number || p.aadhaar_masked) ? `<div>${p.pan_number ? `<strong>PAN:</strong> ${esc(p.pan_number)}` : ''}${p.aadhaar_masked ? ` · <strong>Aadhaar:</strong> ${esc(p.aadhaar_masked)}` : ''}</div>` : ''}
           <div><strong>UPI:</strong> ${esc(p.upi_id || '—')} · <strong>Bank:</strong> ${p.bank_account_number ? `${esc(p.bank_account_holder || '')} (${esc(p.bank_account_number)} / ${esc(p.bank_ifsc)})` : '—'}</div>
           <div><strong>Linked Storefront Outlet:</strong> ${p.linked_restaurant_name ? esc(p.linked_restaurant_name) : 'Will be auto-created on Approve'}</div>
@@ -211,7 +211,7 @@
         </section>` : '<div class="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] font-semibold text-emerald-800">⚡ Simplified onboarding (no heavy KYC document uploads required).</div>'}
         <form data-submit="rp-approve" data-id="${p.id}" class="space-y-3 pt-2 border-t border-bhookzy-border">
           <div class="grid sm:grid-cols-2 gap-2.5">
-            ${A.select('Vendor Type Classification', 'vendor_type', [['restaurant', '🏪 Restaurant / Cloud Kitchen'], ['local_restaurant', '🍛 Local Restaurant'], ['street_stall', '🛒 Street Food Stall'], ['food_cart', '🚐 Food Cart'], ['food_outlet', '🥘 Local Food Outlet']], p.vendor_type || 'restaurant')}
+            ${A.select('Vendor Type Classification', 'vendor_type', [['restaurant', '🏪 Restaurant / Cloud Kitchen'], ['local_restaurant', '🍛 Street Eatery / Dhaba'], ['street_stall', '🛒 Street Food Stall'], ['food_cart', '🚐 Food Cart'], ['food_outlet', '🥘 Street Food Outlet']], p.vendor_type || 'restaurant')}
             ${A.select('Food World Classification', 'food_scope', [['veg', '🌿 Pure Veg Only'], ['non_veg', '🍗 Non-Veg Only'], ['both', '🌿🍗 Both Veg & Non-Veg']], p.food_scope || 'veg')}
           </div>
           ${A.field('Primary Locality / Area', 'city_area', p.city_area || '', { max: 80 })}

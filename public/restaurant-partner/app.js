@@ -28,10 +28,10 @@
 
   const VENDOR_TYPES = [
     ['restaurant', '🏪 Restaurant / Cloud Kitchen'],
-    ['local_restaurant', '🍛 Local Restaurant / Dhaba'],
+    ['local_restaurant', '🍛 Street Eatery / Dhaba'],
     ['street_stall', '🛒 Street Food Stall'],
     ['food_cart', '🚐 Food Cart / Thela'],
-    ['food_outlet', '🥘 Local Food Outlet'],
+    ['food_outlet', '🥘 Street Food Outlet'],
   ];
   const vendorTypeLabel = (k) => (VENDOR_TYPES.find((x) => x[0] === k) || VENDOR_TYPES[0])[1];
 
@@ -296,7 +296,7 @@
     const fee = 100 - share;
     const reqDocs = [
       'Outlet / Stall / Restaurant Name',
-      'Vendor Type (Restaurant, Local Stall, Food Cart, Outlet)',
+      'Vendor Type (Restaurant, Street Stall, Food Cart, Outlet)',
       '14-Digit FSSAI Number (Optional for Street Stalls & Food Carts)',
       'Owner Name, Mobile Number, Email & Ranchi Locality',
       'Veg / Non-Veg Food Classification & Service Areas',
@@ -309,13 +309,13 @@
               🏪 Vendor &amp; Restaurant Partner Program
             </span>
             <h1 class="font-display text-2xl sm:text-3xl font-extrabold leading-tight">
-              Keep <span class="text-amber-300">${share}% of Every Order</span> — Restaurants, Local Food &amp; Street Stalls
+              Keep <span class="text-amber-300">${share}% of Every Order</span> — Restaurants &amp; Street Food Stalls
             </h1>
             <p class="text-xs sm:text-sm text-gray-200 leading-relaxed">
               Whether you run a full Restaurant, Cloud Kitchen, Street Food Stall, or Food Cart in Ranchi — publish your menu, accept orders in real time, and get direct payouts. On ₹100 net food value, <strong>₹${share} is yours</strong> and ₹${fee} platform fee applies.
             </p>
             <div class="flex flex-wrap gap-2.5 pt-1">
-              <button type="button" data-act="guest-tab" data-view="register" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs sm:text-sm font-extrabold shadow-lg">Register Restaurant / Local Stall →</button>
+              <button type="button" data-act="guest-tab" data-view="register" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs sm:text-sm font-extrabold shadow-lg">Register Restaurant / Street Stall →</button>
               <button type="button" data-act="guest-tab" data-view="login" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold border border-white/20">Vendor Sign In</button>
             </div>
             <p class="text-[11px] text-amber-200/90 pt-1">ⓘ ${esc(prog.policy_notice || '')}</p>
@@ -339,7 +339,7 @@
         <section class="md:col-span-5 bg-white rounded-3xl border border-bhookzy-border p-5 space-y-3 shadow-sm">
           <h2 class="font-display font-extrabold text-base">Simple Vendor Onboarding</h2>
           <ul class="space-y-2">${reqDocs.map((d) => `<li class="flex items-start gap-2 text-xs font-semibold text-gray-700"><span class="text-emerald-600 font-extrabold">✓</span><span>${esc(d)}</span></li>`).join('')}</ul>
-          <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-[11px] text-emerald-900 font-semibold">⚡ Fast Local Onboarding: Street stalls &amp; food carts can register even without a 14-digit FSSAI certificate!</div>
+          <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 text-[11px] text-emerald-900 font-semibold">⚡ Fast Street Onboarding: Street stalls &amp; food carts can register even without a 14-digit FSSAI certificate!</div>
           <button type="button" data-act="guest-tab" data-view="register" class="w-full py-3 rounded-xl bg-gradient-to-r from-bhookzy-orange to-bhookzy-crimson text-white text-xs font-extrabold shadow">Register Your Outlet →</button>
         </section>
         <section class="md:col-span-7 bg-white rounded-3xl border border-bhookzy-border p-5 space-y-3 shadow-sm">
@@ -367,7 +367,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-bhookzy-border pb-4">
           <div>
             <h2 class="font-display font-extrabold text-xl">Vendor &amp; Restaurant Registration</h2>
-            <p class="text-xs text-gray-500 mt-0.5">Open for Restaurants, Local Restaurants, Street Food Stalls, Food Carts &amp; Outlets. Share: <strong>${Number(prog.partner_share_pct ?? 85)}%</strong> to your outlet.</p>
+            <p class="text-xs text-gray-500 mt-0.5">Open for Restaurants, Street Food Stalls, Food Carts, Dhabas &amp; Food Outlets. Share: <strong>${Number(prog.partner_share_pct ?? 85)}%</strong> to your outlet.</p>
           </div>
           <span class="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">⚡ Fast Approval</span>
         </div>

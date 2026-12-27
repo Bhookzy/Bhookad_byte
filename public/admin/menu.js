@@ -157,10 +157,10 @@ A.actions['del-cat'] = async (el) => { if (!(await A.confirm({ title: 'Delete ca
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const VENDOR_TYPES = [
   ['restaurant', '🏪 Restaurant / Cloud Kitchen'],
-  ['local_restaurant', '🍛 Local Restaurant / Dhaba'],
+  ['local_restaurant', '🍛 Street Eatery / Dhaba'],
   ['street_stall', '🛒 Street Food Stall'],
   ['food_cart', '🚐 Food Cart'],
-  ['food_outlet', '🥘 Local Food Outlet'],
+  ['food_outlet', '🥘 Street Food Outlet'],
 ];
 const vendorBadge = (vt) => {
   const found = VENDOR_TYPES.find((x) => x[0] === (vt || 'restaurant')) || VENDOR_TYPES[0];
@@ -176,7 +176,7 @@ A.pages.restaurants = {
     adminZonesCache = (zr.zones || []).filter((z) => z.is_active && !z.is_custom_area);
     const f = A.state.restFilter || '';
     const shown = restList.filter((r) => (f === 'restaurant' ? (!r.vendor_type || r.vendor_type === 'restaurant') : f === 'local' ? (r.vendor_type && r.vendor_type !== 'restaurant') : true));
-    const pills = [['', `All (${restList.length})`], ['restaurant', '🏪 Restaurants'], ['local', '🛒 Local Food & Stalls']].map(([k, l]) => `<button type="button" data-act="rest-vtype" data-v="${k}" class="px-3 py-1.5 rounded-xl text-xs font-extrabold border ${f === k ? 'bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal' : 'bg-white border-bhookzy-border text-gray-700'}">${l}</button>`).join('');
+    const pills = [['', `All (${restList.length})`], ['restaurant', '🏪 Restaurants'], ['local', '🛒 Street Food & Stalls']].map(([k, l]) => `<button type="button" data-act="rest-vtype" data-v="${k}" class="px-3 py-1.5 rounded-xl text-xs font-extrabold border ${f === k ? 'bg-bhookzy-charcoal text-amber-300 border-bhookzy-charcoal' : 'bg-white border-bhookzy-border text-gray-700'}">${l}</button>`).join('');
     root.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 mb-3"><div class="flex flex-wrap gap-1.5">${pills}</div>${A.btn('+ Add restaurant / vendor', { act: 'new-rest', cls: 'shrink-0' })}</div><div class="space-y-3">${shown.map((r, i) => A.card('', `<div class="flex gap-3 ${r.is_active ? '' : 'opacity-70'}">${pic(r.logo_url, 'w-14 h-14')}<div class="flex-1 min-w-0"><div class="flex flex-wrap items-center gap-1.5"><h2 class="font-display font-extrabold">${esc(r.name)}</h2>${vendorBadge(r.vendor_type)}${r.food_scope === 'non_veg' ? A.badge('🍗 Non-Veg', 'red') : r.food_scope === 'both' ? A.badge('🌿🍗 Veg & Non-Veg', 'amber') : A.badge('🌿 Pure Veg', 'green')}${r.is_active ? A.badge('Active', 'green') : A.badge('Inactive', 'gray')}${r.online_ordering_enabled ? '' : A.badge('Ordering paused', 'amber')}${r.is_featured ? A.badge('Featured', 'violet') : ''}</div>
       <p class="text-xs text-gray-500">${esc(r.cuisine_text || '')} ${r.area ? '• 📍 ' + esc(r.area) : ''}${(r.service_areas || []).length ? ` (${esc(r.service_areas.join(', '))})` : ''}</p><p class="text-xs text-gray-600 mt-1">${num(r.item_count)} dishes • ${num(r.category_count)} categories • ${num(r.order_count)} orders • min order ${inr(r.min_order_value)} • ${r.delivery_charge === null ? 'default delivery charge' : 'delivery ' + inr(r.delivery_charge)}</p></div>
       <span class="flex flex-col shrink-0"><button type="button" data-act="mv-rest" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} class="w-7 h-5 text-xs disabled:opacity-30" aria-label="Move up">▲</button><button type="button" data-act="mv-rest" data-i="${i}" data-d="1" ${i === shown.length - 1 ? 'disabled' : ''} class="w-7 h-5 text-xs disabled:opacity-30" aria-label="Move down">▼</button></span></div>
@@ -205,7 +205,7 @@ function openRest(r) {
   const areaNames = [...new Set(adminZonesCache.map((z) => String(z.short_name || z.name || '').replace(/,\s*ranchi$/i, '').trim()).filter(Boolean))];
   const fallbackAreas = areaNames.length ? areaNames : ['Morabadi', 'Lalpur', 'Kanke Road', 'Harmu', 'Main Road', 'Doranda'];
   const curAreas = new Set(Array.isArray(r?.service_areas) ? r.service_areas : []);
-  restModal = A.modal({ title: r ? `Edit ${r.name}` : 'Add restaurant / local vendor', wide: true, body: `<form data-submit="save-rest" data-id="${r ? r.id : ''}" class="space-y-4"><input type="hidden" name="sort_order" value="${r ? r.sort_order : restList.length * 10 + 10}">
+  restModal = A.modal({ title: r ? `Edit ${r.name}` : 'Add restaurant / street vendor', wide: true, body: `<form data-submit="save-rest" data-id="${r ? r.id : ''}" class="space-y-4"><input type="hidden" name="sort_order" value="${r ? r.sort_order : restList.length * 10 + 10}">
     <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">${A.field('Outlet / Kitchen name', 'name', r?.name, { required: true, max: 80 })}${A.select('Vendor Type', 'vendor_type', VENDOR_TYPES, r?.vendor_type || 'restaurant')}${A.select('Kitchen Food World', 'food_scope', [['veg', '🌿 Pure Veg Only'], ['non_veg', '🍗 Non-Veg Kitchen'], ['both', '🌿🍗 Both Veg & Non-Veg']], r?.food_scope || 'veg')}${A.field('Cuisine line', 'cuisine_text', r?.cuisine_text, { max: 160, placeholder: 'Chaat • Momos • North Indian' })}</div>
     ${A.textarea('Short description', 'description', r?.description, { rows: 2, max: 600 })}
     <div class="grid sm:grid-cols-2 gap-3">${A.imageField('Logo', 'logo_url', r?.logo_url)}${A.imageField('Cover image', 'cover_url', r?.cover_url)}</div>

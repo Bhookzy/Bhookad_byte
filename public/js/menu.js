@@ -182,10 +182,10 @@ BK.refreshMenu = async (force) => {
 
 const VENDOR_META = {
   restaurant: { label: 'Restaurant', icon: '🏪', cls: 'bg-[#ECF7F0] text-[#086B3A]' },
-  local_restaurant: { label: 'Local Restaurant', icon: '🍛', cls: 'bg-amber-100 text-amber-950' },
+  local_restaurant: { label: 'Street Eatery / Dhaba', icon: '🍛', cls: 'bg-amber-100 text-amber-950' },
   street_stall: { label: 'Street Food Stall', icon: '🛒', cls: 'bg-amber-100 text-amber-950' },
   food_cart: { label: 'Food Cart', icon: '🚐', cls: 'bg-amber-100 text-amber-950' },
-  food_outlet: { label: 'Local Food Outlet', icon: '🥘', cls: 'bg-amber-100 text-amber-950' },
+  food_outlet: { label: 'Street Food Outlet', icon: '🥘', cls: 'bg-amber-100 text-amber-950' },
 };
 const isLocalVendor = (r) => Boolean(r && r.vendor_type && r.vendor_type !== 'restaurant');
 const vendorMeta = (r) => VENDOR_META[(r && r.vendor_type) || 'restaurant'] || VENDOR_META.restaurant;
@@ -1000,16 +1000,16 @@ function renderLocalFoodSection() {
     ].filter(Boolean).join(' ');
     cardsBox.innerHTML = `<div class="sm:col-span-2 bg-white rounded-3xl border border-bhookzy-border p-5 sm:p-6 text-center space-y-2.5">
       <div class="w-12 h-12 mx-auto rounded-2xl bg-[#F7FAF7] border border-bhookzy-border flex items-center justify-center text-2xl">🛒</div>
-      <div class="font-display text-sm font-extrabold text-[#171A1C]">No Local Food Stalls Found${filtersMsg ? ` (${esc(filtersMsg)})` : ''}</div>
-      <p class="text-xs text-[#6B7280] max-w-md mx-auto">Street food stalls, food carts, and local eateries approved by Admin will appear here automatically by Ranchi area &amp; budget.</p>
+      <div class="font-display text-sm font-extrabold text-[#171A1C]">No Street Food Stalls Found${filtersMsg ? ` (${esc(filtersMsg)})` : ''}</div>
+      <p class="text-xs text-[#6B7280] max-w-md mx-auto">Street food stalls, food carts, and street eateries approved by Admin will appear here automatically by Ranchi area &amp; budget.</p>
       <div class="flex flex-wrap justify-center gap-2 pt-1">
-        ${(S.localArea || budgetVal || S.localFoodType !== 'all') ? `<button type="button" onclick="S.localFoodType='all'; S.localArea=''; BK.setLocalBudget('', false);" class="px-4 py-2 rounded-full bg-[#F7FAF7] border border-bhookzy-border text-xs font-extrabold text-[#171A1C]">Clear Local Filters</button>` : ''}
-        <a href="/restaurant-partner?view=register&amp;vendor_type=street_stall" class="px-4 py-2 rounded-full ff-btn-primary text-xs font-extrabold">Register Street Stall / Local Vendor ➔</a>
+        ${(S.localArea || budgetVal || S.localFoodType !== 'all') ? `<button type="button" onclick="S.localFoodType='all'; S.localArea=''; BK.setLocalBudget('', false);" class="px-4 py-2 rounded-full bg-[#F7FAF7] border border-bhookzy-border text-xs font-extrabold text-[#171A1C]">Clear Street Filters</button>` : ''}
+        <a href="/restaurant-partner?view=register&amp;vendor_type=street_stall" class="px-4 py-2 rounded-full ff-btn-primary text-xs font-extrabold">Register Street Stall / Food Cart ➔</a>
       </div>
     </div>`;
   }
 
-  // Matching local budget dishes preview
+  // Matching street budget dishes preview
   const dishWrap = $('localFoodDishPreview');
   const dishGrid = $('localFoodDishGrid');
   if (dishWrap && dishGrid) {
@@ -1018,7 +1018,7 @@ function renderLocalFoodSection() {
       S.localFoodType === 'all' ? true : isDishInWorld(p, S.localFoodType)
     ) && (!budgetVal || p.minPrice <= budgetVal)).slice(0, 8);
     dishWrap.classList.toggle('hidden', !localDishes.length);
-    dishGrid.innerHTML = localDishes.map((p) => dishCard(p, { rail: true, compact: true, badge: budgetVal ? `≤ ${inr(budgetVal)}` : 'Local Pick' })).join('');
+    dishGrid.innerHTML = localDishes.map((p) => dishCard(p, { rail: true, compact: true, badge: budgetVal ? `≤ ${inr(budgetVal)}` : 'Street Pick' })).join('');
   }
 }
 
