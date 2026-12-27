@@ -45,14 +45,18 @@ BK.boot = async function boot() {
   scheduleQuote();
   if (BK.refreshFlashFeast) setTimeout(() => BK.refreshFlashFeast(false), 900);
 
-  const slug = new URLSearchParams(location.search).get('r');
+  const sp = new URLSearchParams(location.search);
+  const slug = sp.get('r');
+  const page = sp.get('page');
   if (slug && BK.menu) {
     const r = BK.menu.restaurants.find((x) => x.slug === slug);
     if (r) {
-      if (r.food_scope === 'non_veg' && BK.world !== 'nonveg') BK.setFoodWorld('nonveg');
-      else if (r.food_scope === 'veg' && BK.world !== 'veg') BK.setFoodWorld('veg');
+      if (r.food_scope === 'non_veg' && BK.world !== 'nonveg') BK.setFoodWorld('nonveg', { keepRest: true, silent: true });
+      else if (r.food_scope === 'veg' && BK.world !== 'veg') BK.setFoodWorld('veg', { keepRest: true, silent: true });
       selectRestaurant(r.id, { scroll: false, pushUrl: false });
     }
+  } else if (page && ['explore', 'offers'].includes(page)) {
+    BK.navigate(page, { pushUrl: false, scroll: false });
   }
   if (!BK.bootDone) {
     BK.bootDone = true;
